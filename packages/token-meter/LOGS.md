@@ -67,6 +67,7 @@ eligible or not; see *experiments/assignments.jsonl*. Readers keep reading v0 an
 - **Task ↔ child session.** `outcomes[event=spawn].sessionId` is the child's session id
   (`= meter.sessionId` of the child's lines), `parentSessionId` the spawner's. Every other
   outcome event joins the spawn by `taskId` (the subagent's name).
+  `spawn.parentSessionId` is the spawner's session id, which is the `taskId` of its `session` line (v2).
 - **Arm.** `assignments.sessionId` is a root session; its `arm` holds for that session
   and every descendant from the assignment's `ts` on (v2: only an eligible row has one). `meter.arm`, `outcomes.arm` (on
   spawn: the parent session's arm; routers before M5b.2 only, see *Join keys*) and `guards.arm` are copies of it at write time.
@@ -356,8 +357,9 @@ What v2 adds, all checked by `pi-analyse --check`:
 
 - **`session`**: a main session started (`taskId` = its session id): `profile`
   (`ENUMS_V2["session.profile"]`), `mainModel` (`""` when unknown), `startSet`,
-  `routerVersion` (required), `localMembers` (E0's arm: `off` = no spawn of the
-  session went to a local member; absent outside E0), `arms`. A resume or a
+  `routerVersion` (required), `localMembers` (E0's arm: `off` = the router routed no spawn
+  of the session to a local member; a `forced` spawn may still run on one, so E0 analyses leave `forced` spawns out;
+  absent outside E0), `arms`. A resume or a
   reload repeats the line: `core/sessions.ts` keeps the first line per session
   (by `ts`), and *Data quality* names a session whose lines disagree on
   `localMembers` (left out of E0).
