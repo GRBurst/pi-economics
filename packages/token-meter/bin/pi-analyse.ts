@@ -64,7 +64,8 @@ const meterSettings = join(agentDir, "token-meter", "settings.json");
 const { dir: meterDir, plans, currency, e1SplitAt, repos } = loadSettings(meterSettings, (m) => process.stderr.write(`pi-analyse: ${m}\n`)); // no usable plan entry ({}): the report says every unit was counted as api
 // Repositories are found by their repoId; a path that is no repository root is named by its index in the settings file, or its --repo number, never printed.
 const repoPaths = [...repos.map((r) => r.path), ...repoArgs], repoNames = [...repos.map((r) => `repos[${r.index}]`), ...repoArgs.map((_, j) => `--repo #${j + 1}`)];
-const history = repoPaths.length ? gitHistory(repoPaths) : undefined;
+// Only the report reads them: --check runs no git.
+const history = repoPaths.length && !args.includes("--check") ? gitHistory(repoPaths) : undefined;
 for (const i of history?.missing ?? []) process.stderr.write(`pi-analyse: ${repoNames[i]}: no repository root found (git missing, path missing or not a repository root)\n`);
 const logs: Logs = {
   meter: read("meter", isAbsolute(meterDir) ? meterDir : join(agentDir, meterDir)),

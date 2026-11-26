@@ -222,4 +222,11 @@ test("a configured path that is no repository root warns by its index in the set
   for (const p of [good, plain, missing]) for (const text of [md, json, res.stdout, res.stderr]) assert.ok(!text.includes(p), "a path is in an output");
 });
 
+test("--check reads no repository: no git runs, no repository warning", () => {
+  const dir = agentDir();
+  const r = run(["--agent-dir", dir, "--check", "--repo", join(scratch(), "missing")]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(!r.stderr.includes("no repository root"), r.stderr);
+});
+
 test("cleanup of the git test repositories", () => { cleanup(); });
