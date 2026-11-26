@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deff, icc, mTilde, nCost, nProp, pooledSd } from "../core/stats.ts";
 import { e0 } from "../core/analyse/e0.ts";
+import { renderE0 } from "../core/analyse/render-router.ts";
 import { type Snapshots } from "../core/analyse/router-sessions.ts";
 import { type SessionUnit } from "../core/analyse/router-units.ts";
 import { su, task } from "./router-kit.ts";
@@ -61,6 +62,20 @@ test("reference: an inexact unit blanks every $ cell and $ ratio of the stratum;
   for (const r of st.rows) assert.ok(Number.isNaN(r.perSession.mean) && Number.isNaN(r.perAccepted.mean), r.arm);
   assert.ok(Number.isNaN(st.ratios.perSession.ratio) && Number.isNaN(st.ratios.perAccepted.ratio));
   assert.equal(st.ratios.acceptance.ratio, 1);
+});
+
+test("reference: an inexact unit makes the cost design numbers – too (σ, ICC, DEFF, n for cost); acceptance's and the counts stay (M2)", () => {
+  // one as-used session has accepted tasks: $/accepted resamples without one would be dropped draws
+  const asUsed = arm("as-used", 6, { unit: { exact: false } }).map((u, i) => ({ ...u, cost: 10 + i, tasks: u.tasks.map((t, k) => ({ ...t, cost: 1 + ((i * k) % 4), accepted: i === 0 })) }));
+  const [st] = e0([...asUsed, ...arm("cloud-only", 6, { accepted: 9 })], snaps()).strata;
+  for (const [k, v] of Object.entries({ "sigma.session": st.sigma.session, "sigma.task": st.sigma.task, "icc.cost": st.icc.cost, "deff.cost": st.deff.cost, "n.costSessions": st.n.costSessions, "n.costTasks": st.n.costTasks }))
+    assert.ok(Number.isNaN(v), `${k} = ${v}`);
+  assert.deepEqual([st.sigma.nSession, st.sigma.nTask], [12, 120]);
+  assert.ok(Number.isFinite(st.deff.acceptance) && Number.isFinite(st.n.acceptance) && Number.isFinite(st.n.pRef));
+  assert.equal(st.ratios.dropped, st.ratios.acceptance.dropped, "dropped counts only the ratios that print (the blanked $/accepted's are not)");
+  const md = renderE0({ strata: [st], leftOut: { lmDisagree: 0, e0Contradict: 0 } });
+  assert.ok(md.includes("σ(ln $): session – (n 12), task – (n 120); ICC within sessions: cost –, acceptance "), md);
+  assert.ok(md.includes("n per arm: to detect a 25% cost difference – sessions or – tasks; to detect acceptance "), md);
 });
 
 test("reference: sessions left out of E0 (lines disagree on localMembers, E0 arm contradicts it) are in no row and counted; forced spawns are reported per arm", () => {

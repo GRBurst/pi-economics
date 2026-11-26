@@ -10,10 +10,10 @@ export type E0Arm = "cloud-only" | "as-used";
 const ARMS: readonly E0Arm[] = ["cloud-only", "as-used"];
 export type E0Row = { arm: E0Arm; sessions: number; tasks: number; perSession: CI; perAccepted: CI; acceptance: CI; acceptanceChecked: CI; /** Share of judged tasks that are router-checked. */ checked: number;
   forced: number; forcedCost: number };
-/** As-used ÷ cloud-only; `dropped` = the non-finite bootstrap draws of the three. */
+/** As-used ÷ cloud-only; `dropped` = the non-finite bootstrap draws of the ratios that print (the $ ones only when $ is measurable). */
 export type E0Ratios = { perSession: Effect; perAccepted: Effect; acceptance: Effect; dropped: number };
 export type G2 = "met" | "not met" | "undecided";
-/** M4–M6: σ of ln cost over sessions and tasks (n = the units, zero-cost ones included; σ uses cost > 0), ICC within sessions, m̃, design effects, n per arm. */
+/** M4–M6: σ of ln cost over sessions and tasks (n = the units, zero-cost ones included; σ uses cost > 0), ICC within sessions, m̃, design effects, n per arm; the cost numbers NaN when $ is not measurable. */
 export type E0Design = { sigma: { session: number; nSession: number; task: number; nTask: number }; icc: { cost: number; acceptance: number }; mTilde: { cost: number; acceptance: number };
   deff: { cost: number; acceptance: number }; n: { costSessions: number; costTasks: number; acceptance: number; pRef: number } };
 /** An allocation block (PA1-9): the sessions of one snapshot share (or routerVersion) and the observed cloud-only share among them. */
@@ -34,7 +34,7 @@ function ratiosOf(aggs: Agg[], dollars: Dollars): E0Ratios {
   const [A, B] = [aggs.filter((a) => a.level === "cloud-only"), aggs.filter((a) => a.level === "as-used")];
   const perSession = effectOf(A, B, (a) => a.cost, (a) => a.n), perAccepted = effectOf(A, B, (a) => a.cost, (a) => a.accepted), acceptance = effectOf(A, B, (a) => a.accepted, (a) => a.judged);
   return { perSession: dollars.measurable ? perSession : blankEffect(perSession), perAccepted: dollars.measurable ? perAccepted : blankEffect(perAccepted), acceptance,
-    dropped: perSession.dropped + perAccepted.dropped + acceptance.dropped };
+    dropped: (dollars.measurable ? perSession.dropped + perAccepted.dropped : 0) + acceptance.dropped };
 }
 
 function stratumOf(stratum: string, units: SessionUnit[]): E0Stratum {
@@ -49,14 +49,14 @@ function stratumOf(stratum: string, units: SessionUnit[]): E0Stratum {
       forced: sessions.reduce((s, u) => s + u.forced, 0), forcedCost: sessions.reduce((s, u) => s + u.forcedCost, 0) };
   });
   const ratios = ratiosOf(aggs, dollars);
-  return { stratum, rows, dollars, ratios, ...designOf(us("cloud-only"), us("as-used")), ...allocationOf(stratum, units, dollars), g2: g2Of(ratios.acceptance, ARMS.map((arm) => us(arm).filter((u) => u.tasks.some((t) => t.judged)).length)) };
+  return { stratum, rows, dollars, ratios, ...designOf(us("cloud-only"), us("as-used"), dollars), ...allocationOf(stratum, units, dollars), g2: g2Of(ratios.acceptance, ARMS.map((arm) => us(arm).filter((u) => u.tasks.some((t) => t.judged)).length)) };
 }
 
 const mean = (xs: number[]): number => xs.reduce((s, x) => s + x, 0) / xs.length;
 /** Each arm's mean taken off its observations (clusters of one arm). */
 const centred = (arms: number[][][]): number[][] => arms.flatMap((cs) => { const m = mean(cs.flat()); return cs.map((c) => c.map((y) => y - m)); });
 
-function designOf(cloudOnly: SessionUnit[], asUsed: SessionUnit[]): E0Design {
+function designOf(cloudOnly: SessionUnit[], asUsed: SessionUnit[], dollars: Dollars): E0Design {
   const arms = [cloudOnly, asUsed], lnCosts = (u: SessionUnit) => u.tasks.map((t) => t.cost).filter((c) => c > 0).map(Math.log);
   const judged = (u: SessionUnit) => u.tasks.filter((t) => t.judged).map((t) => (t.accepted ? 1 : 0));
   const sizes = (f: (u: SessionUnit) => number[]) => mTilde(arms.flat().map((u) => f(u).length).filter((m) => m > 0));
@@ -65,9 +65,10 @@ function designOf(cloudOnly: SessionUnit[], asUsed: SessionUnit[]): E0Design {
   const rho = { cost: icc(centred(arms.map((us) => us.map(lnCosts)))), acceptance: icc(centred(arms.map((us) => us.map(judged)))) };
   const m = { cost: sizes(lnCosts), acceptance: sizes(judged) };
   const d = { cost: deff(rho.cost, m.cost), acceptance: deff(rho.acceptance, m.acceptance) };
-  const pRef = mean(cloudOnly.flatMap(judged));
-  return { sigma, icc: rho, mTilde: m, deff: d,
-    n: { costSessions: nCost(sigma.session), costTasks: Math.ceil(nCost(sigma.task) * d.cost), acceptance: Math.ceil(nProp(pRef, 0.9 * pRef) * d.acceptance), pRef } };
+  const pRef = mean(cloudOnly.flatMap(judged)), n = { costSessions: nCost(sigma.session), costTasks: Math.ceil(nCost(sigma.task) * d.cost), acceptance: Math.ceil(nProp(pRef, 0.9 * pRef) * d.acceptance), pRef };
+  if (dollars.measurable) return { sigma, icc: rho, mTilde: m, deff: d, n };
+  // Costs without the local hours would print as precise numbers (and n plans E0's length): every cost number is "–".
+  return { sigma: { ...sigma, session: NaN, task: NaN }, icc: { ...rho, cost: NaN }, mTilde: m, deff: { ...d, cost: NaN }, n: { ...n, costSessions: NaN, costTasks: NaN } };
 }
 
 /** Blocks by the snapshot share when every E0 session of the stratum has one (Q2), else by routerVersion; never mixed. Flag (M10): ≥ 2 blocks of ≥ MIN_BLOCK sessions whose shares differ at p < 0.05. */
