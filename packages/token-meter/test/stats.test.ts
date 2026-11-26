@@ -1,7 +1,7 @@
 // PA1-8, PA1-9 and M3–M7, M10 (spec §5): the statistics of the router sections, closed-form values and limit properties.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deff, icc, mTilde, nCost, nProp, pooledSd, quantile, sd, wilson } from "../core/stats.ts";
+import { deff, icc, mTilde, nCost, nProp, pooledSd, quantile, sd, shareTest, wilson } from "../core/stats.ts";
 
 const near = (a: number, b: number, eps = 1e-3) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`);
 
@@ -52,4 +52,25 @@ test("stats mTilde, deff: m̃ = Σm²/N; DEFF = 1 at m̃ = 1, also when ρ is Na
   assert.equal(deff(0.5, 3), 2);
   assert.equal(deff(0.5, 1), 1);
   assert.equal(deff(NaN, 1), 1);
+});
+
+test("stats shareTest: one block or none is { chi2: 0, p: 1 }; equal blocks do not reject", () => {
+  assert.deepEqual(shareTest([[5, 5]]), { chi2: 0, p: 1 });
+  assert.deepEqual(shareTest([]), { chi2: 0, p: 1 });
+  const eq = shareTest([[5, 5], [5, 5]]);
+  assert.equal(eq.chi2, 0);
+  assert.ok(eq.p > 0.95);
+});
+
+test("stats shareTest: (9, 1) against (1, 9) rejects; the same input gives the same p; p is at least 1 / (B + 1)", () => {
+  const a = shareTest([[9, 1], [1, 9]]);
+  assert.ok(a.p < 0.05, `p ${a.p}`);
+  assert.ok(a.chi2 > 10);
+  assert.deepEqual(shareTest([[9, 1], [1, 9]]), a);
+  assert.ok(a.p >= 1 / 2001);
+  assert.ok(shareTest([[9, 1], [1, 9]], 100).p >= 1 / 101);
+});
+
+test("stats shareTest: any number of blocks; a tiny share difference at 10 sessions does not reject", () => {
+  assert.ok(shareTest([[1, 9], [2, 8], [1, 9]]).p > 0.5);
 });

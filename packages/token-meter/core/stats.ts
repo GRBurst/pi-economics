@@ -128,3 +128,32 @@ export function nProp(p1: number, p2: number): number {
   const pb = (p1 + p2) / 2;
   return Math.ceil((ZA * Math.sqrt(2 * pb * (1 - pb)) + ZB * Math.sqrt(p1 * (1 - p1) + p2 * (1 - p2))) ** 2 / (p1 - p2) ** 2);
 }
+
+/**
+ * Homogeneity of the arm share across blocks (PA spec M10): Pearson χ² of the blocks × arm table `[cloudOnly, asUsed][]` and its
+ * permutation p-value: the arm labels are permuted over the sessions (block sizes and arm totals fixed), B draws from mulberry32(seed),
+ * p = (1 + #{χ²* ≥ χ²}) / (1 + B). It needs no asymptotics (small blocks, shares near 0.1). One block, or an empty table: { chi2: 0, p: 1 }.
+ */
+export function shareTest(blocks: Array<[number, number]>, B = 2000, seed = 1): { chi2: number; p: number } {
+  const sizes = blocks.map(([a, b]) => a + b), N = sizes.reduce((s, m) => s + m, 0), n0 = blocks.reduce((s, [a]) => s + a, 0);
+  if (blocks.length < 2 || N === 0 || n0 === 0 || n0 === N) return { chi2: 0, p: 1 };
+  const chi2Of = (cloud: number[]): number =>
+    cloud.reduce((s, a, i) => {
+      const e0 = (sizes[i] * n0) / N, e1 = (sizes[i] * (N - n0)) / N;
+      return s + (sizes[i] ? (a - e0) ** 2 / e0 + (sizes[i] - a - e1) ** 2 / e1 : 0);
+    }, 0);
+  const chi2 = chi2Of(blocks.map(([a]) => a));
+  const blockOf = sizes.flatMap((m, i) => Array<number>(m).fill(i)), labels = blockOf.map((_, i) => (i < n0 ? 0 : 1));
+  const rng = mulberry32(seed);
+  let atLeast = 0;
+  for (let d = 0; d < B; d++) {
+    for (let i = labels.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [labels[i], labels[j]] = [labels[j], labels[i]];
+    }
+    const cloud = sizes.map(() => 0);
+    labels.forEach((l, i) => { if (l === 0) cloud[blockOf[i]]++; });
+    if (chi2Of(cloud) >= chi2 - 1e-9) atLeast++;
+  }
+  return { chi2, p: (1 + atLeast) / (1 + B) };
+}
