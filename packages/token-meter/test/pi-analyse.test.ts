@@ -147,3 +147,27 @@ test("review L1: --apply refuses to overwrite a state.json that exists but does 
   writeFileSync(file, "[]"); // valid JSON but no object
   assert.notEqual(run(["--agent-dir", dir, "--out", join(dir, "r"), "--apply"]).status, 0);
 });
+
+test("PA e1SplitAt from token-meter/settings.json reaches the JSON routerArms.e1.splitAt; unset or unparsable, the section has one period", () => {
+  const dir = agentDir();
+  const split = (settings: object) => {
+    mkdirSync(join(dir, "token-meter"), { recursive: true });
+    writeFileSync(join(dir, "token-meter", "settings.json"), JSON.stringify(settings));
+    const out = join(dir, `r${Math.random()}`);
+    const r = run(["--agent-dir", dir, "--out", out]);
+    assert.equal(r.status, 0, r.stderr);
+    return { json: JSON.parse(readFileSync(join(out, readdirSync(out).find((f) => f.endsWith(".json"))!), "utf8")), stderr: r.stderr };
+  };
+  assert.equal(split({ e1SplitAt: "2026-10-05T10:35:00Z" }).json.routerArms.e1.splitAt, "2026-10-05T10:35:00Z");
+  assert.equal(split({}).json.routerArms.e1.splitAt, undefined);
+  assert.equal(split({ e1SplitAt: "last week" }).json.routerArms.e1.splitAt, undefined);
+});
+
+test("PA settings repos: a relative entry is ignored with one warning on stderr, the run goes on", () => {
+  const dir = agentDir();
+  mkdirSync(join(dir, "token-meter"), { recursive: true });
+  writeFileSync(join(dir, "token-meter", "settings.json"), JSON.stringify({ repos: ["/srv/a", "rel/b"] }));
+  const r = run(["--agent-dir", dir, "--out", join(dir, "r")]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stderr.split("\n").filter((l) => l.startsWith("pi-analyse: settings repos")), ["pi-analyse: settings repos: not an absolute path, ignored"]);
+});

@@ -54,7 +54,7 @@ function read(log: LogName, path: string): any[] {
 const readJson = (file: string): any => { try { return JSON.parse(readFileSync(file, "utf8")); } catch { return undefined; } };
 
 const meterSettings = join(agentDir, "token-meter", "settings.json");
-const { dir: meterDir, plans, currency } = loadSettings(meterSettings); // no usable plan entry ({}): the report says every unit was counted as api
+const { dir: meterDir, plans, currency, e1SplitAt } = loadSettings(meterSettings, (m) => process.stderr.write(`pi-analyse: ${m}\n`)); // no usable plan entry ({}): the report says every unit was counted as api
 const logs: Logs = {
   meter: read("meter", isAbsolute(meterDir) ? meterDir : join(agentDir, meterDir)),
   outcomes: read("outcomes", join(agentDir, "task-router", "outcomes")),
@@ -65,6 +65,8 @@ const logs: Logs = {
   routerSettings: readJson(join(agentDir, "task-router", "settings.json")),
   plans,
   currencyRates: currency.rates,
+  ...(e1SplitAt === "" ? {} : { e1SplitAt }),
+  asOf: new Date().toISOString(),
 };
 
 if (args.includes("--check")) {

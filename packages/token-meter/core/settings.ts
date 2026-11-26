@@ -1,6 +1,7 @@
 // Settings live in <agentDir>/token-meter/settings.json. Every key has a
 // default, so the extension runs with no file at all (plain `pi install`).
 import { readFileSync } from "node:fs";
+import { isAbsolute } from "node:path";
 import { parsePlans, type Plans } from "./plans.ts";
 
 export type Settings = {
@@ -14,14 +15,18 @@ export type Settings = {
   plans: Plans;
   /** `currency.rates`: "FROM/TO" → how many TO one FROM is (core/analyse/local.ts `convert`); the report sums across currencies only with one. */
   currency: { rates: Record<string, number> };
+  /** Absolute paths of the repositories pi-analyse reads (default none); a relative entry is dropped with a warning. */
+  repos: string[];
+  /** The instant that splits E1's local requests into before and after (core/analyse/e1.ts); "" = no split (one period). Anything `Date.parse` reads. */
+  e1SplitAt: string;
 };
 
 export function defaults(): Settings {
-  return { enabled: true, dir: "meter", rawRatelimit: true, plans: {}, currency: { rates: {} } };
+  return { enabled: true, dir: "meter", rawRatelimit: true, plans: {}, currency: { rates: {} }, repos: [], e1SplitAt: "" };
 }
 
-/** Missing or invalid file → defaults(); known keys of the right type override, others are ignored. */
-export function loadSettings(file: string): Settings {
+/** Missing or invalid file → defaults(); known keys of the right type override, others are ignored. `warn` hears each entry dropped from a list. */
+export function loadSettings(file: string, warn: (message: string) => void = () => {}): Settings {
   const base = defaults();
   let raw: unknown;
   try {
@@ -34,6 +39,8 @@ export function loadSettings(file: string): Settings {
   for (const [k, v] of Object.entries(raw)) {
     if (k === "plans") out.plans = parsePlans(v);
     else if (k === "currency") out.currency = { rates: parseRates((v as { rates?: unknown } | null)?.rates) };
+    else if (k === "repos") out.repos = Array.isArray(v) ? v.filter((p) => (typeof p === "string" && isAbsolute(p)) || (warn("settings repos: not an absolute path, ignored"), false)) : [];
+    else if (k === "e1SplitAt") out.e1SplitAt = typeof v === "string" && !Number.isNaN(Date.parse(v)) ? v : "";
     else if (k in base && typeof v === typeof (base as Record<string, unknown>)[k]) out[k] = v;
   }
   return out as Settings;

@@ -40,3 +40,23 @@ test("M8 currency.rates: positive numbers under keys FROM/TO (three capitals eac
   writeFileSync(f, JSON.stringify({ currency: [1], plans: {} }));
   assert.deepEqual(loadSettings(f).currency, { rates: {} });
 });
+
+test("PA repos: absolute paths are kept, relative entries and non-strings dropped with one warning each; default none", () => {
+  assert.deepEqual(defaults().repos, []);
+  const f = join(tmp(), "settings.json");
+  writeFileSync(f, JSON.stringify({ repos: ["/srv/a", "rel/b", 3, "/srv/c"] }));
+  const warned: string[] = [];
+  assert.deepEqual(loadSettings(f, (m) => warned.push(m)).repos, ["/srv/a", "/srv/c"]);
+  assert.deepEqual(warned, ["settings repos: not an absolute path, ignored", "settings repos: not an absolute path, ignored"]);
+  writeFileSync(f, JSON.stringify({ repos: "/srv/a" }));
+  assert.deepEqual(loadSettings(f).repos, [], "not an array: default");
+});
+
+test("PA e1SplitAt: a string Date.parse reads is kept, an unparsable or non-string value is the default \"\"", () => {
+  assert.equal(defaults().e1SplitAt, "");
+  const f = join(tmp(), "settings.json");
+  for (const [v, want] of [["2026-10-05", "2026-10-05"], ["2026-10-05T10:35:00Z", "2026-10-05T10:35:00Z"], ["last week", ""], [20261005, ""]] as const) {
+    writeFileSync(f, JSON.stringify({ e1SplitAt: v }));
+    assert.equal(loadSettings(f).e1SplitAt, want, String(v));
+  }
+});
