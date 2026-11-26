@@ -2,7 +2,8 @@
 // the same provider. One llama slot processes in end order, so the predecessor is the previous request by `ts` (PA spec D11).
 import { billingOfLine, type Plans } from "../plans.ts";
 import { isRequest, type Period } from "./logs.ts";
-import { type Snapshots, type Tree } from "./router-sessions.ts";
+import { quantile, wilson, type Prop } from "../stats.ts";
+import { versionCmp, type Snapshots, type Tree } from "./router-sessions.ts";
 
 export type E1Req = { ts: string; period: "before" | "after" | "all"; version: string; followsOther: boolean; input: number;
   promptMs?: number; cacheN?: number; promptN?: number; /** All four llama timings (promptMs, genMs, cacheN, promptN) are on the line. */ timed: boolean };
@@ -33,4 +34,24 @@ export function e1Requests(allMeter: readonly any[], period: Period, plans: Plan
       followsOther: pred !== undefined && pred.session !== l.sessionId, input: l.input, promptMs: numeric(l.promptMs), cacheN: numeric(l.cacheN), promptN: numeric(l.promptN),
       timed: ["promptMs", "genMs", "cacheN", "promptN"].every((k) => numeric(l[k]) !== undefined) };
   });
+}
+
+export type E1Cell = { period: string; version: string; followsOther: boolean; requests: number; median: number; p90: number; /** Requests with `input` above 20000. */ large: Prop;
+  /** Median `promptMs` (NaN without any) and prefix reuse Σ cacheN ÷ Σ (cacheN + promptN) over the lines carrying them (NaN without any). */ promptMedian: number; prefixReuse: number };
+export type E1Section = { splitAt?: string; cells: E1Cell[]; coverage: Array<{ period: string; timed: number; requests: number }> };
+
+const LARGE = 20_000, PERIODS = ["before", "after", "all"];
+const defined = (xs: Array<number | undefined>): number[] => xs.filter((x): x is number => x !== undefined);
+
+/** Cells per period × version × follows-other (nearest-rank quantiles, M7), and the per-period coverage of the timings. */
+export function e1(reqs: readonly E1Req[], splitAt?: string): E1Section {
+  const cells = new Map<string, E1Req[]>();
+  for (const r of reqs) { const k = JSON.stringify([r.period, r.version, r.followsOther]); cells.set(k, [...(cells.get(k) ?? []), r]); }
+  const rows = [...cells.values()].map((rs): E1Cell => {
+    const both = rs.filter((r) => r.cacheN !== undefined && r.promptN !== undefined), reused = both.reduce((s, r) => s + r.cacheN!, 0), all = both.reduce((s, r) => s + r.cacheN! + r.promptN!, 0);
+    return { period: rs[0].period, version: rs[0].version, followsOther: rs[0].followsOther, requests: rs.length, median: quantile(rs.map((r) => r.input), 0.5), p90: quantile(rs.map((r) => r.input), 0.9),
+      large: wilson(rs.filter((r) => r.input > LARGE).length, rs.length), promptMedian: quantile(defined(rs.map((r) => r.promptMs)), 0.5), prefixReuse: all > 0 ? reused / all : NaN };
+  }).sort((a, b) => PERIODS.indexOf(a.period) - PERIODS.indexOf(b.period) || versionCmp(a.version, b.version) || Number(b.followsOther) - Number(a.followsOther));
+  const coverage = PERIODS.filter((p) => reqs.some((r) => r.period === p)).map((period) => ({ period, timed: reqs.filter((r) => r.period === period && r.timed).length, requests: reqs.filter((r) => r.period === period).length }));
+  return { splitAt: splitAt !== undefined && !Number.isNaN(Date.parse(splitAt)) ? splitAt : undefined, cells: rows, coverage };
 }

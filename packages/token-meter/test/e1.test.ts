@@ -1,7 +1,8 @@
 // PA1-10 (E1 re-prefill of local requests): classification by end order, cells, coverage.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { e1Requests } from "../core/analyse/e1.ts";
+import { e1, e1Requests, type E1Req } from "../core/analyse/e1.ts";
+import { wilson } from "../core/stats.ts";
 import { snapshots, treeOf } from "../core/analyse/router-sessions.ts";
 import { type Plans } from "../core/plans.ts";
 import { iso, MIN, T0, turn } from "./world.ts";
@@ -58,4 +59,39 @@ test("classify: the version is the root session's snapshot version, '–' withou
 
 test("classify: only requests with a numeric input are counted", () => {
   assert.equal(reqs([L("a", 0), L("a", 1, { input: undefined }), L("a", 2, { input: "7" })]).length, 1);
+});
+
+// ---- cells and coverage (PA1-10 d, e)
+const R = (input: number, o: Partial<E1Req> = {}): E1Req => ({ ts: "2026-10-05T10:00:00Z", period: "all", version: "0.8.0", followsOther: false, input, timed: false, ...o });
+
+test("cells: requests, nearest-rank median and p90 of input, the share above 20k with its Wilson interval", () => {
+  const [c] = e1([R(1000), R(2000), R(30000), R(40000), R(5000)]).cells;
+  assert.deepEqual([c.requests, c.median, c.p90], [5, 5000, 40000]);
+  assert.deepEqual(c.large, wilson(2, 5));
+  assert.equal(e1([R(1), R(2), R(3), R(4)]).cells[0].median, 2, "nearest rank, not the mean of the middle two");
+  assert.equal(e1([R(20000)]).cells[0].large.k, 0, "above 20000, not at");
+});
+
+test("cells: promptMs median and prefix reuse over the lines carrying them, – (NaN) without", () => {
+  const [c] = e1([R(1, { promptMs: 100, cacheN: 90, promptN: 10 }), R(1, { promptMs: 300, cacheN: 0, promptN: 100 }), R(1), R(1, { promptMs: 200 })]).cells;
+  assert.equal(c.promptMedian, 200);
+  assert.equal(c.prefixReuse, 90 / 200);
+  const [none] = e1([R(1)]).cells;
+  assert.ok(Number.isNaN(none.promptMedian) && Number.isNaN(none.prefixReuse));
+});
+
+test("cells: one per period × version × follows-other, ordered before/after/all, – then semver, yes before no (property: Σ requests = requests)", () => {
+  const rs = [R(1, { period: "after", version: "0.10.0" }), R(1, { period: "before", version: "–" }), R(1, { period: "after", version: "0.9.0", followsOther: true }), R(1, { period: "after", version: "0.9.0" }),
+    R(1, { period: "before", version: "0.9.0" }), R(1, { period: "before", version: "–" })];
+  const s = e1(rs);
+  assert.deepEqual(s.cells.map((c) => [c.period, c.version, c.followsOther, c.requests]), [["before", "–", false, 2], ["before", "0.9.0", false, 1], ["after", "0.9.0", true, 1], ["after", "0.9.0", false, 1], ["after", "0.10.0", false, 1]]);
+  assert.equal(s.cells.reduce((n, c) => n + c.requests, 0), rs.length);
+});
+
+test("coverage: per period, the requests carrying all four timings over all requests; the split date is kept only when it parses", () => {
+  const s = e1([R(1, { period: "before" }), R(1, { period: "after", timed: true }), R(1, { period: "after", timed: true }), R(1, { period: "after" })], "2026-11-13");
+  assert.deepEqual(s.coverage, [{ period: "before", timed: 0, requests: 1 }, { period: "after", timed: 2, requests: 3 }]);
+  assert.equal(s.splitAt, "2026-11-13");
+  assert.equal(e1([R(1)], "garbage").splitAt, undefined);
+  assert.deepEqual(e1([]), { splitAt: undefined, cells: [], coverage: [] });
 });
