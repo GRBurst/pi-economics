@@ -37,7 +37,10 @@ function stratumLines(s: E0Stratum): string {
     after.push(`allocation differs between ${s.blockedBy} blocks (${pvalue(s.allocationP!)}): the pooled ratios mix periods`);
     for (const b of s.blocks) if (b.ratios) after.push(`blocked ${b.block}: ${ratios(b.ratios)}`);
   }
-  if (s.blockedBy === "routerVersion") after.push("cloudOnlyShare is not in the log: the owner keeps it fixed during E0 (Q2); blocks are routerVersions");
+  if (s.blockedBy === "routerVersion") {
+    const n = s.blocks.reduce((t, b) => t + b.cloudOnly + b.asUsed, 0);
+    after.push(s.withShare === 0 ? "cloudOnlyShare is not in the log: the owner keeps it fixed during E0 (Q2); blocks are routerVersions" : `cloudOnlyShare is on ${s.withShare} of ${n} E0 session lines only: blocks are routerVersions`);
+  }
   const head = ["arm", "sessions", "tasks", "$/session (95% CI)", "$/accepted (95% CI)", "acceptance (95% CI)", "acceptance, router-checked only (95% CI)", "router-checked", "forced"];
   return [`#### profile ${s.stratum}`, table(head, rows), lines.join("\n"), alloc, ...(after.length ? [after.join("\n")] : [])].join("\n\n");
 }

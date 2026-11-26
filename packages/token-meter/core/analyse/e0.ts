@@ -18,7 +18,7 @@ export type E0Design = { sigma: { session: number; nSession: number; task: numbe
   deff: { cost: number; acceptance: number }; n: { costSessions: number; costTasks: number; acceptance: number; pRef: number } };
 /** An allocation block (PA1-9): the sessions of one snapshot share (or routerVersion) and the observed cloud-only share among them. */
 export type E0Block = { block: string; cloudOnly: number; asUsed: number; share: Prop; /** Only when the allocation is flagged and the block has ≥ MIN_ARM sessions per arm. */ ratios?: E0Ratios };
-export type E0Allocation = { blocks: E0Block[]; blockedBy: "share" | "routerVersion";
+export type E0Allocation = { blocks: E0Block[]; blockedBy: "share" | "routerVersion"; /** E0 sessions of the stratum whose snapshot carries cloudOnlyShare. */ withShare: number;
   /** The permutation χ² p of the shares across the blocks with ≥ MIN_BLOCK sessions; absent when fewer than two such blocks. */ allocationP?: number; allocationFlag: boolean };
 export type E0Stratum = { stratum: string; rows: E0Row[]; dollars: Dollars; ratios: E0Ratios; g2: G2 } & E0Design & E0Allocation;
 export type E0Section = { strata: E0Stratum[]; leftOut: { lmDisagree: number; e0Contradict: number } };
@@ -73,7 +73,7 @@ function designOf(cloudOnly: SessionUnit[], asUsed: SessionUnit[], dollars: Doll
 
 /** Blocks by the snapshot share when every E0 session of the stratum has one (Q2), else by routerVersion; never mixed. Flag (M10): ≥ 2 blocks of ≥ MIN_BLOCK sessions whose shares differ at p < 0.05. */
 function allocationOf(stratum: string, units: SessionUnit[], dollars: Dollars): E0Allocation {
-  const blockedBy = units.every((u) => u.snap.share !== undefined) ? "share" : "routerVersion";
+  const withShare = units.filter((u) => u.snap.share !== undefined).length, blockedBy = withShare === units.length ? "share" : "routerVersion";
   const key = (u: SessionUnit) => (blockedBy === "share" ? String(u.snap.share) : u.snap.version);
   const keys = [...new Set(units.map(key))].sort(blockedBy === "share" ? (a, b) => Number(a) - Number(b) : versionCmp);
   const blocks = keys.map((block) => {
@@ -84,7 +84,7 @@ function allocationOf(stratum: string, units: SessionUnit[], dollars: Dollars): 
   const allocationP = big.length >= 2 ? shareTest(big.map((b): [number, number] => [b.cloudOnly, b.asUsed])).p : undefined;
   const allocationFlag = allocationP !== undefined && allocationP < ALPHA;
   const blocked = (b: E0Block): E0Block => (allocationFlag && Math.min(b.cloudOnly, b.asUsed) >= MIN_ARM ? { ...b, ratios: ratiosOf(aggregates("E0", "session", units.filter((u) => key(u) === b.block))[stratum] ?? [], dollars) } : b);
-  return { blocks: blocks.map(blocked), blockedBy, ...(allocationP === undefined ? {} : { allocationP }), allocationFlag };
+  return { blocks: blocks.map(blocked), blockedBy, withShare, ...(allocationP === undefined ? {} : { allocationP }), allocationFlag };
 }
 
 /** G2's floor, one-sided on the acceptance ratio's 95% interval (M2): lower bound ≥ 0.9 met, upper bound < 0.9 not met, else undecided (also below MIN_CI_N sessions with judged tasks in an arm). */

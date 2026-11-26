@@ -87,6 +87,13 @@ test("e0: a flagged allocation without a block of 5 sessions per arm prints no b
   assert.ok(!t.some((l) => l.startsWith("blocked")));
 });
 
+test("e0: when only some E0 sessions carry cloudOnlyShare the line says how many, not that the log lacks it", () => {
+  const us = noShare().map((u, i) => (i < 3 ? { ...u, snap: { ...u.snap, share: 0.2 } } : u));
+  const t = renderE0(e0(us, snaps())).split("\n");
+  assert.ok(t.includes("cloudOnlyShare is on 3 of 24 E0 session lines only: blocks are routerVersions"), t.join("\n"));
+  assert.ok(!t.some((l) => l.startsWith("cloudOnlyShare is not in the log")));
+});
+
 test("e0: when every E0 session is left out, the not-measurable line is followed by the left-out counts (M4)", () => {
   const t = renderE0(e0(strays(), leftOut)).split("\n");
   assert.ok(t.includes("E0: not measurable: no session line carries an E0 arm in the period"));
