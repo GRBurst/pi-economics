@@ -171,3 +171,55 @@ test("PA settings repos: a relative entry is ignored with one warning on stderr,
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(r.stderr.split("\n").filter((l) => l.startsWith("pi-analyse: settings repos")), ["pi-analyse: settings repos: not an absolute path, ignored"]);
 });
+
+// --- PA2-6: --repo and settings repos reach the revert analysis; no path reaches an output
+import { repoIdOf } from "../bin/repo-history.ts";
+import { cleanup, commit, git, repo, scratch } from "./git-kit.ts";
+
+/** An agent dir whose outcome log holds one merged line of the repository `r` (base..commit are its two commits). */
+function mergedWorld(r: string): string {
+  const [base, head] = git(r, "rev-list", "--reverse", "HEAD").trim().split("\n");
+  return agentDir((w) => { w.outcomes.push({ v: 2, ts: "2026-10-05T10:00:00.000Z", event: "merge", taskId: "lm/x", outcome: "merged", base, commit: head, target: "main", repo: "r", repoId: repoIdOf(r) }); });
+}
+const reportOf = (dir: string, out: string) => {
+  const names = readdirSync(out);
+  return { md: readFileSync(join(out, names.find((f) => f.endsWith(".md"))!), "utf8"), json: readFileSync(join(out, names.find((f) => f.endsWith(".json"))!), "utf8") };
+};
+
+test("--repo needs an absolute path: exit 2 with the message", () => {
+  const r = run(["--agent-dir", agentDir(), "--repo", "rel/path"]);
+  assert.equal(r.status, 2);
+  assert.ok(r.stderr.split("\n").includes("pi-analyse: --repo needs an absolute path"), r.stderr);
+});
+
+test("--repo and settings repos: an absolute repository root gives its merged lines a status; neither report nor streams hold a path", () => {
+  const r = repo([["a.txt", "1\n"]]);
+  commit(r, "a.txt", "2\n");
+  for (const via of ["flag", "settings"]) {
+    const dir = mergedWorld(r), out = join(dir, "r");
+    if (via === "settings") { mkdirSync(join(dir, "token-meter")); writeFileSync(join(dir, "token-meter", "settings.json"), JSON.stringify({ repos: [r] })); }
+    const res = run(["--agent-dir", dir, "--out", out, ...(via === "flag" ? ["--repo", r] : [])]);
+    assert.equal(res.status, 0, res.stderr);
+    const { md, json } = reportOf(dir, out), q = JSON.parse(json).routerQuality;
+    assert.deepEqual(q.reverts.byRepo.map((x: any) => [x.merged, x.clean, x["repository not configured"]]), [[1, 1, 0]], via);
+    for (const text of [md, json, res.stdout, res.stderr]) assert.ok(!text.includes(r), `${via}: the path is in an output`);
+  }
+  const none = run(["--agent-dir", mergedWorld(r), "--out", join(scratch(), "o")]);
+  assert.equal(none.status, 0, none.stderr);
+});
+
+test("a configured path that is no repository root warns by its index, never its path; the run goes on", () => {
+  const good = repo(), plain = join(good, "sub"), missing = join(scratch(), "missing");
+  mkdirSync(plain);
+  const dir = mergedWorld(good), out = join(dir, "r");
+  mkdirSync(join(dir, "token-meter"));
+  writeFileSync(join(dir, "token-meter", "settings.json"), JSON.stringify({ repos: [good, plain] }));
+  const res = run(["--agent-dir", dir, "--out", out, "--repo", missing]);
+  assert.equal(res.status, 0, res.stderr);
+  const warn = (i: number) => `pi-analyse: repos[${i}]: no repository root found (git missing, path missing or not a repository root)`;
+  assert.deepEqual(res.stderr.split("\n").filter((l) => l.includes("repos[")), [warn(1), warn(2)]);
+  const { md, json } = reportOf(dir, out);
+  for (const p of [good, plain, missing]) for (const text of [md, json, res.stdout, res.stderr]) assert.ok(!text.includes(p), "a path is in an output");
+});
+
+test("cleanup of the git test repositories", () => { cleanup(); });

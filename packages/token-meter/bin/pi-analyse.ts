@@ -1,5 +1,5 @@
 #!/usr/bin/env -S node --experimental-strip-types --no-warnings
-// Usage: pi-analyse [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--agent-dir P] [--out DIR] [--check] [--apply]
+// Usage: pi-analyse [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--agent-dir P] [--out DIR] [--repo P]... [--check] [--apply]
 // On-demand analysis of pi's own logs (fields in <agentDir>/LOGS.md). Writes <out>/<YYYY-MM-DD>-<HHMM>-analysis.md
 // and .json (UTC time of the run; default out: <agentDir>/reports). --check only checks the data contract for the period and
 // exits 1 when a required field is missing. --apply also writes the kill-switch arms and the posterior to
@@ -13,14 +13,21 @@ import { V2_SCOPE } from "../core/arms.ts";
 import { readState } from "../core/state-file.ts";
 import { check, renderProblems } from "../core/contract.ts";
 import { loadSettings } from "../core/settings.ts";
+import { gitHistory } from "./repo-history.ts";
 
-const USAGE = "usage: pi-analyse [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--agent-dir P] [--out DIR] [--check] [--apply]\n";
+const USAGE = "usage: pi-analyse [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--agent-dir P] [--out DIR] [--repo P]... [--check] [--apply]\n";
 const args = process.argv.slice(2);
 const FLAGS = ["--check", "--apply"];
 const VALUED = ["--since", "--until", "--agent-dir", "--out"];
 const opt: Record<string, string> = {};
+const repoArgs: string[] = []; // --repo is repeatable: git checkouts whose merges are checked for reverts
 for (let i = 0; i < args.length; i++) {
   if (FLAGS.includes(args[i])) continue;
+  if (args[i] === "--repo" && args[i + 1] !== undefined) {
+    if (!isAbsolute(args[i + 1])) { process.stderr.write(`pi-analyse: --repo needs an absolute path\n${USAGE}`); process.exit(2); }
+    repoArgs.push(args[++i]);
+    continue;
+  }
   if (VALUED.includes(args[i]) && args[i + 1] !== undefined) { opt[args[i]] = args[++i]; continue; }
   process.stderr.write(`pi-analyse: unknown argument ${args[i]}\n${USAGE}`);
   process.exit(2);
@@ -54,7 +61,10 @@ function read(log: LogName, path: string): any[] {
 const readJson = (file: string): any => { try { return JSON.parse(readFileSync(file, "utf8")); } catch { return undefined; } };
 
 const meterSettings = join(agentDir, "token-meter", "settings.json");
-const { dir: meterDir, plans, currency, e1SplitAt } = loadSettings(meterSettings, (m) => process.stderr.write(`pi-analyse: ${m}\n`)); // no usable plan entry ({}): the report says every unit was counted as api
+const { dir: meterDir, plans, currency, e1SplitAt, repos } = loadSettings(meterSettings, (m) => process.stderr.write(`pi-analyse: ${m}\n`)); // no usable plan entry ({}): the report says every unit was counted as api
+// Repositories are found by their repoId; a path that is no repository root is named by its index, never printed.
+const repoPaths = [...repos, ...repoArgs], history = repoPaths.length ? gitHistory(repoPaths) : undefined;
+for (const i of history?.missing ?? []) process.stderr.write(`pi-analyse: repos[${i}]: no repository root found (git missing, path missing or not a repository root)\n`);
 const logs: Logs = {
   meter: read("meter", isAbsolute(meterDir) ? meterDir : join(agentDir, meterDir)),
   outcomes: read("outcomes", join(agentDir, "task-router", "outcomes")),
@@ -66,6 +76,7 @@ const logs: Logs = {
   plans,
   currencyRates: currency.rates,
   ...(e1SplitAt === "" ? {} : { e1SplitAt }),
+  ...(history ? { repos: history } : {}),
   asOf: new Date().toISOString(),
 };
 
