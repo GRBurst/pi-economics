@@ -125,3 +125,51 @@ test("sigma: nothing to estimate is NaN, not an error", () => {
   const [st] = e0(arm("as-used", 1, { tasks: 0 }), snaps()).strata;
   assert.ok(Number.isNaN(st.sigma.session) && Number.isNaN(st.n.costSessions));
 });
+
+// ---- allocation (PA1-9)
+/** E0 sessions of one stratum: `[cloudOnly, asUsed]` sessions, each carrying `share` and `version`. */
+const block = (co: number, au: number, o: { share?: number; version?: string; prefix: string }): SessionUnit[] =>
+  [...arm("cloud-only", co, { prefix: `${o.prefix}c`, tasks: 1 }), ...arm("as-used", au, { prefix: `${o.prefix}a`, tasks: 1 })].map((u) => ({ ...u, snap: { ...u.snap, version: o.version ?? "0.3.0", share: o.share } }));
+const stratum = (us: SessionUnit[]) => e0(us, snaps()).strata[0];
+
+test("allocation: blocks are the snapshots' cloudOnlyShare when every E0 session of the stratum has one: a share change inside one version flags", () => {
+  const st = stratum([...block(2, 28, { share: 0.1, prefix: "p" }), ...block(10, 20, { share: 0.3, prefix: "q" })]);
+  assert.equal(st.blockedBy, "share");
+  assert.deepEqual(st.blocks.map((b) => [b.block, b.cloudOnly, b.asUsed]), [["0.1", 2, 28], ["0.3", 10, 20]]);
+  assert.ok(st.allocationP! < 0.05);
+  assert.equal(st.allocationFlag, true);
+  assert.ok(Math.abs(st.blocks[0].share.p - 2 / 30) < 1e-12 && st.blocks[0].share.lo < 2 / 30 && 2 / 30 < st.blocks[0].share.hi);
+});
+
+test("allocation: without the field the blocks are routerVersions; the same two draws flag by version", () => {
+  const st = stratum([...block(2, 28, { version: "0.3.0", prefix: "p" }), ...block(10, 20, { version: "0.4.0", prefix: "q" })]);
+  assert.equal(st.blockedBy, "routerVersion");
+  assert.deepEqual(st.blocks.map((b) => b.block), ["0.3.0", "0.4.0"]);
+  assert.equal(st.allocationFlag, true);
+});
+
+test("allocation: a stratum where only some E0 sessions carry the share falls back to routerVersions, never mixed", () => {
+  const st = stratum([...block(2, 28, { share: 0.1, prefix: "p" }), ...block(10, 20, { prefix: "q" })]);
+  assert.equal(st.blockedBy, "routerVersion");
+  assert.deepEqual(st.blocks.map((b) => b.block), ["0.3.0"]);
+  assert.equal(st.allocationFlag, false);
+});
+
+test("allocation: noise at share 0.1 with 10 sessions per block does not flag", () => {
+  for (const [a, b] of [[1, 2], [0, 2], [2, 1]]) {
+    const st = stratum([...block(a, 10 - a, { share: 0.1, version: "0.3.0", prefix: "p" }), ...block(b, 10 - b, { share: 0.1, version: "0.4.0", prefix: "q" })]);
+    assert.equal(st.allocationFlag, false, `${a} vs ${b}`);
+  }
+});
+
+test("allocation: blocks with fewer than 10 sessions take no part in the test; one block never flags", () => {
+  const small = stratum([...block(0, 9, { share: 0.1, prefix: "p" }), ...block(15, 15, { share: 0.5, prefix: "q" })]);
+  assert.equal(small.allocationFlag, false);
+  assert.equal(small.allocationP, undefined);
+  assert.equal(stratum(block(5, 25, { share: 0.1, prefix: "p" })).allocationFlag, false);
+});
+
+test("allocation: version blocks in semantic order (0.10.0 after 0.9.0)", () => {
+  const st = stratum([...block(1, 9, { version: "0.10.0", prefix: "p" }), ...block(1, 9, { version: "0.9.0", prefix: "q" })]);
+  assert.deepEqual(st.blocks.map((b) => b.block), ["0.9.0", "0.10.0"]);
+});

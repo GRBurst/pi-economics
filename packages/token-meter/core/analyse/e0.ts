@@ -1,8 +1,8 @@
 // E0 (PA1-7 to PA1-9): the router's randomized cloud-only reference in cloud-first sessions. Arms: `cloud-only` (local members off, the reference)
 // and `as-used` (cloud-first with local members). Per stratum (profile): rows, ratios as-used ÷ cloud-only, the G2 floor reading.
-import { deff, icc, mTilde, nCost, nProp, pooledSd, type CI } from "../stats.ts";
+import { deff, icc, mTilde, nCost, nProp, pooledSd, shareTest, wilson, type CI, type Prop } from "../stats.ts";
 import { aggregates, dollarsOf, effectOf, ratioCI, type Agg, type Dollars, type Effect } from "./router-arms.ts";
-import { type Snapshots } from "./router-sessions.ts";
+import { versionCmp, type Snapshots } from "./router-sessions.ts";
 import { MIN_CI_N } from "./delegation.ts";
 import { type SessionUnit } from "./router-units.ts";
 
@@ -16,10 +16,15 @@ export type G2 = "met" | "not met" | "undecided";
 /** M4–M6: σ of ln cost over sessions and tasks (n = the units, zero-cost ones included; σ uses cost > 0), ICC within sessions, m̃, design effects, n per arm. */
 export type E0Design = { sigma: { session: number; nSession: number; task: number; nTask: number }; icc: { cost: number; acceptance: number }; mTilde: { cost: number; acceptance: number };
   deff: { cost: number; acceptance: number }; n: { costSessions: number; costTasks: number; acceptance: number; pRef: number } };
-export type E0Stratum = { stratum: string; rows: E0Row[]; dollars: Dollars; ratios: E0Ratios; g2: G2 } & E0Design;
+/** An allocation block (PA1-9): the sessions of one snapshot share (or routerVersion) and the observed cloud-only share among them. */
+export type E0Block = { block: string; cloudOnly: number; asUsed: number; share: Prop };
+export type E0Allocation = { blocks: E0Block[]; blockedBy: "share" | "routerVersion";
+  /** The permutation χ² p of the shares across the blocks with ≥ MIN_BLOCK sessions; absent when fewer than two such blocks. */ allocationP?: number; allocationFlag: boolean };
+export type E0Stratum = { stratum: string; rows: E0Row[]; dollars: Dollars; ratios: E0Ratios; g2: G2 } & E0Design & E0Allocation;
 export type E0Section = { strata: E0Stratum[]; leftOut: { lmDisagree: number; e0Contradict: number } };
 
 const G2_FLOOR = 0.9;
+const MIN_BLOCK = 10, ALPHA = 0.05;
 const sum = (as: Agg[], f: (a: Agg) => number): number => as.reduce((s, a) => s + f(a), 0);
 const blank = (ci: CI): CI => ({ ...ci, mean: NaN, lo: NaN, hi: NaN });
 const blankEffect = (e: Effect): Effect => ({ ...e, ratio: NaN, lo: NaN, hi: NaN });
@@ -40,7 +45,7 @@ function stratumOf(stratum: string, units: SessionUnit[]): E0Stratum {
   const perSession = ratio((a) => a.cost, (a) => a.n), perAccepted = ratio((a) => a.cost, (a) => a.accepted), acceptance = ratio((a) => a.accepted, (a) => a.judged);
   const ratios: E0Ratios = { perSession: dollars.measurable ? perSession : blankEffect(perSession), perAccepted: dollars.measurable ? perAccepted : blankEffect(perAccepted), acceptance,
     dropped: perSession.dropped + perAccepted.dropped + acceptance.dropped };
-  return { stratum, rows, dollars, ratios, ...designOf(us("cloud-only"), us("as-used")), g2: g2Of(acceptance, ARMS.map((arm) => us(arm).filter((u) => u.tasks.some((t) => t.judged)).length)) };
+  return { stratum, rows, dollars, ratios, ...designOf(us("cloud-only"), us("as-used")), ...allocationOf(units), g2: g2Of(acceptance, ARMS.map((arm) => us(arm).filter((u) => u.tasks.some((t) => t.judged)).length)) };
 }
 
 const mean = (xs: number[]): number => xs.reduce((s, x) => s + x, 0) / xs.length;
@@ -59,6 +64,20 @@ function designOf(cloudOnly: SessionUnit[], asUsed: SessionUnit[]): E0Design {
   const pRef = mean(cloudOnly.flatMap(judged));
   return { sigma, icc: rho, mTilde: m, deff: d,
     n: { costSessions: nCost(sigma.session), costTasks: Math.ceil(nCost(sigma.task) * d.cost), acceptance: Math.ceil(nProp(pRef, 0.9 * pRef) * d.acceptance), pRef } };
+}
+
+/** Blocks by the snapshot share when every E0 session of the stratum has one (Q2), else by routerVersion; never mixed. Flag (M10): ≥ 2 blocks of ≥ MIN_BLOCK sessions whose shares differ at p < 0.05. */
+function allocationOf(units: SessionUnit[]): E0Allocation {
+  const blockedBy = units.every((u) => u.snap.share !== undefined) ? "share" : "routerVersion";
+  const key = (u: SessionUnit) => (blockedBy === "share" ? String(u.snap.share) : u.snap.version);
+  const keys = [...new Set(units.map(key))].sort(blockedBy === "share" ? (a, b) => Number(a) - Number(b) : versionCmp);
+  const blocks = keys.map((block) => {
+    const us = units.filter((u) => key(u) === block), cloudOnly = us.filter((u) => u.snap.arms.E0 === "cloud-only").length;
+    return { block, cloudOnly, asUsed: us.length - cloudOnly, share: wilson(cloudOnly, us.length) };
+  });
+  const big = blocks.filter((b) => b.cloudOnly + b.asUsed >= MIN_BLOCK);
+  const allocationP = big.length >= 2 ? shareTest(big.map((b): [number, number] => [b.cloudOnly, b.asUsed])).p : undefined;
+  return { blocks, blockedBy, ...(allocationP === undefined ? {} : { allocationP }), allocationFlag: allocationP !== undefined && allocationP < ALPHA };
 }
 
 /** G2's floor, one-sided on the acceptance ratio's 95% interval (M2): lower bound ≥ 0.9 met, upper bound < 0.9 not met, else undecided (also below MIN_CI_N sessions with judged tasks in an arm). */

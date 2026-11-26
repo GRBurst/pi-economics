@@ -82,3 +82,11 @@ export function treeOf(allMeter: readonly any[], allOutcomes: readonly any[]): T
   };
   return { root, chain, forced, inForced: (x) => chain(x).some((s) => forced.has(s)) };
 }
+
+/** Dotted versions in numeric order (0.9.0 before 0.10.0); "–" (no version) first. */
+export function versionCmp(a: string, b: string): number {
+  const parts = (v: string) => v.split(".").map((x) => (/^\d+$/.test(x) ? Number(x) : -1));
+  const pa = parts(a), pb = parts(b);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) if ((pa[i] ?? -1) !== (pb[i] ?? -1)) return (pa[i] ?? -1) - (pb[i] ?? -1);
+  return 0;
+}
