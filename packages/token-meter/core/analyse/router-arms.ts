@@ -84,16 +84,18 @@ export function markFrontier(rows: ArmRow[]): ArmRow[] {
 export type Dollars = { measurable: boolean; untimedLocal: number };
 export const dollarsOf = (aggs: Agg[]): Dollars => ({ measurable: aggs.every((a) => a.exact), untimedLocal: sum(aggs, (a) => a.untimedLocal) });
 
-/** $/accepted of each level against the reference (M2): the ratio and its bootstrap interval (ratio − 1 comes from bootstrapRatio). */
+/** Ratio of two ratios of sums, B ÷ A (M2): the point estimate and the bootstrap interval of bootstrapRatio (ratio − 1 there); no interval below MIN_CI_N units in an arm. */
+export function effectOf(A: Agg[], B: Agg[], num: (a: Agg) => number, den: (a: Agg) => number): Effect {
+  const units = (as: Agg[]) => as.map((a) => ({ objective: num(a), hours: den(a) }));
+  const point = sum(B, num) / sum(B, den) / (sum(A, num) / sum(A, den)), b = bootstrapRatio(units(A), units(B), 2000, 1), thin = A.length < MIN_CI_N || B.length < MIN_CI_N;
+  return { ratio: Number.isFinite(point) ? point : NaN, lo: thin ? NaN : b.ci[0] + 1, hi: thin ? NaN : b.ci[1] + 1, dropped: b.dropped };
+}
+
+/** $/accepted of each level against the reference (M2). */
 export function withEffects(rows: ArmRow[], aggs: Agg[], reference: string): ArmRow[] {
-  const units = (level: string) => aggs.filter((a) => a.level === level).map((a) => ({ objective: a.cost, hours: a.accepted }));
-  const ref = rows.find((r) => r.level === reference);
-  if (!ref) return rows;
-  return rows.map((r) => {
-    if (r.level === reference) return r;
-    const b = bootstrapRatio(units(reference), units(r.level), 2000, 1), thin = units(reference).length < MIN_CI_N || units(r.level).length < MIN_CI_N;
-    return { ...r, effect: { ratio: r.perAccepted.mean / ref.perAccepted.mean, lo: thin ? NaN : b.ci[0] + 1, hi: thin ? NaN : b.ci[1] + 1, dropped: b.dropped } };
-  });
+  const of = (level: string) => aggs.filter((a) => a.level === level);
+  if (!rows.some((r) => r.level === reference)) return rows;
+  return rows.map((r) => (r.level === reference ? r : { ...r, effect: effectOf(of(reference), of(r.level), (a) => a.cost, (a) => a.accepted) }));
 }
 
 export type FactorTable = { factor: string; unit: "session" | "child"; stratum: string; reference: string; referenceMissing: boolean; dollars: Dollars; rows: ArmRow[] };

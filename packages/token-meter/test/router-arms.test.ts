@@ -1,13 +1,10 @@
 // PA1-4 (arms per factor), PA1-5 (curves, frontier), PA1-6 (units not analysed): the generic per-factor tables.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aggregates, armRows, curveOrder, factorsSection, factorTable, markFrontier, type Agg, type ArmRow } from "../core/analyse/router-arms.ts";
-import { type SessionUnit, type TaskUnit } from "../core/analyse/router-units.ts";
+import { aggregates, armRows, curveOrder, factorsSection, factorTable, markFrontier, type ArmRow } from "../core/analyse/router-arms.ts";
+import { type SessionUnit } from "../core/analyse/router-units.ts";
+import { agg, su, task } from "./router-kit.ts";
 
-type TaskSpec = Partial<TaskUnit> & { cost?: number };
-const task = (id: string, o: TaskSpec = {}): TaskUnit => ({ taskId: id, session: "", arms: {}, cost: 1, exact: true, untimedLocal: 0, judged: true, accepted: true, routerChecked: false, ...o });
-const su = (id: string, arms: Record<string, string>, cost: number, tasks: TaskUnit[] = [], o: Partial<SessionUnit> = {}, profile = "local-first"): SessionUnit => ({
-  snap: { id, ts: "", profile, version: "0.8.0", arms }, cost, exact: true, untimedLocal: 0, tasks, forced: 0, forcedCost: 0, ...o });
 const levels = (rows: Array<{ level: string }>) => rows.map((r) => r.level);
 
 test("rows: a session-unit factor has one aggregate per session listing it, n = 1, its tasks' counts", () => {
@@ -96,7 +93,6 @@ test("frontier (property): no yes row is dominated, every dominated row is domin
   }
 });
 
-const agg = (cluster: string, level: string, cost: number, accepted: number, o: Partial<Agg> = {}): Agg => ({ cluster, level, cost, exact: true, untimedLocal: 0, n: 1, judged: 1, accepted, judgedC: 0, acceptedC: 0, ...o });
 const five = (level: string, cost: number, o: Partial<Agg> = {}) => Array.from({ length: 5 }, (_, i) => agg(`${level}${i}`, level, cost, 1, o));
 
 test("reference: the first locked level; effects are ratios of $/accepted to it with a CI; the reference row has none", () => {
