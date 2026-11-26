@@ -16,7 +16,8 @@ export function mulberry32(seed: number): () => number {
 export const mean = (xs: number[]): number => xs.reduce((s, x) => s + x, 0) / xs.length;
 
 export type CI = { mean: number; lo: number; hi: number; n: number };
-type BootOpts = { iters?: number; alpha?: number; seed?: number };
+/** `unbounded`: a +∞ draw (a resample whose denominator is 0 while its numerator is not) is kept as the largest value, so the upper bound can be ∞; NaN draws are dropped. */
+type BootOpts = { iters?: number; alpha?: number; seed?: number; unbounded?: boolean };
 const ITERS = 2000;
 
 function percentile(sorted: number[], p: number): number {
@@ -28,7 +29,8 @@ function boot(stat: () => number, o: BootOpts, point: number, n: number): CI {
   const iters = o.iters ?? ITERS;
   const alpha = o.alpha ?? 0.05;
   // A resample can be undefined (a ratio whose units all lack a denominator): it is dropped.
-  const draws = Array.from({ length: iters }, stat).filter(Number.isFinite).sort((a, b) => a - b);
+  const keep = o.unbounded ? (x: number) => x === Infinity || Number.isFinite(x) : Number.isFinite;
+  const draws = Array.from({ length: iters }, stat).filter(keep).sort((a, b) => (a === b ? 0 : a - b));
   if (!draws.length) return { mean: point, lo: NaN, hi: NaN, n };
   return { mean: point, lo: percentile(draws, alpha / 2), hi: percentile(draws, 1 - alpha / 2), n };
 }
@@ -48,13 +50,18 @@ const ratioOf = (us: RatioUnit[]): number => us.reduce((s, u) => s + (u.objectiv
 /**
  * Bootstrap of the effect ratio(B) / ratio(A) − 1 (ratio = Σ objective / Σ hours; redesign M2c, B8): B draws, each resamples the units
  * of A and of B independently with replacement (PRNG mulberry32(seed), B's units resampled before A's in each draw). Non-finite draws (a ratio without hours, a zero low ratio) are
- * dropped and counted in `dropped`. ci = the 2.5 and 97.5 percentiles, sd = the draws' standard deviation (population); both NaN without a finite draw.
+ * dropped and counted in `dropped`. With `bothFinite`, a draw is also dropped when either arm's ratio is not finite (an arm without a denominator: B ÷ ∞ would be a
+ * kept 0). ci = the 2.5 and 97.5 percentiles, sd = the draws' standard deviation (population); both NaN without a finite draw.
  */
-export function bootstrapRatio(unitsA: RatioUnit[], unitsB: RatioUnit[], B: number, seed: number): { ci: [number, number]; sd: number; dropped: number } {
+export function bootstrapRatio(unitsA: RatioUnit[], unitsB: RatioUnit[], B: number, seed: number, o: { bothFinite?: boolean } = {}): { ci: [number, number]; sd: number; dropped: number } {
   if (!unitsA.length || !unitsB.length) return { ci: [NaN, NaN], sd: NaN, dropped: 0 };
   const rng = mulberry32(seed);
   const resample = (us: RatioUnit[]): RatioUnit[] => us.map(() => us[Math.floor(rng() * us.length)]);
-  const all = Array.from({ length: B }, () => ratioOf(resample(unitsB)) / ratioOf(resample(unitsA)) - 1);
+  const draw = (): number => {
+    const b = ratioOf(resample(unitsB)), a = ratioOf(resample(unitsA));
+    return o.bothFinite && !(Number.isFinite(a) && Number.isFinite(b)) ? NaN : b / a - 1;
+  };
+  const all = Array.from({ length: B }, draw);
   const draws = all.filter(Number.isFinite), dropped = all.length - draws.length;
   if (!draws.length) return { ci: [NaN, NaN], sd: NaN, dropped };
   const m = mean(draws);

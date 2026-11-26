@@ -38,9 +38,9 @@ export function aggregates(F: string, unit: "session" | "child", units: readonly
 }
 
 const sum = (as: Agg[], f: (a: Agg) => number): number => as.reduce((s, a) => s + f(a), 0);
-/** Ratio of sums with a cluster bootstrap CI (M1); no CI below MIN_CI_N units. */
+/** Ratio of sums with a cluster bootstrap CI (M1); no CI below MIN_CI_N units. A resample without a denominator (no accepted task) is an unbounded draw: the upper bound can be ∞. */
 export function ratioCI(as: Agg[], num: (a: Agg) => number, den: (a: Agg) => number): CI {
-  const ci = bootstrapRatioCI(as.map((a) => ({ num: num(a), den: den(a) })));
+  const ci = bootstrapRatioCI(as.map((a) => ({ num: num(a), den: den(a) })), { unbounded: true });
   return { ...ci, mean: Number.isFinite(ci.mean) ? ci.mean : NaN, ...(as.length < MIN_CI_N ? { lo: NaN, hi: NaN } : {}) };
 }
 
@@ -84,10 +84,13 @@ export function markFrontier(rows: ArmRow[]): ArmRow[] {
 export type Dollars = { measurable: boolean; untimedLocal: number };
 export const dollarsOf = (aggs: Agg[]): Dollars => ({ measurable: aggs.every((a) => a.exact), untimedLocal: sum(aggs, (a) => a.untimedLocal) });
 
-/** Ratio of two ratios of sums, B ÷ A (M2): the point estimate and the bootstrap interval of bootstrapRatio (ratio − 1 there); no interval below MIN_CI_N units in an arm. */
+/**
+ * Ratio of two ratios of sums, B ÷ A (M2): the point estimate and the bootstrap interval of bootstrapRatio (ratio − 1 there); no interval below MIN_CI_N units in an arm.
+ * A draw where either arm's ratio is not finite (an arm without an accepted task) is dropped and counted in `dropped`.
+ */
 export function effectOf(A: Agg[], B: Agg[], num: (a: Agg) => number, den: (a: Agg) => number): Effect {
   const units = (as: Agg[]) => as.map((a) => ({ objective: num(a), hours: den(a) }));
-  const point = sum(B, num) / sum(B, den) / (sum(A, num) / sum(A, den)), b = bootstrapRatio(units(A), units(B), 2000, 1), thin = A.length < MIN_CI_N || B.length < MIN_CI_N;
+  const point = sum(B, num) / sum(B, den) / (sum(A, num) / sum(A, den)), b = bootstrapRatio(units(A), units(B), 2000, 1, { bothFinite: true }), thin = A.length < MIN_CI_N || B.length < MIN_CI_N;
   return { ratio: Number.isFinite(point) ? point : NaN, lo: thin ? NaN : b.ci[0] + 1, hi: thin ? NaN : b.ci[1] + 1, dropped: b.dropped };
 }
 

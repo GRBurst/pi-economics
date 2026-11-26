@@ -1,9 +1,10 @@
 // PA1-4 (arms per factor), PA1-5 (curves, frontier), PA1-6 (units not analysed): the generic per-factor tables.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aggregates, armRows, curveOrder, factorsSection, factorTable, markFrontier, type Agg, type ArmRow } from "../core/analyse/router-arms.ts";
+import { aggregates, armRows, curveOrder, effectOf, factorsSection, factorTable, markFrontier, ratioCI, type Agg, type ArmRow } from "../core/analyse/router-arms.ts";
 import { type SessionUnit } from "../core/analyse/router-units.ts";
 import { agg, su, task } from "./router-kit.ts";
+import { renderFactors } from "../core/analyse/render-router.ts";
 
 const levels = (rows: Array<{ level: string }>) => rows.map((r) => r.level);
 
@@ -117,6 +118,25 @@ test("reference: fewer than 5 units in an arm give an effect without a CI", () =
   const e = t.rows.find((r) => r.level === "small")!.effect!;
   assert.equal(e.ratio, 2);
   assert.ok(Number.isNaN(e.lo));
+});
+
+test("effect: a draw where either arm has no accepted task is dropped and counted, never a kept 0 or an ∞ that only one side loses (M1)", () => {
+  // two identical arms, 1 of 5 accepted: about 55% of the draws leave an arm without an accepted task
+  const arm = (level: string) => Array.from({ length: 5 }, (_, i) => agg(`${level}${i}`, level, 10, i === 0 ? 1 : 0));
+  const e = effectOf(arm("a"), arm("b"), (a) => a.cost, (a) => a.accepted);
+  assert.equal(e.ratio, 1);
+  assert.ok(e.lo > 0, `a draw with no accepted reference task is not a ratio 0 (lo ${e.lo})`);
+  assert.ok(e.dropped > 1000 && e.dropped < 1200, `dropped ${e.dropped}`);
+});
+
+test("rows: a resample without an accepted task is an unbounded $/accepted draw: it is kept, so the upper bound can be ∞ (M1)", () => {
+  const as = Array.from({ length: 5 }, (_, i) => agg(`s${i}`, "x", 10, i === 0 ? 1 : 0));
+  const c = ratioCI(as, (a) => a.cost, (a) => a.accepted);
+  assert.equal(c.mean, 50);
+  assert.equal(c.hi, Infinity);
+  assert.ok(Number.isFinite(c.lo));
+  const md = renderFactors({ tables: [factorTable("E2", "session", "local-first", as, ["x"])], notAnalysed: [] });
+  assert.ok(md.includes(`| 50.00 (${(c.lo).toFixed(2)} – ∞) |`), md);
 });
 
 test("$ measurable: one inexact aggregate blanks the table's $ cells and effects, keeps acceptance, counts untimed local requests", () => {

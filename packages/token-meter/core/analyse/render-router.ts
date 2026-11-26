@@ -11,8 +11,8 @@ import { ci, f2, pc, table } from "./fmt.ts";
 
 const num = (n: number): string => (Number.isFinite(n) ? String(n) : "–");
 const pvalue = (p: number): string => (p < 0.001 ? "< 0.001" : p.toFixed(3));
-/** `mean (lo – hi)`; the interval is left off below the minimum n (NaN bounds). */
-const cell = (c: CI, f: (n: number) => string, withCi = true): string => (withCi && Number.isFinite(c.lo) ? `${f(c.mean)} (${f(c.lo)} – ${f(c.hi)})` : f(c.mean));
+/** `mean (lo – hi)`; the interval is left off below the minimum n (NaN bounds); an unbounded upper bound is ∞. */
+const cell = (c: CI, f: (n: number) => string, withCi = true): string => (withCi && Number.isFinite(c.lo) ? `${f(c.mean)} (${f(c.lo)} – ${c.hi === Infinity ? "∞" : f(c.hi)})` : f(c.mean));
 const dollars = (c: CI): string => cell(c, f2);
 const share = (p: Prop): string => (Number.isFinite(p.lo) ? `${pc(p.p)} (${pc(p.lo)} – ${pc(p.hi)})` : pc(p.p));
 const ratio = (e: Effect): string => (Number.isFinite(e.ratio) ? `×${f2(e.ratio)}${Number.isFinite(e.lo) ? ` (${ci(e)})` : ""}` : "–");
