@@ -91,6 +91,12 @@
   tokenEconomics = lines "/docs/pi-token-economics.md";
   required = [
     {
+      f = "skills/pi-token-economics-analysis/SKILL.md";
+      ls = lines "/skills/pi-token-economics-analysis/SKILL.md";
+      headings = [];
+      terms = ["## Router arms" "## Router quality" "as-used ≥ 0.9× cloud-only" "design effect" "(heuristic" "$ not measurable"];
+    }
+    {
       f = "docs/pi-token-economics.md";
       ls = tokenEconomics;
       headings = ["## Units and money" "### Local cost and currencies" "## Strata, designs and objectives" "## Levers, add-ons and read-back" "### Bench process levers" "## Load order" "## Quota waits"];

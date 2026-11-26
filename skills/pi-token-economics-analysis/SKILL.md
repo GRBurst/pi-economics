@@ -110,6 +110,21 @@ State the unit with every number; the report labels them, keep the labels.
   the router logs no reviewer verdict (never read the parent's verdict of the review child as
   agreement: it is always `accepted`). Review children are counted but left out of every routing
   figure; unresolved cards are in the $ only.
+- **Router arms** (`## Router arms`, task-router ≥ 0.3.0 `session` lines; the definitions are LOGS.md's *Analysis: router arms (PA-1)*):
+  per profile, **E0** (cloud-first: cloud-only vs as-used sessions), then one table per router factor, E1 and the overlap with the
+  designs. Read E0's **G2 line** as "as-used ≥ 0.9× cloud-only" on the acceptance ratio's interval (met: the lower bound reaches 0.9;
+  not met: the upper bound is below it; undecided: neither, or too few judged sessions): the floor applied to cloud-first as used, not the
+  local-first vs cloud-only comparison. Accepted always means router-corroborated (parent's verdict ∧ check ∧ spot review).
+  `$ not measurable` means local cost could not be converted to $ (a missing `plans` rate or `currency.rates` entry, or local requests
+  without `durationMs`): say so and compare acceptance only; never quote a $ ratio from such a table. σ and the **design effect**
+  say how many sessions or tasks per arm a 25% cost difference or a fall of acceptance to 0.9× needs; the interval on a ratio is a
+  cluster bootstrap over sessions. When the allocation line says the share differs between blocks, the pooled ratios mix periods:
+  quote the blocked ratios. E1 is before/after, not randomized.
+- **Router quality** (`## Router quality`, *Analysis: router quality (PA-2)*): review runs and the first-attempt approve rate, merge
+  branches, reverts within 7 days per repository (a revert is a commit saying `This reverts commit` or the exact inverse patch;
+  `not measurable` rows name why; a missing repository is a setting `repos` or `--repo` to propose), and quality per arm. A cell marked
+  `(heuristic: n)` rests on lines linked to a session by a role-and-time guess (merge → review → ticket spawn), not by a logged session id:
+  quote it as a guess, and propose that the router log `sessionId` on its review and merge lines when many cells carry it. Intervals count lines as independent.
 - **Guards**: per arm peeks-after-mask, corrections, `/rate` mean, acceptance; the arms the
   kill switch would disable.
 - **Data quality**: period covered, schema versions, sessions without arm, unjoinable lines,
