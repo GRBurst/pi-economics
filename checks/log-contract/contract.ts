@@ -12,13 +12,9 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { install as installMeter } from "../../packages/token-meter/core/shell.ts";
 import { SCHEMA_VERSION as METER_VERSION } from "../../packages/token-meter/core/line.ts";
-import { REASONS as CONTRACT_REASONS, ROLES as CONTRACT_ROLES, TRIGGERS as CONTRACT_TRIGGERS, TRIPS as CONTRACT_TRIPS } from "../../packages/token-meter/core/contract.ts";
 import { BRANCH_TYPE } from "../../packages/task-router/core/local/branches.ts";
-import { REASONS } from "../../packages/task-router/core/local/merge.ts";
-import { TRIGGERS } from "../../packages/task-router/core/local/plan.ts";
 import { PLAN_TYPE } from "../../packages/task-router/core/local/plans.ts";
-import { ROLES } from "../../packages/task-router/core/local/overseer.ts";
-import { TRIPS } from "../../packages/task-router/core/local/tripwires.ts";
+import { EVENTS_V2, SCHEMA_VERSION as OUTCOME_VERSION } from "../../packages/task-router/core/outcome.ts";
 import { fakeCtx as meterCtx, fakePi as meterPi } from "../../packages/token-meter/test/fake-pi.ts";
 import { harness, card } from "../../packages/task-router/test/harness.ts";
 import { fakeGit } from "../../packages/task-router/test/fake-git.ts";
@@ -172,12 +168,28 @@ async function mainSession(sid: string, child: string, usd: number): Promise<voi
 await mainSession("contract-main-1", "contract-child-1", 0.4);
 await mainSession("contract-main-2", "contract-child-2", 0.25);
 
-// --- task-router's merge gate (design §3.4, plan D57: this check has no git, so the fake one): a first `bash` result records
-// main, one merged and one refused request_merge (merge lines), main moved by hand, then a `bash` result (a gatebypass line).
+// --- task-router's E0 (outcome log v2, PE-1): a cloud-first session drawn into the cloud-only arm (share 1) writes a session
+// line with localMembers and arms at its start, and the same line again on a resume; with routing off a session is outside
+// E0: its line has neither.
+{
+  const ectx = (sid: string) => ({ sessionManager: { getSessionId: () => sid }, model: { provider: "anthropic", id: "claude-opus-5-5" } });
+  const e0 = harness({ agentDir, settings: { experiments: { cloudOnlyShare: 1 } } as never });
+  for (const reason of ["startup", "resume"]) {
+    e0.clock.t = tick(1);
+    e0.f.fire("session_start", { reason }, ectx("contract-e0"));
+  }
+  const off = harness({ agentDir, settings: { routing: false, experiments: { cloudOnlyShare: 1 } } as never });
+  off.clock.t = tick(1);
+  off.f.fire("session_start", { reason: "startup" }, ectx("contract-routing-off"));
+}
+
+// --- task-router's merge gate (design §3.4, plan D57: this check has no git, so the fake one, with a root commit for the
+// merge line's repoId): a first `bash` result records main, one merged and one refused request_merge (merge lines), main
+// moved by hand, then a `bash` result (a gatebypass line).
 {
   const fg = fakeGit({ repos: [{ root: "/r" }] });
   const gate = harness({ agentDir, settings: { mode: "local" }, apiExt: true,
-    extra: { git: fg.git, run: async () => ({ exit: 0, output: "ok\n", timedOut: false }) } as never });
+    extra: { git: { ...fg.git, rootCommit: async () => "c".repeat(40) }, run: async () => ({ exit: 0, output: "ok\n", timedOut: false }) } as never });
   gate.clock.t = clock.t;
   gate.hooks.onSleep = () => {
     const p = gate.a.apiSpawns.at(-1)?.policy as { childTools?: { execute(x: unknown): Promise<unknown> }[] } | undefined;
@@ -234,8 +246,9 @@ const logs: Record<string, any[]> = {
   guards: dirLines(join(agentDir, "guards")),
 };
 const failures: string[] = [];
-// The meter writes line v3 (M3a, design §5.2; v3: `aborted`), experiments assignments v2 (M5b.1, §5.4); the other logs are at v1.
-const CURRENT: Record<string, number> = { meter: METER_VERSION, outcomes: 1, assignments: 2, guards: 1 };
+// The meter writes line v3 (M3a, design §5.2; v3: `aborted`), experiments assignments v2 (M5b.1, §5.4), the router its
+// outcome log's version (2 from task-router 0.3.0); the guards are at v1.
+const CURRENT: Record<string, number> = { meter: METER_VERSION, outcomes: OUTCOME_VERSION, assignments: 2, guards: 1 };
 for (const [name, lines] of Object.entries(logs)) {
   if (lines.length === 0) failures.push(`${name}: the writer produced no lines`);
   // a levers line is its own shape, at v 2 (LOGS.md "Meter line versions"); every other meter line is at the writer's version
@@ -243,15 +256,17 @@ for (const [name, lines] of Object.entries(logs)) {
   const old = lines.filter((l) => l.v !== want(l));
   if (old.length) failures.push(`${name}: ${old.length} line(s) without the schema version of their kind (v=${CURRENT[name]}), e.g. ${JSON.stringify(old[0]).slice(0, 200)}`);
 }
-for (const e of ["spawn", "check", "verdict", "reroute", "escalate", "force", "hint", "review", "merge", "gatebypass", "plan"]) if (!logs.outcomes.some((l) => l.event === e)) failures.push(`outcomes: no ${e} event`);
+for (const e of ["spawn", "check", "verdict", "reroute", "escalate", "force", "hint", "review", "merge", "gatebypass", "plan", ...EVENTS_V2]) if (!logs.outcomes.some((l) => l.event === e)) failures.push(`outcomes: no ${e} event`);
 if (!logs.outcomes.some((l) => l.event === "spawn" && l.ticket === "steer")) failures.push("outcomes: no ticket spawn line");
-// The contract keeps literal copies of the router's enums (token-meter imports nothing of the router): the overseer roles, the trips
-// and the merge reasons.
-const same = (a: readonly string[], b: readonly string[]) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
-if (!same(CONTRACT_ROLES, ROLES)) failures.push(`contract ROLES ${JSON.stringify(CONTRACT_ROLES)} differ from the router's ${JSON.stringify(ROLES)}`);
-if (!same(CONTRACT_TRIPS, TRIPS)) failures.push(`contract TRIPS ${JSON.stringify(CONTRACT_TRIPS)} differ from the router's ${JSON.stringify(TRIPS)}`);
-if (!same(CONTRACT_REASONS, REASONS)) failures.push(`contract REASONS ${JSON.stringify(CONTRACT_REASONS)} differ from the router's ${JSON.stringify(REASONS)}`);
-if (!same(CONTRACT_TRIGGERS, TRIGGERS)) failures.push(`contract TRIGGERS ${JSON.stringify(CONTRACT_TRIGGERS)} differ from the router's ${JSON.stringify(TRIGGERS)}`);
+// Outcome log v2 (PE-1): the fields the readers take, written by the router's real paths. The contract's lists are the router's
+// exports through core/router-lists.json, which render-package compares with this input.
+const sessions = logs.outcomes.filter((l) => l.event === "session");
+if (!sessions.some((l) => l.localMembers === "off" && Array.isArray(l.arms) && l.arms.includes("E0=cloud-only"))) failures.push("outcomes: no session line of E0's cloud-only arm (localMembers, arms)");
+if (!sessions.some((l) => !("localMembers" in l))) failures.push("outcomes: no session line outside E0");
+if (sessions.filter((l) => l.taskId === "contract-e0").length !== 2) failures.push("outcomes: the E0 session's resume repeats no session line");
+if (!logs.outcomes.some((l) => l.event === "merge" && l.outcome === "merged" && ["base", "target", "repo", "repoId"].every((k) => k in l)))
+  failures.push("outcomes: no merged line with base, target, repo and repoId");
+if (logs.outcomes.some((l) => l.event === "spawn" && "arm" in l)) failures.push("outcomes: a v2 spawn line carries arm");
 // M3b: levers lines (before_agent_start), a compaction line (session_compact), systemHash on turn lines (context_with_system)
 for (const k of ["turn", "levers", "compaction"]) if (!logs.meter.some((l) => l.kind === k)) failures.push(`meter: no kind ${k} line`);
 if (!logs.meter.some((l) => typeof l.systemHash === "string")) failures.push("meter: no turn line with a systemHash");
