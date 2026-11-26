@@ -1,7 +1,7 @@
 // PA1-4 (arms per factor), PA1-5 (curves, frontier), PA1-6 (units not analysed): the generic per-factor tables.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aggregates, armRows, curveOrder, factorTable, markFrontier, type Agg, type ArmRow } from "../core/analyse/router-arms.ts";
+import { aggregates, armRows, curveOrder, factorsSection, factorTable, markFrontier, type Agg, type ArmRow } from "../core/analyse/router-arms.ts";
 import { type SessionUnit, type TaskUnit } from "../core/analyse/router-units.ts";
 
 type TaskSpec = Partial<TaskUnit> & { cost?: number };
@@ -137,4 +137,24 @@ test("$ measurable: one inexact aggregate blanks the table's $ cells and effects
 test("frontier: levels outside the locked list are rows of their own, marked", () => {
   const t = factorTable("E2", "session", "local-first", [...five("standard", 10), ...five("odd", 5)], ["standard", "small"]);
   assert.deepEqual(t.rows.map((r) => [r.level, r.inList]), [["standard", true], ["odd", false]]);
+});
+
+// ---- the section (PA1-6)
+const FACTORS = { E0: { unit: "session", levels: ["as-used", "cloud-only"], from: "0.3.0" }, E2: { unit: "session", levels: ["standard", "small"], from: "x" }, E13: { unit: "child", levels: ["unbounded", "16k"], from: "x" },
+  E3: { unit: "review", levels: ["opus", "sonnet"], from: "x" }, E6: { unit: "request", levels: ["recursive", "flat"], from: "x" } };
+
+test("not analysed: a factor of another unit that some line lists is named with its line count; one no line lists is not", () => {
+  const out = [{ event: "spawn", arms: ["E3=opus", "E13=16k"] }, { event: "review", arms: ["E3=sonnet"] }, { event: "session", arms: ["E0=as-used"] }, { event: "merge" }];
+  const s = factorsSection([], out, FACTORS);
+  assert.deepEqual(s.notAnalysed, [{ factor: "E3", unit: "review", lines: 2 }]);
+  assert.deepEqual(s.tables, []);
+});
+
+test("factors: E0 is in no table; tables are per factor and stratum in registry order; a level outside the locked list stays", () => {
+  const sess = (id: string, profile: string, arms: Record<string, string>, tasks: any[] = []) => ({ snap: { id, ts: "", profile, version: "1", arms }, cost: 1, exact: true, untimedLocal: 0, tasks, forced: 0, forcedCost: 0 });
+  const t = (arms: Record<string, string>) => task("t", { arms });
+  const s = factorsSection([sess("a", "local-first", { E2: "small", E0: "as-used" }, [t({ E13: "16k" })]), sess("b", "local-first", { E2: "weird" }), sess("c", "cloud-first", { E2: "small" })], [], FACTORS);
+  assert.deepEqual(s.tables.map((x) => [x.factor, x.stratum]), [["E2", "cloud-first"], ["E2", "local-first"], ["E13", "local-first"]]);
+  assert.deepEqual(s.tables[1].rows.map((r) => [r.level, r.inList]), [["small", true], ["weird", false]]);
+  assert.equal(s.tables[1].referenceMissing, true, "standard has no units");
 });

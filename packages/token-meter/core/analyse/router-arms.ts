@@ -1,7 +1,9 @@
 // The generic per-factor arm tables of the router's `arms` (PA1-4 to PA1-6): units aggregated per (stratum, level) with ratio-of-sums
 // estimates and cluster-bootstrap CIs (PA spec M1), curve order, frontier and effects. Pure.
 import { bootstrapRatio, bootstrapRatioCI, type CI } from "../stats.ts";
+import { LISTS } from "../contract.ts";
 import { MIN_CI_N } from "./delegation.ts";
+import { parseArms } from "./router-sessions.ts";
 import { type SessionUnit } from "./router-units.ts";
 
 /** One resampling unit of a factor's table: a session (session-unit factor, n = 1) or a (session, level) over the session's tasks (child-unit, n = tasks). */
@@ -105,4 +107,22 @@ export function factorTable(factor: string, unit: "session" | "child", stratum: 
   rows = markFrontier(rows);
   const referenceMissing = !rows.some((r) => r.level === reference);
   return { factor, unit, stratum, reference, referenceMissing, dollars, rows: dollars.measurable ? withEffects(rows, aggs, reference) : rows };
+}
+
+export type FactorsSection = { tables: FactorTable[]; /** Factors of a unit not analysed (review, request, node, package, ladder) that some line lists. */ notAnalysed: Array<{ factor: string; unit: string; lines: number }> };
+
+/** The tables of every session- and child-unit factor but E0 (E0 has its own section), and the other factors some line lists (PA1-6). */
+export function factorsSection(units: readonly SessionUnit[], outcomes: readonly any[], factors: Record<string, { unit: string; levels: string[] }> = LISTS.FACTORS): FactorsSection {
+  const tables: FactorTable[] = [], notAnalysed: FactorsSection["notAnalysed"] = [];
+  for (const [factor, f] of Object.entries(factors)) {
+    if (factor === "E0") continue;
+    if (f.unit === "session" || f.unit === "child") {
+      const by = aggregates(factor, f.unit, units);
+      for (const stratum of Object.keys(by).sort()) tables.push(factorTable(factor, f.unit, stratum, by[stratum], f.levels));
+    } else {
+      const lines = outcomes.filter((e) => Object.hasOwn(parseArms(e?.arms).arms, factor)).length;
+      if (lines) notAnalysed.push({ factor, unit: f.unit, lines });
+    }
+  }
+  return { tables, notAnalysed };
 }
