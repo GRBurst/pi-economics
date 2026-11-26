@@ -52,11 +52,14 @@ test("PA repos: absolute paths are kept with their index in the file, relative e
   assert.deepEqual(loadSettings(f).repos, [], "not an array: default");
 });
 
-test("PA e1SplitAt: a string Date.parse reads is kept, an unparsable or non-string value is the default \"\"", () => {
+test("PA e1SplitAt: an ISO date (UTC midnight) or a time with Z or an offset is kept; local time, an unparsable or a non-string value is the default \"\" with a warning", () => {
   assert.equal(defaults().e1SplitAt, "");
   const f = join(tmp(), "settings.json");
-  for (const [v, want] of [["2026-10-05", "2026-10-05"], ["2026-10-05T10:35:00Z", "2026-10-05T10:35:00Z"], ["last week", ""], [20261005, ""]] as const) {
+  for (const [v, want] of [["2026-10-05", "2026-10-05"], ["2026-10-05T10:35:00Z", "2026-10-05T10:35:00Z"], ["2026-10-05T12:35+02:00", "2026-10-05T12:35+02:00"],
+    ["2026-10-05T10:35:00", ""], ["2026-10-05 10:35", ""], ["Oct 5 2026", ""], ["last week", ""], [20261005, ""]] as const) {
     writeFileSync(f, JSON.stringify({ e1SplitAt: v }));
-    assert.equal(loadSettings(f).e1SplitAt, want, String(v));
+    const warned: string[] = [];
+    assert.equal(loadSettings(f, (m) => warned.push(m)).e1SplitAt, want, String(v));
+    assert.deepEqual(warned, want ? [] : ["settings e1SplitAt: not an ISO date or a time with Z or an offset, ignored"], String(v));
   }
 });

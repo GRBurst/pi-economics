@@ -17,13 +17,15 @@ export type Settings = {
   currency: { rates: Record<string, number> };
   /** Absolute paths of the repositories pi-analyse reads (default none), each with its index in the file (warnings name it, never the path); a relative entry is dropped with a warning. */
   repos: Array<{ index: number; path: string }>;
-  /** The instant that splits E1's local requests into before and after (core/analyse/e1.ts); "" = no split (one period). Anything `Date.parse` reads. */
+  /** The instant that splits E1's local requests into before and after (core/analyse/e1.ts); "" = no split (one period). An ISO date (UTC midnight) or an ISO time with `Z` or an offset: a time without one would be the analysing machine's local time. */
   e1SplitAt: string;
 };
 
 export function defaults(): Settings {
   return { enabled: true, dir: "meter", rawRatelimit: true, plans: {}, currency: { rates: {} }, repos: [], e1SplitAt: "" };
 }
+
+const SPLIT_AT = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2}))?$/;
 
 /** Missing or invalid file → defaults(); known keys of the right type override, others are ignored. `warn` hears each entry dropped from a list. */
 export function loadSettings(file: string, warn: (message: string) => void = () => {}): Settings {
@@ -40,7 +42,7 @@ export function loadSettings(file: string, warn: (message: string) => void = () 
     if (k === "plans") out.plans = parsePlans(v);
     else if (k === "currency") out.currency = { rates: parseRates((v as { rates?: unknown } | null)?.rates) };
     else if (k === "repos") out.repos = Array.isArray(v) ? v.flatMap((p, index) => (typeof p === "string" && isAbsolute(p) ? [{ index, path: p }] : (warn(`settings repos[${index}]: not an absolute path, ignored`), []))) : [];
-    else if (k === "e1SplitAt") out.e1SplitAt = typeof v === "string" && !Number.isNaN(Date.parse(v)) ? v : "";
+    else if (k === "e1SplitAt") out.e1SplitAt = typeof v === "string" && SPLIT_AT.test(v) && !Number.isNaN(Date.parse(v)) ? v : (warn("settings e1SplitAt: not an ISO date or a time with Z or an offset, ignored"), "");
     else if (k in base && typeof v === typeof (base as Record<string, unknown>)[k]) out[k] = v;
   }
   return out as Settings;
