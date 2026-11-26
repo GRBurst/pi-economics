@@ -3,6 +3,7 @@
 // non-zero on any. Relational rules (parentSessionId, arm) are what the joins need, so they are checked against the
 // other logs: a child named by a spawn event must carry its parent; a session whose root has an experiment assignment
 // must carry the arm from that assignment on.
+import { readFileSync } from "node:fs";
 import type { LogName, Logs } from "./analyse.ts";
 import { leverViolations, type LeverState } from "./levers.ts";
 
@@ -18,16 +19,33 @@ const int1 = (v: unknown) => Number.isInteger(v) && (v as number) >= 1;
 const bool = (v: unknown) => typeof v === "boolean";
 const sha = (v: unknown) => typeof v === "string" && /^[0-9a-f]{7,64}$/.test(v);
 
-/** task-router's tripwires (its core/local/tripwires.ts `TRIPS`; token-meter imports nothing of the router; the log-contract check compares the two). */
-export const TRIPS = ["identical-call", "no-change-writes", "alternation", "repeated-error", "churn", "check-failing",
-  "over-size", "risky-path", "context-soft", "context-stall", "outside-worktree"];
-/** task-router's overseer roles (its core/local/overseer.ts `ROLES`; the log-contract check compares the two). */
-export const ROLES = ["merge", "plan-author", "delta", "plan-review", "steer"];
-/** task-router's merge refusal and error codes (its core/local/merge.ts `REASONS`; the log-contract check compares the two). */
-export const REASONS = ["main-branch", "dirty", "behind", "fixer-running", "abandoned", "blocked", "size", "scope", "check", "main-dirty",
-  "plan-changed", "no-worktree", "review-unavailable", "aborted", "git"];
-/** task-router's replan trigger codes (its core/local/plan.ts `TRIGGERS`; the log-contract check compares the two). */
-export const TRIGGERS = ["non-whitelisted", "interface-break", "regression", "over-budget", "remediation-failed"];
+/** A factor of the router's registry (its core/strategy/arms.ts `FACTORS`): the unit drawn, the levels (the first is the
+ *  default), the first release that runs it. */
+export type RouterFactor = { unit: string; levels: string[]; from: string };
+/** The router's exports a reader takes its lists from (its docs/outcome-log.md, version 2): `EVENTS_V2`, `ENUMS_V2`
+ *  (`"<event>.<field>"` → the values of a field v2 added), `FALLBACKS` (`review.fallback`), `ROLES` (overseer roles),
+ *  `REASONS` (merge refusal and error codes), `TRIGGERS` (replan triggers), `TRIPS` (tripwires) and `FACTORS`. */
+export type RouterLists = {
+  EVENTS_V2: string[]; ENUMS_V2: Record<string, (string | number)[]>; FALLBACKS: string[]; ROLES: string[]; REASONS: string[];
+  TRIGGERS: string[]; TRIPS: string[]; FACTORS: Record<string, RouterFactor>;
+};
+/** PE-1 (task-router plan §15.2): the lists as data, core/router-lists.json, which `nix run .#render` writes from the
+ *  pi-task-router input and `render-package` compares; token-meter imports nothing of the router (it ships without it),
+ *  so a later router value reaches the contract by a render. The lists only grow. */
+export const LISTS: RouterLists = JSON.parse(readFileSync(new URL("./router-lists.json", import.meta.url), "utf8"));
+export const { TRIPS, ROLES, REASONS, TRIGGERS } = LISTS;
+/** The events of outcome log v1 (closed: v2 adds events through `EVENTS_V2`). */
+const EVENTS_V1 = ["spawn", "reroute", "check", "corrective", "escalate", "verdict", "spotcheck", "force", "hint", "review", "merge", "gatebypass", "plan"];
+export const EVENTS = [...EVENTS_V1, ...LISTS.EVENTS_V2];
+/** An `arms` value (outcome log v2): `"<factor>=<level>"` of the router's factors, sorted, each factor once. */
+const armsOk = (v: unknown): boolean => {
+  if (!Array.isArray(v)) return false;
+  const ids = v.map((a) => {
+    const [id, level, ...rest] = typeof a === "string" ? a.split("=") : [];
+    return id !== undefined && rest.length === 0 && LISTS.FACTORS[id]?.levels.includes(level!) ? id : undefined;
+  });
+  return ids.every((id, i) => id !== undefined && (i === 0 || v[i - 1] < v[i]) && ids.indexOf(id) === i);
+};
 
 type Rule = { field: string; why: string; when?: (l: any) => boolean; ok: (v: any, l: any) => boolean };
 const every = (fields: Record<string, (v: any) => boolean>, why: string, when?: (l: any) => boolean): Rule[] =>
@@ -58,7 +76,7 @@ const METER: Rule[] = [
 ];
 const OUTCOMES: Rule[] = [
   versioned,
-  ...every({ ts: time, event: oneOf("spawn", "reroute", "check", "corrective", "escalate", "verdict", "spotcheck", "force", "hint", "review", "merge", "gatebypass", "plan") }, "every outcome event"),
+  ...every({ ts: time, event: oneOf(...EVENTS) }, "every outcome event"),
   // A session-level line (task-router local mode, design §3.0.3) has `taskId: ""`: `force`, and a `merge` refused before a
   // branch was known (no branch given, none active).
   { field: "taskId", why: "every outcome event (force, merge: a string, may be empty)", ok: (v, l) => (l?.event === "force" || l?.event === "merge" ? typeof v === "string" : str(v)) },
@@ -84,7 +102,7 @@ const OUTCOMES: Rule[] = [
   ...optional({ count: int0, sessionId: str }, "hint", (l) => l.event === "hint"),
   // task-router local mode L4 (design §3.0.3): an overseer attempt (taskId = the review id) and a ticket child's spawn
   ...every({ role: oneOf(...ROLES), member: str, model: str, outcome: oneOf("approve", "revise", "invalid", "timeout", "error") }, "review", (l) => l.event === "review"),
-  ...optional({ blocking: int0, findings: int0, fallback: oneOf("budget", "error"), inconsistent: bool, attempt: int1, durationMs: int0, commit: sha, branch: str },
+  ...optional({ blocking: int0, findings: int0, fallback: oneOf(...LISTS.FALLBACKS), inconsistent: bool, attempt: int1, durationMs: int0, commit: sha, branch: str },
     "review", (l) => l.event === "review"),
   ...optional({ ticket: oneOf(...ROLES, "fixer") }, "spawn: the router's own child (overseer, fixer)", (l) => l.event === "spawn"),
   // task-router local mode L6 (design §3.0.3): one request_merge call (taskId = the branch); main moved outside the gate
@@ -95,6 +113,16 @@ const OUTCOMES: Rule[] = [
   // task-router local mode L7 (design §3.0.3): a plan's skeleton, approval, replan trigger, amendment or rejection (taskId = the slug)
   ...every({ action: oneOf("skeleton", "approve", "trigger", "amend", "reject") }, "plan", (l) => l.event === "plan"),
   ...optional({ trigger: oneOf(...TRIGGERS), nTasks: int1, reviewId: str, full: bool }, "plan", (l) => l.event === "plan"),
+  // outcome log v2 (task-router 0.3.0, PE-1): `v: 2`, spawns without `arm`; a main session's start (taskId = the session id;
+  // `mainModel` "" when unknown); what a revert needs on a merge line; the levels of the router's factors on any line
+  ...every({ profile: str, mainModel: (v) => typeof v === "string", startSet: bool, routerVersion: str }, "session (outcome log v2)", (l) => l.event === "session"),
+  ...optional({ base: sha, target: str, repo: str, repoId: (v) => typeof v === "string" && /^[0-9a-f]{12}$/.test(v) }, "merge v2: what a revert needs", (l) => l.event === "merge"),
+  ...optional({ arms: armsOk }, "outcome log v2: arms, sorted <factor>=<level> of the router's FACTORS"),
+  // The values of the fields v2 added (`ENUMS_V2`, "<event>.<field>"): checked when present; the event's rule requires the field.
+  ...Object.entries(LISTS.ENUMS_V2).flatMap(([key, values]) => {
+    const [event, field] = key.split(".") as [string, string];
+    return optional({ [field]: oneOf(...values) }, `${event}: one of the router's ENUMS_V2 values`, (l) => l.event === event);
+  }),
 ];
 /** assignments v2 (the experiments engine of M5b.1, design §5.4); before it the v1 engine's rows (no v, or v 1). */
 const isV2 = (l: any): boolean => Number.isInteger(l.v) && l.v >= 2;

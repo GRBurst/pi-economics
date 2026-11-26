@@ -277,8 +277,9 @@ test("gatebypass lines: from and to are shas, repo optional; without to one prob
   }
 });
 
-test("REASONS: the contract's merge codes are the literal list above", () => {
-  assert.deepEqual(REASONS, MERGE_REASONS);
+// PE-1: the contract reads the router's lists (core/router-lists.json), which only grow.
+test("REASONS: the contract's merge codes hold the literal list above", () => {
+  assert.deepEqual(MERGE_REASONS.filter((r) => !REASONS.includes(r)), []);
 });
 
 // Local mode L7.T16 (design §3.0.3, AC-L1): the plan's line (taskId = the plan's slug).
@@ -301,8 +302,8 @@ test("plan lines: every action and trigger passes; the optional keys typed; trig
   }
 });
 
-test("TRIGGERS: the contract's plan trigger codes are the literal list above", () => {
-  assert.deepEqual(TRIGGERS, PLAN_TRIGGERS);
+test("TRIGGERS: the contract's plan trigger codes hold the literal list above", () => {
+  assert.deepEqual(PLAN_TRIGGERS.filter((t) => !TRIGGERS.includes(t)), []);
 });
 
 // Levers lines (M3b, design §5.3): in the meter log, `kind: "levers"`; no provider, model, status, billing or usage
