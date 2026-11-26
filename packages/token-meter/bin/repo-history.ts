@@ -13,8 +13,10 @@ export const gitEnv = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv 
   return e;
 };
 
+// A user's or repository's config must not change what a command prints: gpg lines before each commit (log.showSignature), a pager.
+export const gitArgv = (cwd: string, args: string[]): string[] => ["-c", "log.showSignature=false", "-c", "core.pager=cat", "-C", cwd, ...args];
 export const git: Git = (cwd, args, input) => {
-  const r = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", input, env: gitEnv(), timeout: 10_000, maxBuffer: 64 << 20, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"] });
+  const r = spawnSync("git", gitArgv(cwd, args), { encoding: "utf8", input, env: gitEnv(), timeout: 10_000, maxBuffer: 64 << 20, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"] });
   return { status: r.error ? null : r.status, stdout: r.stdout ?? "" };
 };
 
@@ -31,6 +33,7 @@ export function repoIdOf(path: string, run: Git = git): string | undefined {
   }
 }
 
+const FULL_SHA = /^[0-9a-f]{40}$/;
 const DIFF = ["diff-tree", "-p", "--no-ext-diff", "--no-textconv"];
 const patchIdOf = (run: Git, path: string, diff: string[]): string | undefined => {
   const d = run(path, diff);
@@ -44,12 +47,14 @@ function cloneOf(path: string, run: Git): Clone {
   const cached = (key: string, f: () => string | undefined) => (cache.has(key) ? cache.get(key) : (cache.set(key, f()), cache.get(key)));
   return {
     range(from, to) {
-      const r = run(path, ["log", "--format=%H%x1f%cI%x1f%B%x1e", `${from}..${to}`, "--"]);
+      const r = run(path, ["log", "--no-show-signature", "--format=%H%x1f%cI%x1f%B%x1e", `${from}..${to}`, "--"]);
       if (r.status !== 0) return undefined;
-      return r.stdout.split("\x1e").map((rec) => rec.replace(/^\n/, "")).filter(Boolean).map((rec): Commit => {
+      const commits = r.stdout.split("\x1e").map((rec) => rec.replace(/^\n/, "")).filter(Boolean).map((rec): Commit => {
         const [sha, committed, body] = rec.split("\x1f");
         return { sha, committed, body: body ?? "" };
       });
+      // Anything else in the output (a gpg line, a hook's text) would make a corrupt sha: the range is then not known.
+      return commits.every((c) => FULL_SHA.test(c.sha)) ? commits : undefined;
     },
     onBranch(sha, target) {
       const s = run(path, ["merge-base", "--is-ancestor", sha, `refs/heads/${target}`]).status;

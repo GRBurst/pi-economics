@@ -24,10 +24,20 @@ export function repo(commits: Array<[string, string]> = [["a.txt", "a\n"]]): str
   for (const [f, c] of commits) commit(d, f, c);
   return d;
 }
-export function commit(d: string, file: string, content: string, msg = `edit ${file}`): string {
+export function commit(d: string, file: string, content: string, msg = `edit ${file}`, sign: string[] = []): string {
   mkdirSync(join(d, file, ".."), { recursive: true });
   writeFileSync(join(d, file), content);
   git(d, "add", "-A");
-  git(d, "commit", "-q", "-m", msg);
+  git(d, ...sign, "commit", "-q", "-m", msg, ...(sign.length ? ["-S"] : []));
   return git(d, "rev-parse", "HEAD").trim();
 }
+
+/** A stand-in gpg (outside any repository): it signs anything and, asked to verify, prints a `gpg:` line as gpg does. */
+export function fakeGpg(): string {
+  const p = join(scratch(), "gpg");
+  writeFileSync(p, ["#!/bin/sh", 'case "$*" in', '  *--verify*) echo "gpg: Signature made by a stand-in" >&2; echo "[GNUPG:] GOODSIG 0 u"; exit 0;;',
+    "  *) cat >/dev/null; echo '[GNUPG:] SIG_CREATED D 1 8 00 0 0' >&2; printf -- '-----BEGIN PGP SIGNATURE-----\\n\\nZmFrZQ==\\n-----END PGP SIGNATURE-----\\n';;", "esac", ""].join("\n"), { mode: 0o755 });
+  return p;
+}
+/** A commit signed with `gpg` (see fakeGpg). */
+export const signedCommit = (d: string, gpg: string, file: string, content: string): string => commit(d, file, content, `edit ${file}`, ["-c", `gpg.program=${gpg}`, "-c", "user.signingkey=u"]);

@@ -3,8 +3,8 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { git as realGit, gitEnv, gitHistory, repoIdOf, type Git } from "../bin/repo-history.ts";
-import { cleanup, commit, git, repo, scratch } from "./git-kit.ts";
+import { git as realGit, gitArgv, gitEnv, gitHistory, repoIdOf, type Git } from "../bin/repo-history.ts";
+import { cleanup, commit, fakeGpg, git, repo, scratch, signedCommit } from "./git-kit.ts";
 
 after(cleanup);
 
@@ -98,6 +98,34 @@ test("history: two clones of one repository share a repoId and are both kept; a 
   assert.equal(h.has(id), true);
   assert.equal(h.has("0".repeat(12)), false);
   assert.deepEqual(h.missing, [1]);
+});
+
+test("history: a repository whose own config sets log.showSignature still gives the commits of a range (signed ones too)", () => {
+  const d = repo([["a.txt", "1\n"]]), base = sha(d, "HEAD"), gpg = fakeGpg(), s = signedCommit(d, gpg, "a.txt", "2\n");
+  git(d, "config", "gpg.program", gpg);
+  git(d, "config", "log.showSignature", "true");
+  assert.match(git(d, "log", "--format=%H", "-1"), /^gpg: /, "the stand-in signature shows in a plain log");
+  assert.deepEqual(one(d).range(base, s)?.map((c) => c.sha), [s]);
+});
+
+test("history: range is undefined unless every record's sha is 40 hex (a gpg line or a pager cannot pass as a commit)", () => {
+  const good = `${"a".repeat(40)}\x1f2026-10-05T10:00:00+00:00\x1fm\n\x1e`;
+  const fake = (stdout: string): Git => (_cwd, args) => (args[0] === "log" ? { status: 0, stdout } : realGit(_cwd, args));
+  const d = repo(), c = (stdout: string) => gitHistory([d], fake(stdout)).clones(repoIdOf(d)!)[0];
+  assert.equal(c(good).range("a", "b")?.length, 1);
+  assert.equal(c(`gpg: Signature made\n${good}`).range("a", "b"), undefined);
+  assert.equal(c(`${"a".repeat(39)}\x1fx\x1fm\x1e`).range("a", "b"), undefined);
+});
+
+test("history: every run turns signatures and the pager off; every log asks for no signature", () => {
+  assert.deepEqual(gitArgv("/r", ["log", "x"]).slice(0, 6), ["-c", "log.showSignature=false", "-c", "core.pager=cat", "-C", "/r"]);
+  const d = repo([["a.txt", "1\n"]]), base = sha(d, "HEAD"), x = commit(d, "a.txt", "2\n"), calls: string[][] = [];
+  const rec: Git = (cwd, args, input) => (calls.push(args), realGit(cwd, args, input));
+  const c = gitHistory([d], rec).clones(repoIdOf(d)!)[0];
+  c.range(base, x);
+  const logs = calls.filter((a) => a[0] === "log");
+  assert.ok(logs.length > 0);
+  for (const a of logs) assert.ok(a.includes("--no-show-signature"), a.join(" "));
 });
 
 test("history: only read-only commands run, diff-tree never starts a diff driver, no path comes back", () => {
