@@ -98,3 +98,33 @@ export function pooledSd(groups: number[][]): number {
   const g = groups.filter((x) => x.length >= 2), df = g.reduce((s, x) => s + x.length - 1, 0);
   return df ? Math.sqrt(g.reduce((s, x) => s + (x.length - 1) * sd(x) ** 2, 0) / df) : NaN;
 }
+
+/** One-way ANOVA intraclass correlation over clusters of observations (PA spec M5), clipped to [0, 1]; NaN when k < 2 or N ≤ k. */
+export function icc(clusters: number[][]): number {
+  const cs = clusters.filter((c) => c.length > 0), k = cs.length, N = cs.reduce((s, c) => s + c.length, 0);
+  if (k < 2 || N <= k) return NaN;
+  const all = mean(cs.flat()), means = cs.map(mean);
+  const msb = cs.reduce((s, c, i) => s + c.length * (means[i] - all) ** 2, 0) / (k - 1);
+  const msw = cs.reduce((s, c, i) => s + c.reduce((t, y) => t + (y - means[i]) ** 2, 0), 0) / (N - k);
+  const m0 = (N - cs.reduce((s, c) => s + c.length ** 2, 0) / N) / (k - 1);
+  const den = msb + (m0 - 1) * msw;
+  return den > 0 ? Math.min(1, Math.max(0, (msb - msw) / den)) : msb > 0 ? 1 : 0;
+}
+
+/** m̃ = Σmᵢ²/N of the cluster sizes (= m̄(1 + CV²)). */
+export const mTilde = (sizes: number[]): number => {
+  const N = sizes.reduce((s, m) => s + m, 0);
+  return N ? sizes.reduce((s, m) => s + m * m, 0) / N : NaN;
+};
+
+/** Design effect (PA spec M5): 1 when every cluster has one observation (ρ is NaN there, the design effect is not). */
+export const deff = (rho: number, mT: number): number => (mT === 1 ? 1 : 1 + (mT - 1) * rho);
+
+const ZA = 1.959964, ZB = 0.841621;
+/** Sessions or tasks per arm to detect a cost difference d on the log scale (two-sided α 0.05, power 0.8; PA spec M6). */
+export const nCost = (sigma: number, d = 0.25): number => Math.ceil((2 * (ZA + ZB) ** 2 * sigma ** 2) / Math.log(1 - d) ** 2);
+/** Per arm n to detect acceptance p1 falling to p2 (PA spec M6). */
+export function nProp(p1: number, p2: number): number {
+  const pb = (p1 + p2) / 2;
+  return Math.ceil((ZA * Math.sqrt(2 * pb * (1 - pb)) + ZB * Math.sqrt(p1 * (1 - p1) + p2 * (1 - p2))) ** 2 / (p1 - p2) ** 2);
+}

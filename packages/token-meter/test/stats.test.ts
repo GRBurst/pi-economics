@@ -1,7 +1,7 @@
 // PA1-8, PA1-9 and M3–M7, M10 (spec §5): the statistics of the router sections, closed-form values and limit properties.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pooledSd, quantile, sd, wilson } from "../core/stats.ts";
+import { deff, icc, mTilde, nCost, nProp, pooledSd, quantile, sd, wilson } from "../core/stats.ts";
 
 const near = (a: number, b: number, eps = 1e-3) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`);
 
@@ -31,4 +31,25 @@ test("stats sd, pooledSd: the pooled sd of two shifted copies is the sd of one",
   near(pooledSd([a, b]), sd(a), 1e-9);
   assert.ok(Number.isNaN(sd([1])));
   assert.ok(Number.isNaN(pooledSd([[1], [2]])));
+});
+
+test("stats nCost, nProp reproduce design §6 (190, 427, 211)", () => {
+  assert.equal(nCost(1), 190);
+  assert.equal(nCost(1.5), 427);
+  assert.equal(nProp(0.92, 0.83), 211);
+});
+
+test("stats icc: 1 when tasks are equal within sessions and differ between, 0 when session means are equal, NaN without clusters", () => {
+  assert.equal(icc([[1, 1], [2, 2], [3, 3]]), 1);
+  assert.equal(icc([[1, 3], [1, 3], [1, 3]]), 0);
+  assert.ok(Number.isNaN(icc([[1, 2, 3]])));
+  assert.ok(Number.isNaN(icc([[1], [2], [3]])), "one task per session: N = k");
+});
+
+test("stats mTilde, deff: m̃ = Σm²/N; DEFF = 1 at m̃ = 1, also when ρ is NaN", () => {
+  assert.equal(mTilde([1, 3]), 2.5);
+  assert.equal(mTilde([1, 1, 1]), 1);
+  assert.equal(deff(0.5, 3), 2);
+  assert.equal(deff(0.5, 1), 1);
+  assert.equal(deff(NaN, 1), 1);
 });
