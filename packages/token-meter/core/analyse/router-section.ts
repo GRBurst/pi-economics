@@ -23,9 +23,11 @@ export function routerArms(all: Logs, period: Period = {}): RouterArms {
   const snaps = snapshots(all.outcomes), tree = treeOf(all.meter, all.outcomes);
   const meter = logs.meter.filter(isRequestLine);
   const units = sessionUnits({ meter, outcomes: logs.outcomes, snaps, tree, plans, rates });
+  // A forced spawn is left out of a table only when its session is in one: it lists a factor (its snapshot or a task's spawn line).
+  const listing = units.filter((u) => Object.keys(u.snap.arms).length > 0 || u.tasks.some((t) => Object.keys(t.arms).length > 0));
   const active = new Set<string>([...logs.outcomes.filter((e) => e?.event === "session" && typeof e.taskId === "string").map((e) => e.taskId), ...meter.filter((l) => typeof l?.sessionId === "string").map((l) => tree.root(l.sessionId))]);
   return {
-    leftOut: { armsDisagree: snaps.armsDisagree.filter((id) => active.has(id)).length, forced: units.reduce((s, u) => s + u.forced, 0), forcedCost: units.reduce((s, u) => s + u.forcedCost, 0), malformedArms: snaps.malformed,
+    leftOut: { armsDisagree: snaps.armsDisagree.filter((id) => active.has(id)).length, forced: listing.reduce((s, u) => s + u.forced, 0), forcedCost: listing.reduce((s, u) => s + u.forcedCost, 0), malformedArms: snaps.malformed,
       malformedSpawnArms: logs.outcomes.reduce((s, e) => s + (e?.event === "spawn" ? parseArms(e.arms).malformed : 0), 0) },
     e0: e0(units, snaps),
     factors: factorsSection(units, logs.outcomes),

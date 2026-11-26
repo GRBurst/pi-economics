@@ -69,6 +69,13 @@ test("routerArms: the overlap counts the period's sessions only, like every othe
   assert.deepEqual(analyse(all).routerArms.overlap.map((o) => [o.arm, o.sessions]), [["E2=large", 1], ["E2=small", 1]]);
 });
 
+test("routerArms: the left-out forced spawns are those of sessions in some table, not of a local-mode session listing no factor", () => {
+  const all = logs();
+  all.outcomes.push(session("lm", 7, [], { profile: "local-mode" }), spawn("tl", "kl", "lm", 12, { forced: true }));
+  all.meter.push(turn("lm", T0 + 7 * MIN, { costUsd: 1 }), turn("kl", T0 + 12 * MIN, { costUsd: 5, parentSessionId: "lm" }));
+  assert.deepEqual([analyse(all, period).routerArms.leftOut.forced, analyse(all, period).routerArms.leftOut.forcedCost], [1, 7]);
+});
+
 test("routerArms: malformed arms entries are counted on session lines (snapshots) and on the period's spawn lines", () => {
   const all = logs();
   all.outcomes.push(spawn("t9", "k9", "lf", 12, { arms: ["E13", "E13=16k", "=x"] }));
