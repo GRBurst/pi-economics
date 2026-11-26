@@ -1,6 +1,9 @@
 // Router quality: review runs (PA2-1), merge episodes (PA2-2). Units are runs and episodes, not attempts or lines (M3).
 import { ROLES } from "../contract.ts";
 import { wilson, type Prop } from "../stats.ts";
+import { type RevertRow, type RevertStatus } from "./reverts.ts";
+import { type linksOf } from "./router-links.ts";
+import { parseArms, type Snapshots } from "./router-sessions.ts";
 
 export type ReviewRow = { role: string; attempts: number; runs: number; outcomes: Record<string, number>; firstApprove: Prop; fallback: number };
 export type MergeSection = { byOutcome: Array<{ outcome: string; reason: string; requests: number }>; branches: number; merged: number; firstMerged: Prop; requestsPerMerged: number };
@@ -26,25 +29,92 @@ export function reviewsOf(outcomes: readonly any[], roles: readonly string[] = R
   return { rows, inconsistent };
 }
 
-/** Merge requests; a branch name can be reused after a `merged` line, so a merged line closes an episode (keyed by repoId, else repo, and the branch). */
+type Episode = { /** The episode's first request line. */ first: any; requests: number; firstMerged: boolean; merged: boolean };
+
+/** A branch name can be reused after a `merged` line, so a merged line closes an episode (keyed by repoId, else repo, and the branch). */
+function episodesOf(lines: readonly any[]): Episode[] {
+  const open = new Map<string, Episode>(), episodes: Episode[] = [];
+  for (const l of lines) {
+    if (!str(l.taskId)) continue;
+    const key = `${str(l.repoId) || str(l.repo)}\0${l.taskId}`, e = open.get(key) ?? { first: l, requests: 0, firstMerged: l.outcome === "merged", merged: false };
+    e.requests++;
+    if (l.outcome === "merged") { open.delete(key); episodes.push({ ...e, merged: true }); }
+    else open.set(key, e);
+  }
+  return [...episodes, ...open.values()];
+}
+const mergeLines = (outcomes: readonly any[]) => outcomes.filter((l) => l?.event === "merge").sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
+
 export function mergesOf(outcomes: readonly any[]): MergeSection {
-  const lines = outcomes.filter((l) => l?.event === "merge").sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
-  const requests = new Map<string, { outcome: string; reason: string; requests: number }>();
-  const open = new Map<string, { requests: number; first: boolean }>(), episodes: Array<{ requests: number; first: boolean; merged: boolean }> = [];
+  const lines = mergeLines(outcomes), requests = new Map<string, { outcome: string; reason: string; requests: number }>();
   for (const l of lines) {
     const outcome = str(l.outcome), reason = str(l.reason) || "–", k = `${outcome}\0${reason}`;
     (requests.get(k) ?? requests.set(k, { outcome, reason, requests: 0 }).get(k)!).requests++;
-    if (!str(l.taskId)) continue;
-    const key = `${str(l.repoId) || str(l.repo)}\0${l.taskId}`, e = open.get(key) ?? { requests: 0, first: outcome === "merged" };
-    e.requests++;
-    if (outcome === "merged") { open.delete(key); episodes.push({ ...e, merged: true }); }
-    else open.set(key, e);
   }
-  for (const e of open.values()) episodes.push({ ...e, merged: false });
-  const merged = episodes.filter((e) => e.merged);
+  const episodes = episodesOf(lines), merged = episodes.filter((e) => e.merged);
   return {
     byOutcome: [...requests.values()].sort((a, b) => cmp(a.outcome, b.outcome) || cmp(a.reason, b.reason)),
-    branches: episodes.length, merged: merged.length, firstMerged: wilson(merged.filter((e) => e.first).length, episodes.length),
+    branches: episodes.length, merged: merged.length, firstMerged: wilson(merged.filter((e) => e.firstMerged).length, episodes.length),
     requestsPerMerged: merged.length ? merged.reduce((s, e) => s + e.requests, 0) / merged.length : NaN,
+  };
+}
+
+export type ArmQuality = { arm: string; reviewRuns: number; firstApprove: Prop; branches: number; mergedFirst: Prop; reverted: Prop; /** Heuristic-attributed units per cell. */ heuristic: { reviews: number; branches: number; reverts: number } };
+/** Lines by how they were attributed to an arm; `reviews` and `merges` count the lines that could not be (`ambiguous` + `none`). */
+export type Attribution = { own: number; logged: number; heuristic: number; ambiguous: number; none: number; reviews: number; merges: number };
+export type RevertCounts = { repo: string; repoId: string } & Record<RevertStatus | "merged", number>;
+export type RouterQuality = {
+  reviews: ReviewRow[]; inconsistent: number; merges: MergeSection;
+  reverts: { byRepo: RevertCounts[]; rate: Prop; notOnTarget: number; notMeasurable: Record<"no base" | "repository not configured" | "commits unknown" | "not on target", number> };
+  byArm: ArmQuality[]; attribution: Attribution;
+};
+
+type Attributed = { source: "own" | "logged" | "heuristic"; arms: Record<string, string> } | { source: "ambiguous" | "none" };
+
+/** Spec §2 "arms of a quality line": its own non-empty arms, else the arms of its linked session's snapshot. */
+export function routerQuality(outcomes: readonly any[], reverts: RevertRow[], snaps: Snapshots, links: ReturnType<typeof linksOf>): RouterQuality {
+  const { rows, inconsistent } = reviewsOf(outcomes), sessions = new Map(snaps.sessions.map((s) => [s.id, s]));
+  const attribute = (l: any, link: (l: any) => ReturnType<typeof links.review>): Attributed => {
+    const own = parseArms(l.arms).arms;
+    if (Object.keys(own).length) return { source: "own", arms: own };
+    const k = link(l), snap = k.session === undefined ? undefined : sessions.get(k.session);
+    if (snap && Object.keys(snap.arms).length && (k.kind === "logged" || k.kind === "heuristic")) return { source: k.kind, arms: snap.arms };
+    return { source: k.kind === "ambiguous" ? "ambiguous" : "none" };
+  };
+  const attribution: Attribution = { own: 0, logged: 0, heuristic: 0, ambiguous: 0, none: 0, reviews: 0, merges: 0 };
+  const count = (a: Attributed, kind: "reviews" | "merges") => { attribution[a.source]++; if (a.source === "ambiguous" || a.source === "none") attribution[kind]++; };
+
+  const cells = new Map<string, { runs: number; approved: number; branches: number; mergedFirst: number; clean: number; reverted: number; h: ArmQuality["heuristic"] }>();
+  const cell = (arm: string) => cells.get(arm) ?? cells.set(arm, { runs: 0, approved: 0, branches: 0, mergedFirst: 0, clean: 0, reverted: 0, h: { reviews: 0, branches: 0, reverts: 0 } }).get(arm)!;
+  const each = (a: Attributed, f: (c: ReturnType<typeof cell>, heuristic: boolean) => void) => { if ("arms" in a) for (const [f0, lvl] of Object.entries(a.arms)) f(cell(`${f0}=${lvl}`), a.source === "heuristic"); };
+
+  for (const l of outcomes) {
+    if (l?.event !== "review") continue;
+    const a = attribute(l, links.review);
+    count(a, "reviews");
+    if (!(l.attempt >= 2)) each(a, (c, h) => { c.runs++; if (l.outcome === "approve") c.approved++; if (h) c.h.reviews++; });
+  }
+  const merges = mergeLines(outcomes);
+  for (const l of merges) count(attribute(l, links.merge), "merges");
+  for (const e of episodesOf(merges)) each(attribute(e.first, links.merge), (c, h) => { c.branches++; if (e.firstMerged) c.mergedFirst++; if (h) c.h.branches++; });
+  const mergedLine = new Map(merges.filter((l) => l.outcome === "merged").map((l) => [`${str(l.taskId)}@${l.ts}`, l]));
+  for (const r of reverts) {
+    const l = mergedLine.get(r.id);
+    if (!l || (r.status !== "clean" && r.status !== "reverted")) continue;
+    each(attribute(l, links.merge), (c, h) => { c[r.status === "clean" ? "clean" : "reverted"]++; if (h) c.h.reverts++; });
+  }
+
+  const byRepo = new Map<string, RevertCounts>(), notMeasurable = { "no base": 0, "repository not configured": 0, "commits unknown": 0, "not on target": 0 };
+  for (const r of reverts) {
+    const key = `${r.repo}\0${r.repoId}`;
+    const row = byRepo.get(key) ?? byRepo.set(key, { repo: r.repo, repoId: r.repoId, merged: 0, reverted: 0, clean: 0, pending: 0, "no base": 0, "repository not configured": 0, "commits unknown": 0, "not on target": 0 }).get(key)!;
+    row.merged++; row[r.status]++;
+    if (r.status in notMeasurable) notMeasurable[r.status as keyof typeof notMeasurable]++;
+  }
+  const clean = reverts.filter((r) => r.status === "clean").length, reverted = reverts.filter((r) => r.status === "reverted").length;
+  return {
+    reviews: rows, inconsistent, merges: mergesOf(outcomes), attribution,
+    reverts: { byRepo: [...byRepo.values()].sort((a, b) => cmp(a.repo, b.repo) || cmp(a.repoId, b.repoId)), rate: wilson(reverted, reverted + clean), notOnTarget: notMeasurable["not on target"], notMeasurable },
+    byArm: [...cells].sort(([a], [b]) => cmp(a, b)).map(([arm, c]) => ({ arm, reviewRuns: c.runs, firstApprove: wilson(c.approved, c.runs), branches: c.branches, mergedFirst: wilson(c.mergedFirst, c.branches), reverted: wilson(c.reverted, c.reverted + c.clean), heuristic: c.h })),
   };
 }

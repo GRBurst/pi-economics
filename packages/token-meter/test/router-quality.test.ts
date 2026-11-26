@@ -1,7 +1,10 @@
 // PA2-1 reviews, PA2-2 merges (the lines of the router's merge gate).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mergesOf, reviewsOf } from "../core/analyse/router-quality.ts";
+import { mergesOf, reviewsOf, routerQuality } from "../core/analyse/router-quality.ts";
+import { linksOf } from "../core/analyse/router-links.ts";
+import { snapshots, treeOf } from "../core/analyse/router-sessions.ts";
+import { type RevertRow, type RevertStatus } from "../core/analyse/reverts.ts";
 import { iso, MIN, T0 } from "./world.ts";
 
 let n = 0;
@@ -53,4 +56,72 @@ test("merges: lines are ordered by ts, whatever the log order; no merged branch 
   const none = mergesOf([merge("z", "refused", { reason: "size" })]);
   assert.ok(Number.isNaN(none.requestsPerMerged));
   assert.equal(mergesOf([]).branches, 0);
+});
+
+// PA2-7, PA2-3 table: the same lines with their own arms, a logged session id, a heuristic link, an ambiguous link, none.
+
+const at = (m: number) => T0 + m * MIN;
+const session = (id: string, arms: string[]) => ({ v: 2, ts: iso(at(-60)), event: "session", taskId: id, profile: "cloud-first", routerVersion: "0.3.0", arms });
+const ticket = (child: string, parent: string, m: number, role: string) => ({ v: 2, ts: iso(at(m)), event: "spawn", taskId: child, sessionId: child, parentSessionId: parent, kind: "overseer", ticket: role, workerMember: "opus" });
+const rv = (id: string, m: number, o: Record<string, unknown>) => ({ v: 2, ts: iso(at(m)), event: "review", taskId: id, role: "merge", member: "opus", outcome: "approve", attempt: 1, durationMs: 3 * MIN, ...o });
+const mg = (branch: string, m: number, o: Record<string, unknown>) => ({ v: 2, ts: iso(at(m)), event: "merge", taskId: branch, outcome: "merged", repo: "r", repoId: "rid", ...o });
+
+const lines = [
+  session("s-main", ["E0=cloud-only"]),
+  ticket("o1", "s-main", 9, "merge"), ticket("o2", "s-x", 30, "plan-author"), ticket("o3", "s-y", 31, "plan-author"),
+  rv("rv-1", 1, { arms: ["E2=small"] }), rv("rv-2", 2, { arms: ["E2=small"], outcome: "revise" }), rv("rv-3", 3, { sessionId: "s-main" }),
+  rv("rv-4", 10, { outcome: "revise" }), rv("rv-5", 4, { sessionId: "s-main", attempt: 2 }),
+  rv("rv-6", 32, { role: "plan-author" }), rv("rv-7", 50, { role: "steer" }),
+  mg("a", 20, { sessionId: "s-main" }), mg("b", 21, { arms: ["E2=small"] }),
+  mg("c", 22, { outcome: "revise", reviewId: "rv-4" }), mg("c", 23, { reviewId: "rv-4" }), mg("d", 24, { outcome: "refused", reason: "size" }),
+];
+const rev = (branch: string, m: number, status: RevertStatus, repo = "r", repoId = "rid"): RevertRow => ({ id: `${branch}@${iso(at(m))}`, branch, repo, repoId, ts: iso(at(m)), status });
+const reverts = [rev("a", 20, "reverted"), rev("b", 21, "clean"), rev("c", 23, "pending"), rev("x", 1, "no base", "q", ""), rev("y", 1, "repository not configured", "q", "qid"), rev("z", 1, "commits unknown", "q", "qid"), rev("w", 1, "not on target", "q", "qid")];
+const quality = () => { const snaps = snapshots(lines); return routerQuality(lines, reverts, snaps, linksOf(lines, treeOf([], lines))); };
+const arm = (q: ReturnType<typeof quality>, name: string) => q.byArm.find((a) => a.arm === name)!;
+
+test("by arm: own arms, a logged id and a heuristic link attribute lines; cells count units and mark heuristic lines", () => {
+  const q = quality();
+  assert.deepEqual(q.byArm.map((a) => a.arm), ["E0=cloud-only", "E2=small"]);
+  const e0 = arm(q, "E0=cloud-only");
+  assert.deepEqual([e0.reviewRuns, e0.firstApprove.k, e0.firstApprove.n, e0.branches, e0.mergedFirst.k, e0.mergedFirst.n, e0.reverted.k, e0.reverted.n], [2, 1, 2, 2, 1, 2, 1, 1]);
+  assert.deepEqual(e0.heuristic, { reviews: 1, branches: 1, reverts: 0 });
+  const e2 = arm(q, "E2=small");
+  assert.deepEqual([e2.reviewRuns, e2.firstApprove.k, e2.branches, e2.mergedFirst.k, e2.reverted.k, e2.reverted.n], [2, 1, 1, 1, 0, 1]);
+  assert.deepEqual(e2.heuristic, { reviews: 0, branches: 0, reverts: 0 });
+});
+
+test("by arm: lines without arms or a session with arms are counted in the footer, never in a cell (P-h)", () => {
+  const q = quality(), a = q.attribution;
+  assert.deepEqual(a, { own: 3, logged: 3, heuristic: 3, ambiguous: 1, none: 2, reviews: 2, merges: 1 });
+  const total = lines.filter((l) => l.event === "review" || l.event === "merge").length;
+  assert.equal(a.own + a.logged + a.heuristic + a.reviews + a.merges, total);
+  assert.equal(a.ambiguous + a.none, a.reviews + a.merges);
+});
+
+test("by arm: a session id of a session without arms, or without a snapshot, attributes nothing", () => {
+  const ls = [session("s-empty", []), rv("rv-1", 1, { sessionId: "s-empty" }), rv("rv-2", 2, { sessionId: "s-unknown" })];
+  const q = routerQuality(ls, [], snapshots(ls), linksOf(ls, treeOf([], ls)));
+  assert.deepEqual(q.byArm, []);
+  assert.deepEqual([q.attribution.logged, q.attribution.none, q.attribution.reviews], [0, 2, 2]);
+});
+
+test("by arm: a session whose lines disagree on arms (X_arms) attributes nothing", () => {
+  const ls = [session("s", ["E0=cloud-only"]), { ...session("s", ["E0=as-used"]), ts: iso(at(-30)) }, rv("rv-1", 1, { sessionId: "s" })];
+  assert.deepEqual(routerQuality(ls, [], snapshots(ls), linksOf(ls, treeOf([], ls))).byArm, []);
+});
+
+test("reverts: a table per repository, the rate over clean + reverted, not on target and the other gaps counted apart", () => {
+  const r = quality().reverts;
+  assert.deepEqual(r.byRepo.map((x) => [x.repo, x.repoId, x.merged, x.clean, x.reverted, x["pending"]]), [["q", "", 1, 0, 0, 0], ["q", "qid", 3, 0, 0, 0], ["r", "rid", 3, 1, 1, 1]]);
+  assert.deepEqual([r.rate.k, r.rate.n, r.notOnTarget], [1, 2, 1]);
+  assert.deepEqual(r.notMeasurable, { "no base": 1, "repository not configured": 1, "commits unknown": 1, "not on target": 1 });
+  assert.equal(r.byRepo[1]["not on target"], 1);
+});
+
+test("quality: reviews and merges are those of reviewsOf and mergesOf", () => {
+  const q = quality();
+  assert.deepEqual(q.reviews, reviewsOf(lines).rows);
+  assert.deepEqual(q.merges, mergesOf(lines));
+  assert.equal(q.inconsistent, 0);
 });
