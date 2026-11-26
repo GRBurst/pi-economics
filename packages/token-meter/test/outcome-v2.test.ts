@@ -64,7 +64,8 @@ test("PE-1 session lines: E0's arm, outside E0, a resume's repeat and local mode
 test("PE-1 arms: sorted \"<factor>=<level>\" of the router's FACTORS, on any line; anything else is a problem", () => {
   assert.deepEqual(problemsOf({ ...SESSION, arms: [] }), []);
   assert.deepEqual(problemsOf({ ...BASE.spawn, arms: ["E12=medium", "E13=16k", "E18=lean"] }), []);
-  for (const arms of ["E0=cloud-only", ["E0"], ["E0=on"], ["E99=on"], ["E2=small", "E0=cloud-only"], ["E0=as-used", "E0=as-used"], [1]])
+  for (const arms of ["E0=cloud-only", ["E0"], ["E0=on"], ["E99=on"], ["E2=small", "E0=cloud-only"], ["E0=as-used", "E0=as-used"], [1],
+    ["constructor=x"], ["__proto__=x"], ["toString=x"]])
     assert.deepEqual(problemsOf({ ...SESSION, arms }), ["outcomes.arms"], JSON.stringify(arms));
 });
 

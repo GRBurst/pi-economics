@@ -42,7 +42,7 @@ const armsOk = (v: unknown): boolean => {
   if (!Array.isArray(v)) return false;
   const ids = v.map((a) => {
     const [id, level, ...rest] = typeof a === "string" ? a.split("=") : [];
-    return id !== undefined && rest.length === 0 && LISTS.FACTORS[id]?.levels.includes(level!) ? id : undefined;
+    return id !== undefined && rest.length === 0 && Object.hasOwn(LISTS.FACTORS, id) && LISTS.FACTORS[id]!.levels.includes(level!) ? id : undefined;
   });
   return ids.every((id, i) => id !== undefined && (i === 0 || v[i - 1] < v[i]) && ids.indexOf(id) === i);
 };
