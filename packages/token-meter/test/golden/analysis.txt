@@ -443,6 +443,36 @@ An accepted task re-judged by a review child. Agreement = the reviewer's own ver
 | --- | --- | --- | --- | --- |
 | runaway | t-run | 1 | 11.00 | $11.00 > $10 |
 
+## Router arms
+
+_Units: main sessions with a `session` line (task-router ≥ 0.3.0). A factor counts only in the sessions or tasks whose `arms` list it; strata (profile) are never pooled. Accepted = the parent accepted it, the router's check (if any) passed and no spot review asked for a revision. Cost = API-equivalent $ plus local hours × rate in USD (a table with local cost that cannot be converted prints no $)._
+
+left out: 0 sessions whose session lines disagree on arms, 0 forced spawns (0.00 $)
+
+### E0 (cloud-only reference)
+
+E0: not measurable: no session line carries an E0 arm in the period
+
+### Factors
+
+no factor other than E0 in the period
+
+### E1 re-prefill (local requests)
+
+no split date (setting e1SplitAt): one period
+
+| period | routerVersion | after another session | requests | uncached median | uncached p90 | > 20k uncached (95% CI) | prompt ms median | prefix reuse |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| all | – | no | 2 | 100 | 100 | 0% (0% – 66%) | – | – |
+
+timings (promptMs, genMs, cacheN, promptN) on 0 of 2 requests (all)
+
+_After another session = the previous local request of the provider (end order, one slot) has another session id. Before/after, not randomized: the periods differ in workload too. Intervals count requests as independent; requests cluster in sessions._
+
+### Overlap with pi-economics designs (R24)
+
+no session is in both a router factor and a pi-economics design
+
 ## Guards
 
 | design | arm | units | peeks after mask /unit | corrections /unit | rating (n) | accepted/judged |

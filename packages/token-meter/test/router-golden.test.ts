@@ -11,7 +11,8 @@ import { type Snapshots } from "../core/analyse/router-sessions.ts";
 import { type SessionUnit } from "../core/analyse/router-units.ts";
 import { e1, type E1Req } from "../core/analyse/e1.ts";
 import { overlap } from "../core/analyse/overlap.ts";
-import { renderE0, renderE1, renderFactors, renderOverlap } from "../core/analyse/render-router.ts";
+import { renderE0, renderE1, renderFactors, renderOverlap, renderRouterArms } from "../core/analyse/render-router.ts";
+import { routerArms } from "../core/analyse/router-section.ts";
 import { su, task } from "./router-kit.ts";
 
 const snaps = (o: Partial<Snapshots> = {}): Snapshots => ({ sessions: [], armsDisagree: [], lmDisagree: [], e0Contradict: [], malformed: 0, ...o });
@@ -146,4 +147,17 @@ test("e1: timing coverage per period and the not-randomized caveat; no local req
 
 test("overlap: an empty overlap is an empty-state line that does not start with `_no `", () => {
   assert.equal(renderOverlap([]), "### Overlap with pi-economics designs (R24)\n\nno session is in both a router factor and a pi-economics design");
+});
+
+test("router arms: the unit definition, the left-out line, then E0, Factors, E1, Overlap in that order; malformed arms entries only when there are some", () => {
+  const empty = routerArms({ meter: [], outcomes: [], assignments: [], guards: [] });
+  const text = renderRouterArms({ ...empty, leftOut: { armsDisagree: 2, forced: 3, forcedCost: 4.5, malformedArms: 0 } });
+  const lines = text.split("\n");
+  assert.ok(lines[0].startsWith("_Units: main sessions with a `session` line"));
+  assert.ok(lines[0].endsWith("(a table with local cost that cannot be converted prints no $)._"));
+  assert.ok(lines.includes("left out: 2 sessions whose session lines disagree on arms, 3 forced spawns (4.50 $)"));
+  assert.ok(!text.includes("arms entries malformed"));
+  const heads = lines.filter((l) => l.startsWith("### "));
+  assert.deepEqual(heads, ["### E0 (cloud-only reference)", "### Factors", "### E1 re-prefill (local requests)", "### Overlap with pi-economics designs (R24)"]);
+  assert.ok(renderRouterArms({ ...empty, leftOut: { armsDisagree: 0, forced: 0, forcedCost: 0, malformedArms: 4 } }).split("\n").includes("arms entries malformed (skipped): 4"));
 });

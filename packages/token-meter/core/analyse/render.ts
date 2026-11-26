@@ -4,6 +4,7 @@ import { type LedgerSection } from "../ledger.ts";
 import { type CI } from "../stats.ts";
 import { sum } from "./logs.ts";
 import { ci, f2, pc, table } from "./fmt.ts";
+import { renderRouterArms } from "./render-router.ts";
 import { type CostSection } from "./cost.ts";
 import { type CacheSection } from "./cache.ts";
 import { REFUSAL_LIMIT, type DesignResult, type StratumResult } from "./experiment.ts";
@@ -322,6 +323,7 @@ export function renderAnalysis(a: Analysis, generated = new Date()): string {
     "\n## Levers\n", renderLevers(a.levers),
     "\n## Experiments\n", renderExperiment(a.experiment.designs),
     "\n## Router\n", renderDelegation(a.delegation),
+    "\n## Router arms\n", renderRouterArms(a.routerArms),
     "\n## Guards\n", renderGuards(a.guards),
     "\n## Data quality\n", renderQuality(a.quality),
   ].join("\n") + "\n";

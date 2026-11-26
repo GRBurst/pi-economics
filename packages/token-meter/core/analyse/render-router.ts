@@ -5,6 +5,7 @@ import { type E0Ratios, type E0Section, type E0Stratum } from "./e0.ts";
 import { type ArmRow, type Effect, type FactorsSection, type FactorTable } from "./router-arms.ts";
 import { type E1Section } from "./e1.ts";
 import { type OverlapRow } from "./overlap.ts";
+import { type RouterArms } from "./router-section.ts";
 import { ci, f2, pc, table } from "./fmt.ts";
 
 const num = (n: number): string => (Number.isFinite(n) ? String(n) : "–");
@@ -82,4 +83,13 @@ export function renderOverlap(rows: readonly OverlapRow[]): string {
   const head = "### Overlap with pi-economics designs (R24)";
   if (!rows.length) return `${head}\n\nno session is in both a router factor and a pi-economics design`;
   return [head, table(["factor=level", "design", "arm", "sessions"], rows.map((r) => [r.arm, r.design, r.designArm, String(r.sessions)]))].join("\n\n");
+}
+
+const UNITS = "_Units: main sessions with a `session` line (task-router ≥ 0.3.0). A factor counts only in the sessions or tasks whose `arms` list it; strata (profile) are never pooled. Accepted = the parent accepted it, the router's check (if any) passed and no spot review asked for a revision. Cost = API-equivalent $ plus local hours × rate in USD (a table with local cost that cannot be converted prints no $)._";
+
+/** The body of `## Router arms`: the unit definition, what was left out, then E0, the factor tables, E1 and the overlap. */
+export function renderRouterArms(r: RouterArms): string {
+  const left = `left out: ${r.leftOut.armsDisagree} sessions whose session lines disagree on arms, ${r.leftOut.forced} forced spawns (${f2(r.leftOut.forcedCost)} $)`
+    + (r.leftOut.malformedArms > 0 ? `\narms entries malformed (skipped): ${r.leftOut.malformedArms}` : "");
+  return [UNITS, left, renderE0(r.e0), renderFactors(r.factors), renderE1(r.e1), renderOverlap(r.overlap)].join("\n\n");
 }

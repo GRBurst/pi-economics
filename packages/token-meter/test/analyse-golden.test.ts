@@ -222,14 +222,24 @@ test("the goldens cover real data: no section is the empty-state line", () => {
   }
 });
 
-test("M4 (B11): the report no longer claims a pi share of the account quota; its sections run Budget, Fleet, Cache, Levers, Experiments, Router, Guards, Data quality", () => {
+test("M4 (B11): the report no longer claims a pi share of the account quota; its sections run Budget, Fleet, Cache, Levers, Experiments, Router, Router arms, Guards, Data quality", () => {
   for (const text of [renderAnalysis(a, GENERATED), renderQuality(a.quality)]) {
     assert.ok(!/share of the account quota/i.test(text) && !/pi share/i.test(text), "a tautological share row is back");
     assert.ok(!/%\/active hour/.test(text), "a per-session quota row is back (quota is the budget, never charged to a session: Q2)");
   }
   assert.ok(!("q5hPerHour" in a.cost) && !("q7dPerHour" in a.cost));
   const heads = renderAnalysis(a, GENERATED).split("\n").filter((l) => l.startsWith("## "));
-  assert.deepEqual(heads, ["## Budget", "## Fleet", "## Cache", "## Levers", "## Experiments", "## Router", "## Guards", "## Data quality"]);
+  assert.deepEqual(heads, ["## Budget", "## Fleet", "## Cache", "## Levers", "## Experiments", "## Router", "## Router arms", "## Guards", "## Data quality"]);
+});
+
+test("PA1-10: `## Router arms` follows the Router section and precedes Guards; its first lines are the unit definition and what was left out", () => {
+  const text = renderAnalysis(a, GENERATED), at = text.indexOf("\n## Router arms\n");
+  assert.ok(at > text.indexOf("\n## Router\n") && at < text.indexOf("\n## Guards\n"));
+  const body = text.slice(at + "\n## Router arms\n".length).split("\n");
+  assert.equal(body[0], "");
+  assert.ok(body[1].startsWith("_Units: main sessions with a `session` line (task-router ≥ 0.3.0). A factor counts only in the sessions or tasks whose `arms` list it;"));
+  assert.equal(body[2], "");
+  assert.equal(body[3], "left out: 0 sessions whose session lines disagree on arms, 0 forced spawns (0.00 $)");
 });
 
 test("M4: money carries its label — API-eq $ for list prices, cash $ for what is charged, est. points for the calibrated quota", () => {
