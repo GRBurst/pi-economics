@@ -1,7 +1,7 @@
 // E1 re-prefill (PA1-10): how large the uncached input of local requests is, split by whether the request follows another session's on
 // the same provider. One llama slot processes in end order, so the predecessor is the previous request by `ts` (PA spec D11).
 import { billingOfLine, type Plans } from "../plans.ts";
-import { isRequest, type Period } from "./logs.ts";
+import { isRequest, push, type Period } from "./logs.ts";
 import { quantile, wilson, type Prop } from "../stats.ts";
 import { versionCmp, type Snapshots, type Tree } from "./router-sessions.ts";
 
@@ -19,7 +19,7 @@ const inRange = (ts: string, p: Period): boolean => (p.since === undefined || ts
 export function e1Requests(allMeter: readonly any[], period: Period, plans: Plans, tree: Tree, snaps: Snapshots, splitAt?: string): E1Req[] {
   const local = allMeter.filter((l) => isRequest(l) && typeof l.ts === "string" && !Number.isNaN(Date.parse(l.ts)) && billingOfLine(l, plans) === "local");
   const byProvider = new Map<string, Array<{ t: number; session: unknown }>>();
-  for (const l of local) (byProvider.get(String(l.provider)) ?? byProvider.set(String(l.provider), []).get(String(l.provider))!).push({ t: Date.parse(l.ts), session: l.sessionId });
+  for (const l of local) push(byProvider, String(l.provider), { t: Date.parse(l.ts), session: l.sessionId as unknown });
   for (const xs of byProvider.values()) xs.sort((a, b) => a.t - b.t);
   const split = splitAt === undefined ? NaN : Date.parse(splitAt), version = new Map(snaps.sessions.map((s) => [s.id, s.version]));
   const predecessor = (provider: string, t: number) => {
@@ -46,7 +46,7 @@ const defined = (xs: Array<number | undefined>): number[] => xs.filter((x): x is
 /** Cells per period × version × follows-other (nearest-rank quantiles, M7), and the per-period coverage of the timings. */
 export function e1(reqs: readonly E1Req[], splitAt?: string): E1Section {
   const cells = new Map<string, E1Req[]>();
-  for (const r of reqs) { const k = JSON.stringify([r.period, r.version, r.followsOther]); cells.set(k, [...(cells.get(k) ?? []), r]); }
+  for (const r of reqs) push(cells, JSON.stringify([r.period, r.version, r.followsOther]), r);
   const rows = [...cells.values()].map((rs): E1Cell => {
     const both = rs.filter((r) => r.cacheN !== undefined && r.promptN !== undefined), reused = both.reduce((s, r) => s + r.cacheN!, 0), all = both.reduce((s, r) => s + r.cacheN! + r.promptN!, 0);
     return { period: rs[0].period, version: rs[0].version, followsOther: rs[0].followsOther, requests: rs.length, median: quantile(rs.map((r) => r.input), 0.5), p90: quantile(rs.map((r) => r.input), 0.9),

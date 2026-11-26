@@ -69,6 +69,16 @@ test("task: accepted needs the parent's verdict and no failed router check; a pa
   for (const t of Object.values(u)) assert.ok(!t.accepted || t.judged, "P-c: corroborated implies the parent accepted");
 });
 
+test("task: the outcome lines are read a bounded number of times, not once per task (M7)", () => {
+  const out = Array.from({ length: 200 }, (_, i) => [spawn(`t${i}`, `c${i}`), verdict(`t${i}`, "accepted"), check(`t${i}`, 0), spot(`t${i}`, "approve")]).flat();
+  let reads = 0;
+  const counted = new Proxy(out, { get: (t, k, r) => { if (typeof k === "string" && /^\d+$/.test(k)) reads++; return Reflect.get(t, k, r); } });
+  const us = taskUnits([], counted, treeOf([], out), plans, rates);
+  assert.equal(us.length, 200);
+  assert.ok(us.every((u) => u.accepted && u.routerChecked));
+  assert.ok(reads < 20 * out.length, `${reads} reads of ${out.length} lines`);
+});
+
 test("task: the last check counts; a check from before the spawn does not", () => {
   const out = [spawn("a", "ca"), verdict("a", "accepted"), check("a", 1, 2), check("a", 0, 3), spawn("b", "cb"), verdict("b", "accepted"), check("b", 1, 0)];
   const u = byId(units([], out));

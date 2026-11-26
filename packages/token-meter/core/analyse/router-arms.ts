@@ -5,6 +5,7 @@ import { LISTS } from "../contract.ts";
 import { MIN_CI_N } from "./delegation.ts";
 import { parseArms } from "./router-sessions.ts";
 import { type SessionUnit } from "./router-units.ts";
+import { push } from "./logs.ts";
 
 /** One resampling unit of a factor's table: a session (session-unit factor, n = 1) or a (session, level) over the session's tasks (child-unit, n = tasks). */
 export type Agg = { cluster: string; level: string; cost: number; exact: boolean; untimedLocal: number; n: number; judged: number; accepted: number; judgedC: number; acceptedC: number };
@@ -31,7 +32,7 @@ export function aggregates(F: string, unit: "session" | "child", units: readonly
       continue;
     }
     const levels = new Map<string, SessionUnit["tasks"]>();
-    for (const t of u.tasks) if (Object.hasOwn(t.arms, F)) levels.set(t.arms[F], [...(levels.get(t.arms[F]) ?? []), t]);
+    for (const t of u.tasks) if (Object.hasOwn(t.arms, F)) push(levels, t.arms[F], t);
     for (const [level, ts] of levels) add(u, { cluster: u.snap.id, level, cost: ts.reduce((s, t) => s + t.cost, 0), exact: ts.every((t) => t.exact), untimedLocal: ts.reduce((s, t) => s + t.untimedLocal, 0), n: ts.length, ...count(ts) });
   }
   return out;

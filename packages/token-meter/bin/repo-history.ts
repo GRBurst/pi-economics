@@ -2,6 +2,7 @@
 import { realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { type Clone, type Commit, type RepoHistory } from "../core/analyse/reverts.ts";
+import { push } from "../core/analyse/logs.ts";
 
 export type Git = (cwd: string, args: string[], input?: string) => { status: number | null; stdout: string };
 
@@ -75,7 +76,7 @@ export function gitHistory(paths: readonly string[], run: Git = git): RepoHistor
   paths.forEach((p, i) => {
     const id = repoIdOf(p, run);
     if (id === undefined) missing.push(i);
-    else byId.set(id, [...(byId.get(id) ?? []), cloneOf(p, run)]);
+    else push(byId, id, cloneOf(p, run));
   });
   return { has: (id) => byId.has(id), clones: (id) => byId.get(id) ?? [], missing };
 }

@@ -46,9 +46,14 @@ export function taskUnits(meter: readonly any[], outcomes: readonly any[], tree:
   const children = new Set(rows.map((r) => r.spawn.sessionId).filter((s) => typeof s === "string"));
   const lines = new Map<string, any[]>(); // child session → the meter lines of its subtree
   for (const l of meter) if (typeof l?.sessionId === "string") for (const s of tree.chain(l.sessionId)) if (children.has(s)) push(lines, s, l);
+  const checksOf = new Map<unknown, any[]>(), spotsOf = new Map<unknown, any[]>(); // indexed once: by taskId, by `of`
+  for (const x of outcomes) {
+    if (x?.event === "check") push(checksOf, x.taskId, x);
+    else if (x?.event === "review" && x.role === "spot") push(spotsOf, x.of, x);
+  }
   return rows.map((r) => {
-    const e = r.spawn, checks = outcomes.filter((x) => x?.event === "check" && x.taskId === r.taskId && since(x, e.ts)).sort(byTs);
-    const spots = outcomes.filter((x) => x?.event === "review" && x.role === "spot" && x.of === r.taskId && since(x, e.ts));
+    const e = r.spawn, checks = (checksOf.get(r.taskId) ?? []).filter((x) => since(x, e.ts)).sort(byTs);
+    const spots = (spotsOf.get(r.taskId) ?? []).filter((x) => since(x, e.ts));
     const judged = r.verdict !== undefined && JUDGED.includes(r.verdict);
     const failed = (checks.length > 0 && checks[checks.length - 1].exit !== 0) || spots.some((x) => x.outcome === "revise");
     const c = costOf(typeof e.sessionId === "string" ? lines.get(e.sessionId) ?? [] : [], plans, rates);

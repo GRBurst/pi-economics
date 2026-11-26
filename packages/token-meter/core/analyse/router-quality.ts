@@ -4,6 +4,7 @@ import { wilson, type Prop } from "../stats.ts";
 import { type RevertRow, type RevertStatus } from "./reverts.ts";
 import { type linksOf } from "./router-links.ts";
 import { parseArms, type Snapshots } from "./router-sessions.ts";
+import { push } from "./logs.ts";
 
 export type ReviewRow = { role: string; attempts: number; runs: number; outcomes: Record<string, number>; firstApprove: Prop; fallback: number };
 export type MergeSection = { byOutcome: Array<{ outcome: string; reason: string; requests: number }>; branches: number; merged: number; firstMerged: Prop; requestsPerMerged: number };
@@ -18,7 +19,7 @@ export function reviewsOf(outcomes: readonly any[], roles: readonly string[] = R
   for (const l of outcomes) {
     if (l?.event !== "review") continue;
     if (l.inconsistent === true) inconsistent++;
-    by.set(str(l.role), [...(by.get(str(l.role)) ?? []), l]);
+    push(by, str(l.role), l);
   }
   const order = [...roles.filter((r) => by.has(r)), ...[...by.keys()].filter((r) => !roles.includes(r)).sort(cmp)];
   const rows = order.map((role): ReviewRow => {
