@@ -190,3 +190,19 @@ test("LOGS.md: a child's eligible (channel: the root unit's; levers line: false,
   const levers = md.slice(md.indexOf("### Levers lines"), md.indexOf("### Levers lines") + 6000);
   assert.ok(levers.includes("a child is no unit of its own: `false`"), "Levers lines: a child's eligible");
 });
+
+// PE-1 (task-router 0.3.0): outcome log v2 as the router writes it: a cloud-first session drawn into E0's cloud-only arm, a
+// session outside E0 (no localMembers, no arms), a resume's repeat of a session line, a spawn without `arm` and a merge with
+// what a revert needs; every line at v 2 and passing the contract.
+test("LOGS.md: outcome log v2 examples, v 2 lines the router writes, passing the contract", () => {
+  const lines = parsed("### Examples: outcome log v2");
+  assert.ok(lines.every((l) => l.v === 2), "every example line is at v 2");
+  const sessions = lines.filter((l) => l.event === "session");
+  assert.ok(sessions.some((l) => l.localMembers === "off" && JSON.stringify(l.arms) === '["E0=cloud-only"]'), "no session line in E0's cloud-only arm");
+  assert.ok(sessions.some((l) => !("localMembers" in l) && !("arms" in l)), "no session line outside E0");
+  assert.ok(sessions.some((l, i) => sessions.findIndex((x) => x.taskId === l.taskId) !== i), "no repeated session line (a resume)");
+  assert.ok(lines.some((l) => l.event === "spawn" && !("arm" in l)), "no spawn without arm");
+  assert.ok(lines.some((l) => l.event === "merge" && ["base", "target", "repo", "repoId"].every((k) => k in l)), "no merge line with base, target, repo, repoId");
+  const ps = check({ meter: [], outcomes: lines, assignments: [], guards: [] } as Parameters<typeof check>[0]);
+  assert.deepEqual(ps, [], renderProblems(ps));
+});

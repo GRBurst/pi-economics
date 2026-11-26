@@ -51,7 +51,8 @@ field does not bump it). `pi-analyse` reports the versions per log under *Data q
 
 The meter writes `v: 3` (*Meter line versions* below; *Meter line v2*, *Aborted turns*, *Compaction lines*); a levers line keeps
 its own `v: 2`. The readers take v0 to v3 alike. A guard line of the v2 engine
-carries `design` too. The router's outcome log has its own version rule (pi-task-router's `docs/outcome-log.md`).
+carries `design` too. The router's outcome log has its own version rule (pi-task-router's `docs/outcome-log.md`);
+its `v: 2` (task-router 0.3.0) is *Version 2* under *task-router/outcomes/YYYY-MM.jsonl*, and the readers take v0 to v2 alike.
 assignments **v2** (redesign M5b.1): the experiments engine v2 — a stratum and design id per main session,
 eligible or not; see *experiments/assignments.jsonl*. Readers keep reading v0 and v1 rows.
 
@@ -323,9 +324,10 @@ the schema: every event and field, the join keys and the version rule are in
 pi-task-router's `docs/outcome-log.md`. This file keeps what the readers here need.
 
 - **Events**: `spawn`, `reroute`, `check`, `corrective`, `escalate`, `verdict`,
-  `spotcheck` (task events, joined by `taskId` = the subagent's name), and the
+  `spotcheck` (task events, joined by `taskId` = the subagent's name), the
   events local mode adds: `force`, `hint`, `review`, `merge`, `plan`,
-  `gatebypass`.
+  `gatebypass`, and the events of version 2 (the router's `EVENTS_V2`):
+  `session`.
 - **Common**: `v` (int), `ts` (ISO), `event`, `taskId` (all required).
 - **Join keys**: `spawn.sessionId` is the child's session id (the `sessionId`
   of the child's lines in `meter/`), `parentSessionId` the spawner's; `arm` on
@@ -336,9 +338,48 @@ pi-task-router's `docs/outcome-log.md`. This file keeps what the readers here ne
   of the spawner's root assignment (up the `parentSessionId` chain); a spawn
   without one stays a task with no arm. `pi-analyse --check` requires none.
 - **Contract copy**: `core/contract.ts` is this package's copy of the
-  vocabulary and the required fields. The router's `docs/outcome-log.md`
-  wins; the copy is proven against the router's real writer by the flake check
-  `log-contract`, and `pi-analyse --check` reports a line that breaks it.
+  required fields. Its lists are the router's exports (`EVENTS_V2`,
+  `ENUMS_V2`, `FALLBACKS`, `ROLES`, `REASONS`, `TRIGGERS`, `TRIPS`,
+  `FACTORS`) as data, `core/router-lists.json`: `nix run .#render` writes it
+  from the pi-task-router input and the flake check `render-package` compares
+  it, since this package ships without the router; a later router value is a
+  render, not an edit. The router's `docs/outcome-log.md` wins; the copy is
+  proven against the router's real writer by the flake check `log-contract`,
+  and `pi-analyse --check` reports a line that breaks it.
+
+### Version 2
+
+From task-router 0.3.0 every line is `v: 2`; nothing else in a v1 event changes but a
+`spawn` without `arm` (the router randomizes its own factors; a spawn's arm is
+still joined from its root assignment). The readers keep reading `v` ≤ 1 lines as before.
+What v2 adds, all checked by `pi-analyse --check`:
+
+- **`session`**: a main session started (`taskId` = its session id): `profile`
+  (`ENUMS_V2["session.profile"]`), `mainModel` (`""` when unknown), `startSet`,
+  `routerVersion` (required), `localMembers` (E0's arm: `off` = no spawn of the
+  session went to a local member; absent outside E0), `arms`. A resume or a
+  reload repeats the line: `core/sessions.ts` keeps the first line per session
+  (by `ts`), and *Data quality* names a session whose lines disagree on
+  `localMembers` (left out of E0).
+- **`arms`** (any line): sorted `"<factor>=<level>"` of the router's `FACTORS`;
+  an absent factor ran at its default (its first level). A cloud-first session
+  carries it on its `session` line only, while E0 is drawn.
+- **`merge`** (a `merged` line): `base` (the target's tip before the merge, a
+  sha), `target`, `repo` (a directory name), `repoId` (12 hex of the root
+  commit): what finding a revert needs.
+
+### Examples: outcome log v2
+
+A cloud-first session drawn into E0's cloud-only arm and its repeat on a resume, one outside E0, a spawn without `arm`,
+and a merge with what a revert needs (`test/logs-examples.test.ts` runs each through the contract).
+
+```jsonl
+{"v":2,"ts":"2026-11-30T09:00:00.000Z","event":"session","taskId":"s-main","profile":"cloud-first","mainModel":"anthropic/claude-opus-5-5","startSet":false,"localMembers":"off","routerVersion":"0.3.0","arms":["E0=cloud-only"]}
+{"v":2,"ts":"2026-11-30T09:05:00.000Z","event":"spawn","taskId":"parser","cardHash":"0123456789abcdef","kind":"implement","workerTier":"T1","workerEffort":"high","sessionId":"s-parser","parentSessionId":"s-main"}
+{"v":2,"ts":"2026-11-30T09:08:00.000Z","event":"session","taskId":"s-main","profile":"cloud-first","mainModel":"anthropic/claude-opus-5-5","startSet":false,"localMembers":"off","routerVersion":"0.3.0","arms":["E0=cloud-only"]}
+{"v":2,"ts":"2026-11-30T09:10:00.000Z","event":"session","taskId":"s-plain","profile":"cloud-first","mainModel":"anthropic/claude-opus-5-5","startSet":false,"routerVersion":"0.3.0"}
+{"v":2,"ts":"2026-11-30T09:30:00.000Z","event":"merge","taskId":"lm/parser","base":"0123abc","outcome":"merged","commit":"89abcde","nLines":42,"nFiles":2,"reviewId":"rv-9a8b7c6d","repo":"app","target":"main","repoId":"a1b2c3d4e5f6"}
+```
 
 ### Examples: task-router local mode
 
@@ -772,7 +813,9 @@ assignment with `ts` ≤ the line's `ts` must carry `arm`. Lines of v0 are check
 ones of the outcome log: `assigned`, `routeBase`, `unresolved`, `cwd`, `reviewOf`, `requested`)
 are never required, so lines written before they existed pass; when present their type is
 checked (`assigned` `router` or `random`, `unresolved` boolean, `requested` `true`, the rest
-non-empty strings), and `spotcheck` is a known event. The repo check
+non-empty strings), and `spotcheck` is a known event. Outcome log v2 (*Version 2* above): a
+`session` line requires `profile`, `mainModel`, `startSet` and `routerVersion`; `arms` and the merge fields
+are optional and typed; every enumerated outcome field takes its values from `core/router-lists.json`. The repo check
 `log-contract` runs every writer's real code path and asserts `--check` passes and
 every report section has data.
 
