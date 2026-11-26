@@ -166,6 +166,12 @@ test("session tree: a session is a unit iff it has a request in the period or a 
   assert.equal(session(meter, out, 4).find((u) => u.snap.id === "old")!.snap.ts, at(-100), "the snapshot is the first line over all outcomes");
 });
 
+test("session tree: a request in a forced subtree alone does not make a session active (tree(s) leaves forced subtrees out)", () => {
+  const out = [sessLine("m", -100), spawn("fo", "c2", { forced: true, ts: at(-90) })];
+  assert.deepEqual(session([line("c2", 8, 5, { parentSessionId: "m" })], out, 4), []);
+  assert.deepEqual(session([line("c2", 8, 5, { parentSessionId: "m" }), line("m", 1, 6)], out, 4).map((u) => [u.snap.id, u.cost, u.forcedCost]), [["m", 1, 8]]);
+});
+
 test("session tree: untimed local requests and inexact cost propagate to the session unit", () => {
   const meter = [line("m", 1), turn("m", T0 + 2 * MIN, { provider: "loc", model: "q", costUsd: 0 })];
   const [u] = session(meter, [sessLine("m", 0)]);
