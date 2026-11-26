@@ -909,5 +909,5 @@ every report section has data.
   comparison is cross-profile, not randomized, and not defined. Intervals count requests, review runs and merges as independent;
   they cluster in sessions. Until the router writes `sessionId` on its review and merge lines, their session is a labelled
   heuristic (or none); until it writes `cloudOnlyShare`, E0 is blocked by `routerVersion` only and the report says so (the share
-  stays the owner's commitment, fixed during E0). The local target ref may lag the remote (`not on target` hides reverts: fetch
-  first). Partial manual undos are not detected as reverts.
+  stays the owner's commitment, fixed during E0). Only the local target branch is read: pull (update) it before `pi-analyse`; a
+  revert that is not on the local branch is not seen, and its merge counts clean. Partial manual undos are not detected as reverts.

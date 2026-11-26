@@ -126,7 +126,8 @@
       f = "packages/token-meter/LOGS.md";
       ls = logs;
       headings = ["### Analysis: router arms (PA-1)" "### Analysis: router quality (PA-2)"];
-      terms = ["quota waiter"];
+      # A fetch does not move the local target branch, which is all the revert analysis reads (pa-cd mi8).
+      terms = ["quota waiter" "Only the local target branch is read"];
     }
   ];
   # What the redesign replaced, said nowhere as present: (document, phrase) pairs.
@@ -135,6 +136,10 @@
       {
         f = "packages/token-meter/LOGS.md";
         t = "does not inherit its arm again";
+      }
+      {
+        f = "packages/token-meter/LOGS.md";
+        t = "hides reverts: fetch";
       }
       {
         f = "docs/pi-token-economics.md";
