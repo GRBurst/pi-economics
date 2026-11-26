@@ -1,6 +1,7 @@
 // The analyser's log types, the four log names and the line helpers shared by every section.
 
 import { type Plans } from "../plans.ts";
+import { type RepoHistory } from "./reverts.ts";
 
 export type LogName = "meter" | "outcomes" | "assignments" | "guards";
 export type FileInfo = { log: LogName; file: string; lines: number; unparsable: number };
@@ -15,6 +16,8 @@ export type Logs = { meter: any[]; outcomes: any[]; assignments: any[]; guards: 
   currencyRates?: Record<string, number>;
   /** token-meter's `e1SplitAt` setting: the instant that splits E1's requests into before and after; absent or unparsable = one period. */
   e1SplitAt?: string;
+  /** The checkouts of the repositories whose merges are checked for reverts (the CLI builds it from settings `repos` and `--repo`); absent = none configured. */
+  repos?: RepoHistory;
   /** The instant of the analysis (the CLI's clock); sections that age things read it, never the system clock. */
   asOf?: string };
 /** Inclusive UTC days, YYYY-MM-DD. */

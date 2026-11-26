@@ -6,6 +6,7 @@ import { analyse, type Logs } from "../core/analyse.ts";
 import { type Plans } from "../core/plans.ts";
 import { iso, MIN, T0, turn } from "./world.ts";
 import { plainViolations } from "./plain.ts";
+import { type Clone, type RepoHistory } from "../core/analyse/reverts.ts";
 
 const plans: Plans = { loc: { billing: "local", windows: [], rate: { amount: 1, currency: "USD", per: "hour" } } };
 const at = (m: number) => iso(T0 + m * MIN);
@@ -70,4 +71,47 @@ test("routerArms (P-g): the section is plain data: objects, arrays, strings, num
   assert.ok(r, "the section exists");
   assert.deepEqual(plainViolations(r), []);
   assert.deepEqual(plainViolations({ a: new Map(), b: [() => 1], c: NaN, d: undefined }), ["$.a: Map", "$.b[0]: function"], "the walker sees what it must");
+});
+
+// --- PA2-8: `analyse(logs).routerQuality`
+const BASE = "b0b0b0b", HEAD = "c1c1c1c1c1c1";
+const rv = (id: string, m: number, extra: Record<string, unknown> = {}) => ({ v: 2, ts: at(m), event: "review", taskId: id, role: "merge", member: "opus", outcome: "approve", attempt: 1, durationMs: MIN, ...extra });
+const mg = (branch: string, m: number, extra: Record<string, unknown> = {}) => ({ v: 2, ts: at(m), event: "merge", taskId: branch, outcome: "merged", base: BASE, commit: HEAD, target: "main", repo: "r", repoId: "rid", ...extra });
+/** A clone that knows base..commit and holds a commit reverting it on day 1. */
+const history: RepoHistory = {
+  has: (id) => id === "rid",
+  clones: (): Clone[] => [{
+    range: (from, to) => (from === BASE && to === HEAD ? [{ sha: HEAD, committed: at(-60), body: "" }] : to === "refs/heads/main" ? [{ sha: "d".repeat(12), committed: iso(T0 + 86_400_000), body: `This reverts commit ${HEAD}.` }] : undefined),
+    onBranch: () => true, patchId: () => undefined, rangeId: () => undefined,
+  }],
+};
+function qualityLogs(): Logs {
+  const l = logs();
+  return { ...l, outcomes: [...l.outcomes,
+    rv("rv-early", -60 * 24 * 3, { sessionId: "au1" }), rv("rv-1", 50, { sessionId: "au1" }), rv("rv-2", 51, { sessionId: "co1" }),
+    mg("early", -60 * 24 * 3 + 1, { sessionId: "au1" }), mg("a", 52, { sessionId: "au1" }), mg("b", 53, { sessionId: "co1", commit: undefined })],
+    repos: history, asOf: iso(T0 + 10 * 86_400_000) };
+}
+
+test("routerQuality: the period's reviews and merges, attributed through snapshots from the whole log, reverts from the history in the logs", () => {
+  const q = analyse(qualityLogs(), period).routerQuality;
+  assert.deepEqual([q.reviews[0].attempts, q.merges.branches], [2, 2], "the lines three days before the period are not counted");
+  assert.deepEqual(q.byArm.map((a) => [a.arm, a.reviewRuns, a.branches]), [["E0=as-used", 1, 1], ["E0=cloud-only", 1, 1]], "co1's snapshot is before the period and still attributes");
+  assert.deepEqual(q.reverts.byRepo.map((r) => [r.merged, r.reverted, r["no base"]]), [[2, 1, 1]]);
+  assert.deepEqual([q.reverts.rate.k, q.reverts.rate.n], [1, 1]);
+  assert.deepEqual([q.attribution.logged, q.attribution.none], [4, 0]);
+});
+
+test("routerQuality: without repos every merged line is `repository not configured`; asOf absent leaves a window pending", () => {
+  const all = qualityLogs();
+  const { repos: _r, ...noRepos } = all;
+  assert.deepEqual(analyse(noRepos, period).routerQuality.reverts.notMeasurable, { "no base": 1, "repository not configured": 1, "commits unknown": 0, "not on target": 0 });
+  const early = analyse({ ...all, asOf: undefined }, period).routerQuality.reverts.byRepo[0];
+  assert.deepEqual([early.reverted, early.pending], [1, 0], "a revert found before the window closes is final, with or without asOf");
+});
+
+test("routerQuality (P-g): plain data, no path; no log is empty sections", () => {
+  assert.deepEqual(plainViolations(analyse(qualityLogs(), period).routerQuality), []);
+  const q = analyse({ meter: [], outcomes: [], assignments: [], guards: [] }).routerQuality;
+  assert.deepEqual([q.reviews, q.merges.byOutcome, q.reverts.byRepo, q.byArm], [[], [], [], []]);
 });

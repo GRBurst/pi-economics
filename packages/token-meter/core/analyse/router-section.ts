@@ -8,6 +8,9 @@ import { overlap, type OverlapRow } from "./overlap.ts";
 import { factorsSection, type FactorsSection } from "./router-arms.ts";
 import { snapshots, treeOf } from "./router-sessions.ts";
 import { sessionUnits } from "./router-units.ts";
+import { revertsOf } from "./reverts.ts";
+import { linksOf } from "./router-links.ts";
+import { routerQuality, type RouterQuality } from "./router-quality.ts";
 
 export type RouterArms = {
   /** Sessions the tables leave out or hold apart: lines that disagree on arms, forced spawns (and their subtrees' cost), `arms` entries skipped as malformed. */
@@ -28,4 +31,10 @@ export function routerArms(all: Logs, period: Period = {}): RouterArms {
     e1: e1(e1Requests(all.meter.filter(isRequestLine), period, plans, tree, snaps, all.e1SplitAt), all.e1SplitAt),
     overlap: overlap(snaps, all.assignments),
   };
+}
+
+/** The `## Router quality` data (PA2-8): the period's review and merge lines; snapshots, parent links and ticket spawns from the whole log, reverts from `all.repos` as of `all.asOf`. */
+export function routerQualitySection(all: Logs, period: Period = {}): RouterQuality {
+  const logs = inPeriod(all, period), snaps = snapshots(all.outcomes), links = linksOf(all.outcomes, treeOf(all.meter, all.outcomes));
+  return routerQuality(logs.outcomes, revertsOf(logs.outcomes, all.repos, all.asOf), snaps, links);
 }
