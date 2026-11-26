@@ -1,0 +1,47 @@
+### E0 (cloud-only reference)
+
+#### profile cloud-first
+
+| arm | sessions | tasks | $/session (95% CI) | $/accepted (95% CI) | acceptance (95% CI) | acceptance, router-checked only (95% CI) | router-checked | forced |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| cloud-only | 7 | 21 | 6.50 (6.14 – 6.93) | 2.17 (2.05 – 2.31) | 100% (100% – 100%) | 100% (100% – 100%) | 29% | 0 (0.00 $) |
+| as-used | 21 | 63 | 4.67 (4.43 – 4.90) | 1.72 (1.60 – 1.85) | 90% (84% – 97%) | 100% (100% – 100%) | 10% | 0 (0.00 $) |
+
+as-used ÷ cloud-only: $/session ×0.72 (0.66 – 0.77); $/accepted ×0.79 (0.72 – 0.88); acceptance ×0.90 (0.84 – 0.97)
+as-used ≥ 0.9× cloud-only (G2's floor, applied to cloud-first as used; not the local-first vs cloud-only comparison): undecided
+σ(ln $): session 0.11 (n 28), task 0.47 (n 84); ICC within sessions: cost 0.00, acceptance 0.00; cluster size m̃ 3.00; design effect: cost 1.00, acceptance 1.00
+n per arm: to detect a 25% cost difference 3 sessions or 43 tasks; to detect acceptance 100% falling to 0.9×: 74 tasks (power 0.8; not the power of the G2 reading)
+
+| share | cloud-only | as-used | share cloud-only (95% CI) |
+| --- | --- | --- | --- |
+| 0.1 | 1 | 15 | 6% (1% – 28%) |
+| 0.3 | 6 | 6 | 50% (25% – 75%) |
+
+[allocation differs between share blocks (p = 0.021): the pooled ratios mix periods]
+[blocked: per block the ratios of the line above]
+blocked 0.3: as-used ÷ cloud-only: $/session ×0.70 (0.62 – 0.78); $/accepted ×0.84 (0.72 – 0.99); acceptance ×0.83 (0.72 – 0.94)
+
+left out of E0: 1 sessions whose lines disagree on localMembers, 2 whose E0 arm contradicts localMembers
+=====
+### E0 (cloud-only reference)
+
+#### profile cloud-first
+
+| arm | sessions | tasks | $/session (95% CI) | $/accepted (95% CI) | acceptance (95% CI) | acceptance, router-checked only (95% CI) | router-checked | forced |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| cloud-only | 12 | 36 | 5.58 (5.29 – 5.92) | 1.86 (1.76 – 1.97) | 100% (100% – 100%) | – | 0% | 0 (0.00 $) |
+| as-used | 12 | 36 | 3.58 (3.29 – 3.92) | 1.23 (1.13 – 1.34) | 97% (92% – 100%) | – | 0% | 0 (0.00 $) |
+
+as-used ÷ cloud-only: $/session ×0.64 (0.58 – 0.71); $/accepted ×0.66 (0.60 – 0.73); acceptance ×0.97 (0.92 – 1.00)
+as-used ≥ 0.9× cloud-only (G2's floor, applied to cloud-first as used; not the local-first vs cloud-only comparison): met
+σ(ln $): session 0.13 (n 24), task 0.48 (n 72); ICC within sessions: cost 0.00, acceptance 0.00; cluster size m̃ 3.00; design effect: cost 1.00, acceptance 1.00
+n per arm: to detect a 25% cost difference 4 sessions or 44 tasks; to detect acceptance 100% falling to 0.9×: 74 tasks (power 0.8; not the power of the G2 reading)
+
+| routerVersion | cloud-only | as-used | share cloud-only (95% CI) |
+| --- | --- | --- | --- |
+| 0.3.0 | 6 | 6 | 50% (25% – 75%) |
+| 0.10.0 | 6 | 6 | 50% (25% – 75%) |
+
+cloudOnlyShare is not in the log: the owner keeps it fixed during E0 (Q2); blocks are routerVersions
+
+left out of E0: 0 sessions whose lines disagree on localMembers, 0 whose E0 arm contradicts localMembers

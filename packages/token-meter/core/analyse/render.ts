@@ -3,6 +3,7 @@ import { MIN_HOURS } from "../arms.ts";
 import { type LedgerSection } from "../ledger.ts";
 import { type CI } from "../stats.ts";
 import { sum } from "./logs.ts";
+import { ci, f2, pc, table } from "./fmt.ts";
 import { type CostSection } from "./cost.ts";
 import { type CacheSection } from "./cache.ts";
 import { REFUSAL_LIMIT, type DesignResult, type StratumResult } from "./experiment.ts";
@@ -14,11 +15,6 @@ import { type Analysis } from "./index.ts";
 import { type BudgetSection, type Window } from "./budget.ts";
 import { betaOf, estPoints, MATERIAL, type Beta } from "./calibration.ts";
 
-const f2 = (n: number): string => (Number.isFinite(n) ? n.toFixed(2) : "–");
-const pc = (n: number): string => (Number.isFinite(n) ? `${Math.round(100 * n)}%` : "–");
-const ci = (c: { lo: number; hi: number }) => (Number.isFinite(c.lo) ? `${f2(c.lo)} – ${f2(c.hi)}` : "–");
-const table = (head: string[], rows: string[][]): string =>
-  [`| ${head.join(" | ")} |`, "|" + " --- |".repeat(head.length), ...rows.map((r) => `| ${r.join(" | ")} |`)].join("\n");
 const NO_DATA = "_no data in the period_";
 /** $/accepted: one number, or excl. – incl. unresolved cards' $ (lower – upper) when unresolved cards leave the cost uncertain (B15). */
 const bounds = (c: CostPerAccepted): string => (!Number.isFinite(c.upper) ? "–" : c.lower === c.upper ? f2(c.upper) : `${f2(c.lower)} – ${f2(c.upper)}`);

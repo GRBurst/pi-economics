@@ -1,0 +1,28 @@
+### Factors
+
+#### E2 (unit session, profile cloud-first)
+
+| level | units | sessions | $/unit | $/accepted (95% CI) | acceptance (95% CI) | acceptance, router-checked only (95% CI) | router-checked | $/accepted vs standard (95% CI) | frontier |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| small | 1 | 1 | 2.00 | – | – | – | – | – | – |
+
+reference standard has no units
+
+#### E2 (unit session, profile local-first)
+
+| level | units | sessions | $/unit | $/accepted (95% CI) | acceptance (95% CI) | acceptance, router-checked only (95% CI) | router-checked | $/accepted vs standard (95% CI) | frontier |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| standard | 6 | 6 | 10.50 | 6.30 (5.18 – 8.00) | 83% (67% – 100%) | – | 0% | – | dominated by weird |
+| small | 6 | 6 | 7.50 | 5.00 (3.55 – 7.33) | 75% (58% – 92%) | 100% (100% – 100%) | 50% | ×0.79 (0.52 – 1.22) | dominated by weird |
+| large | 5 | 5 | 14.00 | 14.00 (12.80 – 15.20) | 100% (100% – 100%) | – | 0% | ×2.22 (1.71 – 2.74) | dominated by weird |
+| weird (not in the locked FACTORS) | 1 | 1 | 3.00 | 3.00 | 100% | – | 0% | ×0.48 | yes |
+
+#### E13 (unit child, profile local-first)
+
+| level | units | sessions | $/unit | $/accepted (95% CI) | acceptance (95% CI) | acceptance, router-checked only (95% CI) | router-checked | $/accepted vs unbounded (95% CI) | frontier |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 16k | 12 | 12 | 4.25 | 7.29 (4.64 – 14.75) | 58% (33% – 83%) | – | 0% | ×1.12 (0.68 – 2.37) | dominated by 32k |
+| 32k | 11 | 11 | 5.27 | 5.27 (3.73 – 6.91) | 100% (100% – 100%) | 100% (100% – 100%) | 55% | ×0.81 (0.56 – 1.17) | yes |
+| unbounded | 6 | 6 | 6.50 | 6.50 (5.17 – 7.83) | 100% (100% – 100%) | – | 0% | – | dominated by 32k |
+
+E3: unit review not analysed yet (3 lines)
