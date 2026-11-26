@@ -50,3 +50,35 @@ export function snapshots(allOutcomes: readonly any[]): Snapshots {
   }
   return { sessions, armsDisagree, lmDisagree: disagree, e0Contradict: e0Contradict.sort(), malformed };
 }
+
+export type Tree = {
+  /** The main session at the top of x's parent chain; x itself when the chain cycles or is deeper than 64. */
+  root(x: string): string;
+  /** x and its ancestors, up to the root (cut where the chain cycles or exceeds the depth). */
+  chain(x: string): string[];
+  /** The child sessions of spawns with `forced === true` (a ticket spawn included). */
+  forced: Set<string>;
+  /** Some session of chain(x) is a forced child: x is in a forced subtree. */
+  inForced(x: string): boolean;
+};
+
+const MAX_DEPTH = 64; // a fourth private walker beside tasks.ts, guards.ts and contract.ts (PA plan P10)
+
+/** Parent links from the whole meter (`parentSessionId`) and the spawn lines (child → parent). */
+export function treeOf(allMeter: readonly any[], allOutcomes: readonly any[]): Tree {
+  const parent = new Map<string, string>();
+  const str = (v: unknown): v is string => typeof v === "string" && v !== "";
+  for (const e of allOutcomes) if (e?.event === "spawn" && str(e.sessionId) && str(e.parentSessionId)) parent.set(e.sessionId, e.parentSessionId);
+  for (const l of allMeter) if (str(l?.sessionId) && str(l.parentSessionId)) parent.set(l.sessionId, l.parentSessionId);
+  const forced = new Set<string>(allOutcomes.filter((e) => e?.event === "spawn" && e.forced === true && str(e.sessionId)).map((e) => e.sessionId));
+  const chain = (x: string): string[] => {
+    const out = [x];
+    for (let s = parent.get(x); s !== undefined && out.length <= MAX_DEPTH && !out.includes(s); s = parent.get(s)) out.push(s);
+    return out;
+  };
+  const root = (x: string): string => {
+    const c = chain(x), top = c[c.length - 1];
+    return parent.has(top) ? x : top; // the chain ended at a session with a parent only through a cycle or the depth cut
+  };
+  return { root, chain, forced, inForced: (x) => chain(x).some((s) => forced.has(s)) };
+}

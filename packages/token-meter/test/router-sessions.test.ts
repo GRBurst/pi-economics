@@ -1,7 +1,7 @@
 // PA1-1 (snapshot, exclusions) and the parent-link tree (PA1-2a, b): the session facts every router section starts from.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseArms, snapshots } from "../core/analyse/router-sessions.ts";
+import { parseArms, snapshots, treeOf } from "../core/analyse/router-sessions.ts";
 import { iso, MIN, T0 } from "./world.ts";
 
 const at = (m: number) => iso(T0 + m * MIN);
@@ -67,4 +67,34 @@ test("snapshot: no profile prints as (none); the version of a line without route
   const s = snapshots([{ event: "session", ts: at(1), taskId: "a" }]).sessions[0];
   assert.equal(s.profile, "(none)");
   assert.equal(s.version, "–");
+});
+
+const m = (sessionId: string, parentSessionId?: string) => ({ ts: at(1), sessionId, kind: "turn", ...(parentSessionId ? { parentSessionId } : {}) });
+const sp = (child: string, parent: string, extra: Record<string, unknown> = {}) => ({ v: 2, event: "spawn", ts: at(1), taskId: `t-${child}`, sessionId: child, parentSessionId: parent, ...extra });
+
+test("session tree: a grandchild's root is the main session (links from the whole meter and from spawn lines)", () => {
+  const t = treeOf([m("c"), m("g", "c"), m("main")], [sp("c", "main")]);
+  assert.equal(t.root("g"), "main");
+  assert.equal(t.root("c"), "main");
+  assert.equal(t.root("main"), "main");
+  assert.equal(t.root("unknown"), "unknown");
+  assert.deepEqual(t.chain("g"), ["g", "c", "main"]);
+});
+
+test("session tree: a forced spawn's child and everything below it is in the forced subtree; its siblings are not", () => {
+  const t = treeOf([m("g", "c"), m("ok", "main")], [sp("c", "main", { forced: true }), sp("ok", "main", { forced: false }), sp("tk", "main", { forced: true, ticket: "merge" })]);
+  assert.deepEqual([...t.forced].sort(), ["c", "tk"]);
+  assert.equal(t.inForced("g"), true);
+  assert.equal(t.inForced("c"), true);
+  assert.equal(t.inForced("ok"), false);
+  assert.equal(t.inForced("main"), false);
+});
+
+test("session tree: a cycle or a chain deeper than 64 resolves to the id itself", () => {
+  const cyc = treeOf([m("a", "b"), m("b", "a")], []);
+  assert.equal(cyc.root("a"), "a");
+  assert.ok(cyc.chain("a").length <= 3);
+  const deep = treeOf(Array.from({ length: 70 }, (_, i) => m(`n${i}`, `n${i + 1}`)), []);
+  assert.equal(deep.root("n0"), "n0");
+  assert.equal(treeOf(Array.from({ length: 10 }, (_, i) => m(`n${i}`, `n${i + 1}`)), []).root("n0"), "n10");
 });
