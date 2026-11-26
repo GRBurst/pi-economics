@@ -102,6 +102,13 @@ test("routerQuality: the period's reviews and merges, attributed through snapsho
   assert.deepEqual([q.attribution.logged, q.attribution.none], [4, 0]);
 });
 
+test("routerQuality: a branch whose first request precedes the period is taken whole (not merged on its first request)", () => {
+  const all = qualityLogs();
+  all.outcomes.push(mg("a", -60 * 24 * 3 + 2, { sessionId: "au1", outcome: "revise" }));
+  const m = analyse(all, period).routerQuality.merges;
+  assert.deepEqual([m.branches, m.merged, m.firstMerged.k, m.requestsPerMerged], [2, 2, 1, 1.5]);
+});
+
 test("routerQuality: without repos every merged line is `repository not configured`; asOf absent leaves a window pending", () => {
   const all = qualityLogs();
   const { repos: _r, ...noRepos } = all;

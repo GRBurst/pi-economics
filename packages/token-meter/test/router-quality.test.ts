@@ -126,3 +126,33 @@ test("quality: reviews and merges are those of reviewsOf and mergesOf", () => {
   assert.deepEqual(q.merges, mergesOf(lines));
   assert.equal(q.inconsistent, 0);
 });
+
+// mi3: a branch (merge episode) is attributed by all of its lines; mi4: with a period, an episode with any line in it is kept whole.
+
+test("by arm: a branch counts in an arm when its attributable lines agree, a refusal without a link included; its revert follows it", () => {
+  const ls = [session("s-main", ["E0=cloud-only"]), ticket("o1", "s-main", 9, "merge"), rv("rv-4", 10, { outcome: "approve" }),
+    mg("c", 22, { outcome: "refused", reason: "behind" }), mg("c", 23, { reviewId: "rv-4" })];
+  const q = routerQuality(ls, [rev("c", 23, "reverted")], snapshots(ls), linksOf(ls, treeOf([], ls)));
+  const e0 = q.byArm.find((a) => a.arm === "E0=cloud-only")!;
+  assert.deepEqual([e0.branches, e0.mergedFirst.k, e0.reverted.k, e0.reverted.n], [1, 0, 1, 1], "the branch and its revert are in the same row");
+  assert.deepEqual(e0.heuristic, { reviews: 1, branches: 1, reverts: 1 });
+  assert.deepEqual([q.attribution.heuristic, q.attribution.none, q.attribution.merges], [2, 1, 1], "the footer still counts lines");
+});
+
+test("by arm: a branch whose lines name different arms is in no row (ambiguous), nor is its revert", () => {
+  const ls = [session("s-main", ["E0=cloud-only"]), mg("c", 22, { outcome: "revise", arms: ["E2=small"] }), mg("c", 23, { sessionId: "s-main" })];
+  const q = routerQuality(ls, [rev("c", 23, "clean")], snapshots(ls), linksOf(ls, treeOf([], ls)));
+  assert.deepEqual(q.byArm, []);
+  assert.equal(q.merges.branches, 1);
+});
+
+test("merges: an episode with a line in the period is kept whole (its earlier lines too); one wholly before it is not", () => {
+  const before = { ...merge("a", "revise"), ts: iso(T0 - 3 * 86_400_000) }, gone = { ...merge("z", "merged"), ts: iso(T0 - 3 * 86_400_000) };
+  const inside = merge("a", "merged"), all = [gone, before, inside];
+  const m = mergesOf([inside], all);
+  assert.deepEqual([m.branches, m.merged, m.firstMerged.k, m.requestsPerMerged], [1, 1, 0, 2], "not merged on the first request");
+  assert.deepEqual(m.byOutcome, [{ outcome: "merged", reason: "–", requests: 1 }], "requests are the period's");
+  const ls = [session("s", ["E0=as-used"]), { ...before, sessionId: "s" }, inside], q = routerQuality([inside], [], snapshots(ls), linksOf(ls, treeOf([], ls)), [...ls, gone]);
+  assert.deepEqual(q.byArm.map((a) => [a.arm, a.branches, a.mergedFirst.k]), [["E0=as-used", 1, 0]], "attributed by its line before the period");
+  assert.deepEqual(q.merges, mergesOf([inside], [...ls, gone]));
+});

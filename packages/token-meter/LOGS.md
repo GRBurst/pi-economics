@@ -852,6 +852,7 @@ The report's `## Router quality` (JSON `routerQuality`) reads the router's `revi
   are counted. Roles in the router's `ROLES` order, then others (`spot`) by name.
 - **Merges.** A branch is an episode: the lines of one (`repoId`, else `repo`; `taskId` = branch), closed by a `merged` line (a
   reused branch name starts a new one). Reported: requests per outcome and reason, branches, merged branches, merged on the first request, requests per merged branch.
+  Requests are the period's; a branch with a line in the period is taken whole, its lines before the period included.
 - **Reverts within 7 days.** A `merged` line with `base`, `commit`, `target` and `repoId` is looked up by `repoId` in the checkouts
   named by the setting `repos` and `pi-analyse --repo` (read-only git: `rev-list`, `log`, `merge-base`, `diff-tree`, `patch-id`,
   `rev-parse`; a path is accepted only at a repository root, and never printed). It is `reverted` when a commit on the local target
@@ -864,7 +865,9 @@ The report's `## Router quality` (JSON `routerQuality`) reads the router's `revi
   snapshot, E0 included. The session is the line's `sessionId` when the router writes it (read when present, not in 0.3.0: link
   `logged`); else a labelled **heuristic**: a merge takes its review's link (`reviewId`), a review the one session whose ticket
   spawn of its role and member started inside [`ts` − `durationMs`, `ts`]; two sessions are `ambiguous`, none is `none`. Cells with
-  heuristic lines say `(heuristic: n)`; the footer counts lines by source and those that cannot be attributed.
+  heuristic lines say `(heuristic: n)`; the footer counts lines by source and those that cannot be attributed. A branch counts in an
+  arm when its attributable lines agree on the arms (lines without a link say nothing); lines that disagree make it ambiguous, in no
+  row. A merge's revert goes to its branch's row.
 
 ## Data contract (`pi-analyse --check`)
 

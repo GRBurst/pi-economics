@@ -33,8 +33,11 @@ export function routerArms(all: Logs, period: Period = {}): RouterArms {
   };
 }
 
-/** The `## Router quality` data (PA2-8): the period's review and merge lines; snapshots, parent links and ticket spawns from the whole log, reverts from `all.repos` as of `all.asOf`. */
+/**
+ * The `## Router quality` data (PA2-8): the period's review and merge lines, a branch with a line in the period whole; snapshots, parent links
+ * and ticket spawns from the whole log, reverts from `all.repos` as of `all.asOf`.
+ */
 export function routerQualitySection(all: Logs, period: Period = {}): RouterQuality {
   const logs = inPeriod(all, period), snaps = snapshots(all.outcomes), links = linksOf(all.outcomes, treeOf(all.meter, all.outcomes));
-  return routerQuality(logs.outcomes, revertsOf(logs.outcomes, all.repos, all.asOf), snaps, links);
+  return routerQuality(logs.outcomes, revertsOf(logs.outcomes, all.repos, all.asOf), snaps, links, all.outcomes);
 }
