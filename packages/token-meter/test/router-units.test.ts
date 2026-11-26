@@ -1,8 +1,8 @@
 // PA1-2 (cost, session units), PA1-3 (tasks): the units the router sections aggregate.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { costOf, taskUnits } from "../core/analyse/router-units.ts";
-import { treeOf } from "../core/analyse/router-sessions.ts";
+import { costOf, sessionUnits, taskUnits } from "../core/analyse/router-units.ts";
+import { snapshots, treeOf } from "../core/analyse/router-sessions.ts";
 import { type Plans } from "../core/plans.ts";
 import { iso, MIN, T0, turn } from "./world.ts";
 
@@ -105,4 +105,48 @@ test("task: arms are the spawn's own (child-unit factors); a spawn without arms 
   const u = byId(units([], [spawn("a", "ca", { arms: ["E13=16k", "bad"] }), spawn("b", "cb")]));
   assert.deepEqual(u.a.arms, { E13: "16k" });
   assert.deepEqual(u.b.arms, {});
+});
+
+// ---- session units (PA1-2 a, b, d, e)
+const sessLine = (id: string, m: number, extra: Record<string, unknown> = {}) => ({ v: 2, event: "session", ts: at(m), taskId: id, profile: "cloud-first", routerVersion: "0.3.0", arms: ["E0=as-used"], localMembers: "on", ...extra });
+const inPeriod = (xs: any[], from: number) => xs.filter((x) => Date.parse(x.ts) >= T0 + from * MIN);
+const session = (meter: any[], outcomes: any[], from = 0) => {
+  const snaps = snapshots(outcomes), tree = treeOf(meter, outcomes);
+  return sessionUnits({ meter: inPeriod(meter, from), outcomes: inPeriod(outcomes, from), snaps, tree, plans, rates });
+};
+const line = (id: string, usd: number, m = 2, extra: Record<string, unknown> = {}) => turn(id, T0 + m * MIN, { costUsd: usd, ...extra });
+
+test("session tree: a grandchild's cost counts to the main session; a forced spawn's subtree is out of cost and reported apart", () => {
+  const out = [sessLine("m", 0), spawn("a", "c1"), verdict("a", "accepted"), spawn("fo", "c2", { forced: true }), spawn("fo2", "c3", { forced: true, ticket: "merge" })];
+  const meter = [line("m", 1), line("c1", 2, 2, { parentSessionId: "m" }), line("g", 4, 2, { parentSessionId: "c1" }), line("c2", 8, 2, { parentSessionId: "m" }), line("g2", 16, 2, { parentSessionId: "c2" }), line("c3", 32, 2, { parentSessionId: "m" })];
+  const [u] = session(meter, out);
+  assert.equal(u.snap.id, "m");
+  assert.equal(u.cost, 1 + 2 + 4);
+  assert.equal(u.forcedCost, 8 + 16 + 32);
+  assert.equal(u.forced, 2);
+  assert.deepEqual(u.tasks.map((t) => t.taskId), ["a"]);
+  assert.equal(u.tasks[0].cost, 6);
+});
+
+test("session tree (property): Σ cost + forced cost = cost of the period's lines whose root is a session unit", () => {
+  const out = [sessLine("m", 0), sessLine("n", 0, { arms: ["E0=cloud-only"], localMembers: "off" }), sessLine("x", 0, { arms: ["E0=cloud-only"] }), sessLine("x", 1, { arms: ["E0=as-used"] }),
+    spawn("a", "c1"), spawn("fo", "c2", { forced: true }), { ...spawn("b", "c4"), parentSessionId: "n" }];
+  const meter = [line("m", 1.5), line("c1", 2.25, 2, { parentSessionId: "m" }), line("c2", 8, 2, { parentSessionId: "m" }), line("n", 3), line("c4", 5, 2, { parentSessionId: "n" }), line("x", 99), line("stray", 77)];
+  const us = session(meter, out);
+  assert.deepEqual(us.map((u) => u.snap.id), ["m", "n"], "x is X_arms, stray has no snapshot");
+  const total = us.reduce((s, u) => s + u.cost + u.forcedCost, 0);
+  assert.equal(total, 1.5 + 2.25 + 8 + 3 + 5);
+});
+
+test("session tree: a session is a unit iff it has a request in the period or a session line in it; the snapshot may precede the period", () => {
+  const out = [sessLine("old", -100), sessLine("started", 10), sessLine("quiet", -100), sessLine("resumed", -100), sessLine("resumed", 20)];
+  const meter = [line("old", 1, 5), line("started", 2, 12)];
+  assert.deepEqual(session(meter, out, 4).map((u) => u.snap.id), ["old", "resumed", "started"]);
+  assert.equal(session(meter, out, 4).find((u) => u.snap.id === "old")!.snap.ts, at(-100), "the snapshot is the first line over all outcomes");
+});
+
+test("session tree: untimed local requests and inexact cost propagate to the session unit", () => {
+  const meter = [line("m", 1), turn("m", T0 + 2 * MIN, { provider: "loc", model: "q", costUsd: 0 })];
+  const [u] = session(meter, [sessLine("m", 0)]);
+  assert.deepEqual([u.exact, u.untimedLocal], [false, 1]);
 });

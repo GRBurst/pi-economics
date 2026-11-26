@@ -4,7 +4,7 @@ import { billingOfLine, type Plans } from "../plans.ts";
 import { convert } from "./local.ts";
 import { taskRows } from "./delegation.ts";
 import { byTs, isRequest, push } from "./logs.ts";
-import { parseArms, type Tree } from "./router-sessions.ts";
+import { parseArms, type Snapshot, type Snapshots, type Tree } from "./router-sessions.ts";
 import { apiUsd } from "./units.ts";
 
 const MS_H = 3_600_000;
@@ -54,5 +54,31 @@ export function taskUnits(meter: readonly any[], outcomes: readonly any[], tree:
     const c = costOf(typeof e.sessionId === "string" ? lines.get(e.sessionId) ?? [] : [], plans, rates);
     return { taskId: r.taskId, session: tree.root(String(e.parentSessionId)), arms: parseArms(e.arms).arms, cost: c.cost, exact: c.exact,
       judged, accepted: r.verdict === "accepted" && !failed, routerChecked: checks.length > 0 || spots.length > 0 };
+  });
+}
+
+export type SessionUnit = { snap: Snapshot; cost: number; exact: boolean; untimedLocal: number; tasks: TaskUnit[];
+  /** Forced spawns of the session in the period, and the cost of their subtrees (out of `cost`). */ forced: number; forcedCost: number };
+
+/**
+ * One unit per active session (spec §2 active(s)): a snapshot (not in X_arms) with a request line of its tree in the period, or a `session` line
+ * in it. `meter` and `outcomes` are the period's, `snaps` and `tree` come from all logs (PA spec P8).
+ */
+export function sessionUnits(i: { meter: readonly any[]; outcomes: readonly any[]; snaps: Snapshots; tree: Tree; plans: Plans; rates: Readonly<Record<string, number>> }): SessionUnit[] {
+  const { tree } = i, known = new Set(i.snaps.sessions.map((s) => s.id));
+  const own = new Map<string, any[]>(), inForced = new Map<string, any[]>(), started = new Set<string>();
+  for (const l of i.meter) {
+    if (typeof l?.sessionId !== "string") continue;
+    const s = tree.root(l.sessionId);
+    if (known.has(s)) push(tree.inForced(l.sessionId) ? inForced : own, s, l);
+  }
+  for (const e of i.outcomes) if (e?.event === "session" && typeof e.taskId === "string") started.add(e.taskId);
+  const tasks = new Map<string, TaskUnit[]>();
+  for (const t of taskUnits(i.meter, i.outcomes, tree, i.plans, i.rates)) push(tasks, t.session, t);
+  const forced = new Map<string, number>();
+  for (const e of i.outcomes) if (e?.event === "spawn" && e.forced === true && typeof e.parentSessionId === "string") forced.set(tree.root(e.parentSessionId), (forced.get(tree.root(e.parentSessionId)) ?? 0) + 1);
+  return i.snaps.sessions.filter((s) => (own.get(s.id) ?? []).some(isRequest) || started.has(s.id)).sort((a, b) => (a.id < b.id ? -1 : 1)).map((snap) => {
+    const c = costOf(own.get(snap.id) ?? [], i.plans, i.rates);
+    return { snap, cost: c.cost, exact: c.exact, untimedLocal: c.untimedLocal, tasks: tasks.get(snap.id) ?? [], forced: forced.get(snap.id) ?? 0, forcedCost: costOf(inForced.get(snap.id) ?? [], i.plans, i.rates).cost };
   });
 }
