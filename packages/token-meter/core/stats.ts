@@ -70,3 +70,31 @@ export function normal(rng: () => number): number {
   const u = Math.max(rng(), 1e-12);
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng());
 }
+
+/** A proportion with its Wilson score interval (PA spec M3): good coverage at small n and p near 0. */
+export type Prop = { k: number; n: number; p: number; lo: number; hi: number };
+export function wilson(k: number, n: number, z = 1.959964): Prop {
+  if (n <= 0) return { k, n, p: NaN, lo: NaN, hi: NaN };
+  const p = k / n, d = 1 + (z * z) / n, c = (p + (z * z) / (2 * n)) / d, h = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / d;
+  return { k, n, p, lo: Math.max(0, c - h), hi: Math.min(1, c + h) };
+}
+
+/** Nearest-rank quantile (PA spec M7): `sorted[⌈q·n⌉ − 1]`, for every quantile of the router sections, the median included. */
+export function quantile(xs: number[], q: number): number {
+  if (!xs.length) return NaN;
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.max(0, Math.ceil(q * s.length) - 1)];
+}
+
+/** Sample standard deviation (n − 1). */
+export function sd(xs: number[]): number {
+  if (xs.length < 2) return NaN;
+  const m = mean(xs);
+  return Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / (xs.length - 1));
+}
+
+/** Standard deviation pooled within groups (PA spec M4): an arm effect does not inflate it. */
+export function pooledSd(groups: number[][]): number {
+  const g = groups.filter((x) => x.length >= 2), df = g.reduce((s, x) => s + x.length - 1, 0);
+  return df ? Math.sqrt(g.reduce((s, x) => s + (x.length - 1) * sd(x) ** 2, 0) / df) : NaN;
+}
