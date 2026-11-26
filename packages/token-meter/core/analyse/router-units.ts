@@ -28,7 +28,7 @@ export function costOf(lines: readonly any[], plans: Plans, rates: Readonly<Reco
     const converted = rate === undefined ? undefined : convert(h * rate.amount, rate.currency, "USD", rates);
     if (converted === undefined) localConverted = false; else localUsd += converted;
   }
-  return { cost: usd + localUsd, usd, localH, localConverted, untimedLocal, exact: localConverted && untimedLocal === 0 };
+  return { cost: localConverted ? usd + localUsd : usd, usd, localH, localConverted, untimedLocal, exact: localConverted && untimedLocal === 0 };
 }
 
 export type TaskUnit = { taskId: string; session: string; /** The spawn line's own arms (child-unit factors). */ arms: Record<string, string>; cost: number; exact: boolean; untimedLocal: number;

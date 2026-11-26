@@ -25,6 +25,8 @@ test("cost: a local provider without a rate, or a currency without a rate to USD
   assert.deepEqual([noRate.cost, noRate.localConverted, noRate.exact], [1, false, false]);
   const noFx = costOf([cloud(1), local(H)], plans, {});
   assert.deepEqual([noFx.cost, noFx.localConverted, noFx.exact], [1, false, false]);
+  const oneOfTwo = costOf([cloud(1), local(H), local(H, "free")], plans, rates);
+  assert.deepEqual([oneOfTwo.cost, oneOfTwo.localConverted], [1, false], "one provider unconverted: cost = usd, not usd + the other's local $");
 });
 
 test("cost: a local request without durationMs is counted untimed, adds 0 h and makes the cost inexact", () => {
