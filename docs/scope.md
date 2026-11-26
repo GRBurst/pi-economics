@@ -69,15 +69,18 @@ How the two relate:
   `runtime-guard-copies` pins the line in both).
 - **Dependencies.** pi-economics may depend on extensions; extensions never on
   pi-economics. Today pi-economics takes the router and pi-setup as flake
-  inputs for its checks only. The router's optional read of
+  inputs for its checks only (and the router for the render of its exported
+  lists). The router's optional read of
   `__piExperimentsApi_v1` predates this rule; the redesign removed the global
-  (M5b.2), so the read finds nothing and the router drops it on its side. The
+  (M5b.2), so the read found nothing, and task-router 0.3.0 dropped it. The
   experiments factors `freshOnCold` and `delegationRule` are gone (design
   v4), so the read already finds the router's own settings.
 - **The outcome log.** The router owns the schema (its `docs/outcome-log.md`).
   pi-economics keeps a consumer copy (`packages/token-meter/core/contract.ts`
   and the examples in `packages/token-meter/LOGS.md`) that `log-contract`
-  proves against the router's real writer.
+  proves against the router's real writer; its lists are the router's exports,
+  rendered into `packages/token-meter/core/router-lists.json`
+  (`render-package`).
 - **Versions.** Each repository has its own; pi-economics' constant is
   `render/default.nix` (AGENTS.md, "Versions").
 

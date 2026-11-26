@@ -20,7 +20,8 @@ The flake is read through git, so Nix sees only files in the index:
 `git add` a new file before building.
 
 The inputs `pi-setup` (its patched actor-subagents) and `pi-task-router` (the
-router this repository observes) serve the checks only: neither is a component
+router this repository observes) serve the checks only, and `pi-task-router`
+the render of its exported lists (below): neither is a component
 of this repository (`docs/scope.md`); both are locked to their published
 revisions. To test against an unpublished checkout, add
 `--override-input pi-task-router git+file://<a checkout of it>` (or the same for
@@ -100,6 +101,11 @@ The Nix derivation names (`pi-<c>-<version>`) follow the manifests; module-eval 
 - The root `package.json` (the pi package manifest) is written only by
   `nix run .#render` and compared by `render-package`; never edit it by hand.
   Its `bin` files carry the pinned shebang and mode 755 (`pi-package-manifest`).
+- `packages/token-meter/core/router-lists.json` (the lists the router exports,
+  which token-meter's contract reads as data) is likewise written only by
+  `nix run .#render` from the `pi-task-router` input and compared by
+  `render-package`: a router release that grows a list is an input bump and a
+  render, plus a `log-contract` line for the new value.
 - The three `packages/<c>/core/runtime-guard.ts` are identical copies of
   token-meter's (`runtime-guard-copies`; its tests stand for all): change one,
   `cp` it to the others. Its line `const CHANNEL = "pi-economics:claim:v1";`

@@ -204,8 +204,8 @@ in {
   # (redesign M5b.2, §7.7) The internal channel replaces the process-global
   # __piExperimentsApi_v1 and its iface checks: the engine's payload, lever
   # states and names against the copies token-meter and cache-lifecycle keep.
-  # The router's optional read of the old global is dead (redesign §11: the
-  # router randomizes itself).
+  # The router's optional read of the old global was dead and is gone from
+  # task-router 0.3.0 (redesign §11: the router randomizes itself).
   internal-channel = import ./internal-channel {inherit lib pkgs typecheck;};
   state-contract = import ./state-contract {inherit lib pkgs;};
   # (redesign M5b.2, G5) No extension pi-economics patches or targets reads it:
@@ -215,7 +215,8 @@ in {
     sources = ["${../patches}" "${infiniteContext}" "${setupActor}/extensions"];
   };
   # (M5.11) Every log writer through pi-analyse (spec §8.1); the router's
-  # writer is the pi-task-router input's (router-extraction design §7.3).
+  # writer is the pi-task-router input's (router-extraction design §7.3), at
+  # its outcome log version (v2 from task-router 0.3.0, PE-1).
   log-contract = pkgs.callPackage ./log-contract {router = routerSrc;};
   home-files = import ./home-files {inherit lib pkgs hm actorEntry;};
   # (AC2) The committed package.json against the render.

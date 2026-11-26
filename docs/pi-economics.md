@@ -399,7 +399,9 @@ What still refers to the router here, by its registry name `task-router` or its
 input: the bench's `extensions` default and run-time base (above); the reports'
 tier sections, which read its outcome log; its experiment factor; the checks
 `log-contract` and `nix-route-smoke`, which read
-the `pi-task-router` input; and the claim channel its runtime guard shares with
+the `pi-task-router` input; the lists it exports, which `nix run .#render` writes
+from that input into `packages/token-meter/core/router-lists.json` for the meter's
+contract; and the claim channel its runtime guard shares with
 the three copies here (`runtime-guard-copies`).
 
 ## Quota waits
@@ -421,7 +423,9 @@ the two CLIs (`bin`). A user without Nix installs it with `pi install git:github
 **Render rule.** Only `nix run .#render` writes `package.json`. `render/default.nix` evaluates the module for one
 fixture (every component on but `bench`), maps the registry's own names to `./packages/<n>/index.ts` (a name without a
 package directory is a render error; the upstream `infinite-context` is skipped, the user
-installs it; the actor, pi-setup's, is never in the fixture's registry) and adds `bin` when `tokenMeter` is on. `render-package` compares the committed file with it;
+installs it; the actor, pi-setup's, is never in the fixture's registry) and adds `bin` when `tokenMeter` is on. It also writes
+`packages/token-meter/core/router-lists.json`, the router's exported lists (outcome log v2) as data for the meter's contract,
+which ships without the router. `render-package` compares the committed files with it;
 `pi-package-manifest` states the manifest's laws one by one (private, keyword, semver, peers = pi's five host
 packages, imported-is-peer, no dependencies, paths, bin shebang and mode, skill fallback paths). The version is the
 constant in `render/default.nix`; the tag is `v` + version. `render-package` also requires every `packages/<c>/package.json` to carry it (see AGENTS.md, "Versions").
@@ -495,13 +499,13 @@ Since 0.3.2 pi-infinite-context is built unpatched (`packages/infinite-context/p
 | `iface-infinite-context-seed` | the extension's `Settings` is assignable to the engine's copy of the seed record (`IcRecord`): a type-shape check only (an optional field dropped or renamed upstream is `ic-seed-contract`'s to see) |
 | `typecheck-infinite-context` | `tsc --strict` over the unpatched `extensions/` without upstream's `fast-check` test files (the shared lock does not hold `fast-check`) and without its `tsconfig.json` |
 | `session-entry-contract` | the engine's real code and a fixture extension that adopts a recorded session entry the way infinite-context does (`checks/session-entry-contract/entry-ext`, a neutral stand-in) in one fake runtime: a level the target can adopt reads back `confirmed`, one it redraws `refused` with its own value; with no target the seed stands (the seed-tier limit) |
-| `dependency-direction` | no file of `patches/`, the built infinite-context or the patched actor mentions a `pi-economics:` channel or the removed `__piExperimentsApi_v1`: extensions never depend on pi-economics (the router stays out: it shares the claim channel and still holds its dead read) |
+| `dependency-direction` | no file of `patches/`, the built infinite-context or the patched actor mentions a `pi-economics:` channel or the removed `__piExperimentsApi_v1`: extensions never depend on pi-economics (the router stays out: it shares the claim channel; its dead read of the global is gone from task-router 0.3.0) |
 | `state-contract` | `experiments/state.json` between the analyser and the engine: token-meter's writer (`nextState`) writes each v2 design's `disabled` and `posterior` under `designs.<id>.<stratum>`, and experiments' `designState` reads them back from that place (another stratum or design reads nothing; the flat keys are never read for a v2 design). Both sources side by side: packages import no other. |
-| `log-contract` | every log writer through `pi-analyse --check` and a full report; the router's writer and vocabularies are the `pi-task-router` input's |
+| `log-contract` | every log writer through `pi-analyse --check` and a full report; the router's writer is the `pi-task-router` input's, at its outcome log version (v2 from 0.3.0: an E0 session and its resume, a session outside E0, a merge with what a revert needs, no spawn `arm`) |
 | `leak`, `leak-selftest` | no e-mail addresses, named home paths (`/home/<name>`), `git+ssh` URLs, private (RFC 1918) or Tailscale addresses, LAN host URLs (`http://<one-label host>`, not `localhost`) or names under `.local`, `.lan`, `.home.arpa`, `.ts.net` in tracked files (a worktree's `.git` file is skipped) |
 | `license` | `LICENSE` is MIT, every package declares MIT, `NOTICE` has a section per upstream in `patches/` (its `LICENSE` at least) and none for another, and each licence text it names (`Licence text: <path>`, `checks/npm/LICENSE` among them) carries the MIT permission notice |
 | `boundary`, `boundary-selftest` | no file's content (binary files too), file name or directory name names an extension this repository does not ship, in the spellings `x-y`, `x_y`, `xy` and `xY` (case ignored); `NOTICE`, `LICENSE`, the root `flake.lock` and `patches/<input>/LICENSE` are skipped, the patches themselves are scanned; the selftest has a hit and a near miss for each kind of place |
-| `render-package` | the committed `package.json` is the render of the module (AC2) |
+| `render-package` | the committed `package.json` is the render of the module (AC2), and `packages/token-meter/core/router-lists.json` the `pi-task-router` input's exported lists |
 | `pi-package-manifest` | the manifest's laws, each reported under its own name (AC3) |
 | `pi-install-smoke` | `pi install ./pkg` offline: settings entry, `pi list`, every manifest extension loads, cache-lifecycle warns once, no task router loads, experiments stays inert (AC1) |
 | `pi-git-route` | the npm step of a git install (`--omit=dev --legacy-peer-deps`) is a no-op offline (AC10) |
