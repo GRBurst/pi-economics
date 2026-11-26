@@ -81,3 +81,21 @@ test("P-f: every merged line gets exactly one status; other lines get none", () 
   assert.deepEqual(rows.map((r) => r.status), ["clean", "clean", "no base", "repository not configured"]);
   assert.deepEqual(rows.map((r) => [r.branch, r.repo, r.repoId]), [["a", "r", "rid"], ["a", "r", "rid"], ["b", "r", ""], ["c", "r", "other"]]);
 });
+
+const plain = (sha: string, at: number) => commit(sha, at, "undo it");
+test("inverse: a commit whose diff is the inverse of a merged commit's diff is a revert without a message", () => {
+  const f = { ...known, after: [plain("e1e1e1e1e1e1", atDay(1))], patch: { "e1e1e1e1e1e1+": "P1", [`${C1}-`]: "P1", [`${C0}-`]: "P0" } };
+  assert.deepEqual(statusOf(merged(), history(clone(f)), asOfAfter), ["reverted"]);
+});
+
+test("inverse: one commit that undoes the whole base..commit range is a revert though no single commit matches", () => {
+  const f = { ...known, after: [plain("e1e1e1e1e1e1", atDay(1))], patch: { "e1e1e1e1e1e1+": "PR", [`${C1}-`]: "P1", [`${C0}-`]: "P0" }, range: "PR" };
+  assert.deepEqual(statusOf(merged(), history(clone(f)), asOfAfter), ["reverted"]);
+});
+
+test("inverse: a partial undo, a patch that equals the merged diff itself, or an unknown patch id is not a revert", () => {
+  const after = [plain("e1e1e1e1e1e1", atDay(1))];
+  assert.deepEqual(statusOf(merged(), history(clone({ ...known, after, patch: { "e1e1e1e1e1e1+": "PX", [`${C1}-`]: "P1", [`${C0}-`]: "P0" }, range: "PR" })), asOfAfter), ["clean"]);
+  assert.deepEqual(statusOf(merged(), history(clone({ ...known, after, patch: { "e1e1e1e1e1e1+": "P1", [`${C1}+`]: "P1", [`${C1}-`]: "N1" } })), asOfAfter), ["clean"], "same patch, not the inverse");
+  assert.deepEqual(statusOf(merged(), history(clone({ ...known, after })), asOfAfter), ["clean"], "undefined never equals undefined");
+});

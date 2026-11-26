@@ -32,9 +32,13 @@ function statusOf(m: any, history: RepoHistory | undefined, asOf: string | undef
   const chosen = known.find((k) => k.c.onBranch(commit, target) === true);
   if (!chosen) return "not on target";
   const inRange = new Set(chosen.range!.map((c) => c.sha));
+  // A message naming a commit of the range, or a diff that is the inverse of a commit's or of the whole range's (PA2-4).
+  let undone: Set<string | undefined> | undefined; // asked of git only when a candidate has no message
+  const inverses = () => (undone ??= new Set([chosen.c.rangeId(base, commit, true), ...chosen.range!.map((c) => chosen.c.patchId(c.sha, true))]));
   const reverts = (r: Commit): boolean => {
     for (const x of r.body.matchAll(REVERT_MSG)) if ([...inRange].some((s) => s.startsWith(x[1]))) return true;
-    return false;
+    const id = chosen.c.patchId(r.sha, false);
+    return id !== undefined && inverses().has(id);
   };
   const candidates = (chosen.c.range(commit, `refs/heads/${target}`) ?? []).filter((r) => { const at = Date.parse(r.committed); return at > t && at <= t + WINDOW_MS; });
   if (candidates.some(reverts)) return "reverted";
