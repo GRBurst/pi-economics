@@ -87,6 +87,12 @@ test("e0: a flagged allocation without a block of 5 sessions per arm prints no b
   assert.ok(!t.some((l) => l.startsWith("blocked")));
 });
 
+test("e0: when every E0 session is left out, the not-measurable line is followed by the left-out counts (M4)", () => {
+  const t = renderE0(e0(strays(), leftOut)).split("\n");
+  assert.ok(t.includes("E0: not measurable: no session line carries an E0 arm in the period"));
+  assert.ok(t.includes("left out of E0: 1 sessions whose lines disagree on localMembers, 2 whose E0 arm contradicts localMembers"), t.join("\n"));
+});
+
 test("e0: no E0 session is an empty-state line that does not start with `_no `", () => {
   assert.equal(renderE0(e0([], snaps())), "### E0 (cloud-only reference)\n\nE0: not measurable: no session line carries an E0 arm in the period");
 });

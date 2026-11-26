@@ -44,10 +44,10 @@ function stratumLines(s: E0Stratum): string {
 
 export function renderE0(s: E0Section): string {
   const head = "### E0 (cloud-only reference)";
-  if (!s.strata.length) return `${head}\n\nE0: not measurable: no session line carries an E0 arm in the period`;
-  const out = [head, ...s.strata.map(stratumLines)];
-  out.push(`left out of E0: ${s.leftOut.lmDisagree} sessions whose lines disagree on localMembers, ${s.leftOut.e0Contradict} whose E0 arm contradicts localMembers`);
-  return out.join("\n\n");
+  const left = `left out of E0: ${s.leftOut.lmDisagree} sessions whose lines disagree on localMembers, ${s.leftOut.e0Contradict} whose E0 arm contradicts localMembers`;
+  // Every E0 session left out still says why.
+  if (!s.strata.length) return [head, "E0: not measurable: no session line carries an E0 arm in the period", ...(s.leftOut.lmDisagree + s.leftOut.e0Contradict > 0 ? [left] : [])].join("\n\n");
+  return [head, ...s.strata.map(stratumLines), left].join("\n\n");
 }
 
 function factorTable(t: FactorTable): string {
