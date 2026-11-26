@@ -36,7 +36,7 @@ export function quality(all: Logs, logs: Logs, period: Period): QualitySection {
   const item = (what: string, xs: any[], ex: (x: any) => string) => ({ what, n: xs.length, examples: [...new Set(xs.map(ex))].slice(0, 3) });
   const states = leverStates(all.meter, period);
   const noLevers = [...armedRoots].filter((r) => rows.get(r)?.v === 2 && !states.has(r)); // eligible v2 units: their refusal cannot be seen
-  const e0Split = sessionsOf(logs.outcomes).disagree; // outcome log v2 (PE-1): a resume that changed E0's arm
+  const e0Split = sessionsOf(all.outcomes).disagree; // outcome log v2 (PE-1): a resume that changed E0's arm; all, so a line before --since is still the first
   const sets: Record<LogName, any[]> = { meter: logs.meter, outcomes: logs.outcomes, assignments: inPer, guards: logs.guards };
   return {
     period: { ...period, first: span[0], last: span.at(-1) },

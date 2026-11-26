@@ -44,3 +44,12 @@ test("PE-1 quality: sessions whose session lines disagree on localMembers are a 
   w.outcomes.push({ ...S, ts: at(3), taskId: "s1", localMembers: "on" });
   assert.deepEqual(analyse(w).quality.unjoinable.find((x) => x.what === WHAT), { what: WHAT, n: 1, examples: ["s1"] });
 });
+
+test("PE-1 quality: a session whose first line is before --since is still named when a line in the period disagrees", () => {
+  const WHAT = "sessions whose session lines disagree on localMembers (left out of E0)";
+  const w: Logs = world();
+  const day = 24 * 60 * MIN;
+  w.outcomes.push({ ...S, ts: at(1), taskId: "s9", localMembers: "off" }, { ...S, ts: iso(T0 + day + MIN), taskId: "s9", localMembers: "on" });
+  const q = analyse(w, { since: "2026-10-06", until: "2026-10-06" }).quality;
+  assert.deepEqual(q.unjoinable.find((x) => x.what === WHAT), { what: WHAT, n: 1, examples: ["s9"] });
+});

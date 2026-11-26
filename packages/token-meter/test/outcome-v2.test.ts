@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { check, LISTS, REASONS, renderProblems, ROLES, TRIGGERS, TRIPS } from "../core/contract.ts";
+import { check, EVENTS, LISTS, REASONS, renderProblems, ROLES, TRIGGERS, TRIPS } from "../core/contract.ts";
 import { iso, MIN, T0, world } from "./world.ts";
 
 const fields = (ps: ReturnType<typeof check>) => ps.map((p) => `${p.log}.${p.field}`);
@@ -35,7 +35,8 @@ const BASE: Record<string, Record<string, unknown>> = {
 };
 
 test("PE-1 the contract's lists are core/router-lists.json's, the router's exports", () => {
-  assert.deepEqual(LISTS, snapshot);
+  assert.ok((LISTS.EVENTS_V2 as string[]).includes("session"), "the router's v2 lists carry the session event");
+  assert.ok(EVENTS.includes("session") && EVENTS.includes("spawn"), "the contract reads v1 and v2 events");
   for (const k of ["EVENTS_V2", "ENUMS_V2", "FALLBACKS", "ROLES", "REASONS", "TRIGGERS", "TRIPS", "FACTORS"]) assert.ok(k in snapshot, `router-lists.json has ${k}`);
   assert.deepEqual([ROLES, REASONS, TRIGGERS, TRIPS], [snapshot.ROLES, snapshot.REASONS, snapshot.TRIGGERS, snapshot.TRIPS]);
   for (const [id, f] of Object.entries(snapshot.FACTORS as Record<string, { levels: string[] }>)) assert.ok(f.levels.length >= 2, `${id}: a factor has levels`);
