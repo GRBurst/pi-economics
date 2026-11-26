@@ -94,6 +94,16 @@ pi-setup that does not forward a moved `agentDir` leaves the components out of
 it). The components see the actor when `programs.piEconomics.extensions` has an entry
 `actor-subagents`; without one, `cacheLifecycle` and `experiments` warn.
 
+## Upgrading to 0.4.0
+
+Nothing to change; pair it with pi-task-router 0.3.0 or later. The readers take the
+router's outcome log v2 (`v: 2` lines, the `session` event with its E0 arm, the merge
+fields `base`, `target`, `repo`, `repoId`) beside v0 and v1 lines. The router's value
+lists reach token-meter as `packages/token-meter/core/router-lists.json`, generated
+from the router input by `nix run .#render`. A forced spawn in a cloud-only (E0)
+session is left out of E0 analyses (`packages/token-meter/LOGS.md`). With an older
+router nothing changes: its v1 lines are read as before.
+
 ## Upgrading to 0.3.4
 
 A fix, nothing to change. token-meter logged an aborted request (Esc, or pi
@@ -193,7 +203,7 @@ The task router is a package of its own,
 [pi-task-router](https://github.com/GRBurst/pi-task-router).
 
 ```sh
-pi install git:github.com/GRBurst/pi-economics@v0.3.4
+pi install git:github.com/GRBurst/pi-economics@v0.4.0
 ```
 
 Nix only: `bench`, the `piSettings` migration, the Home Manager options and
@@ -230,7 +240,7 @@ Use pi's object form of a `packages` entry in `~/.pi/agent/settings.json`, or
 <!-- checked: checks/pi-package/subset.json -->
 ```json
 {
-  "source": "git:github.com/GRBurst/pi-economics@v0.3.4",
+  "source": "git:github.com/GRBurst/pi-economics@v0.4.0",
   "extensions": [
     "packages/token-meter/index.ts",
     "packages/cache-lifecycle/index.ts"
