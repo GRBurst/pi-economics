@@ -31,7 +31,7 @@ export function costOf(lines: readonly any[], plans: Plans, rates: Readonly<Reco
   return { cost: usd + localUsd, usd, localH, localConverted, untimedLocal, exact: localConverted && untimedLocal === 0 };
 }
 
-export type TaskUnit = { taskId: string; session: string; /** The spawn line's own arms (child-unit factors). */ arms: Record<string, string>; cost: number; exact: boolean;
+export type TaskUnit = { taskId: string; session: string; /** The spawn line's own arms (child-unit factors). */ arms: Record<string, string>; cost: number; exact: boolean; untimedLocal: number;
   judged: boolean; /** Router-corroborated (spec §2): the parent accepted, the router's check passed, no spot review asked for a revision. */ accepted: boolean; routerChecked: boolean };
 
 const JUDGED = ["accepted", "partial", "rejected"];
@@ -52,7 +52,7 @@ export function taskUnits(meter: readonly any[], outcomes: readonly any[], tree:
     const judged = r.verdict !== undefined && JUDGED.includes(r.verdict);
     const failed = (checks.length > 0 && checks[checks.length - 1].exit !== 0) || spots.some((x) => x.outcome === "revise");
     const c = costOf(typeof e.sessionId === "string" ? lines.get(e.sessionId) ?? [] : [], plans, rates);
-    return { taskId: r.taskId, session: tree.root(String(e.parentSessionId)), arms: parseArms(e.arms).arms, cost: c.cost, exact: c.exact,
+    return { taskId: r.taskId, session: tree.root(String(e.parentSessionId)), arms: parseArms(e.arms).arms, cost: c.cost, exact: c.exact, untimedLocal: c.untimedLocal,
       judged, accepted: r.verdict === "accepted" && !failed, routerChecked: checks.length > 0 || spots.length > 0 };
   });
 }

@@ -1,11 +1,11 @@
 // PA1-4 (arms per factor), PA1-5 (curves, frontier), PA1-6 (units not analysed): the generic per-factor tables.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aggregates, armRows } from "../core/analyse/router-arms.ts";
+import { aggregates, armRows, curveOrder, factorTable, markFrontier, type Agg, type ArmRow } from "../core/analyse/router-arms.ts";
 import { type SessionUnit, type TaskUnit } from "../core/analyse/router-units.ts";
 
 type TaskSpec = Partial<TaskUnit> & { cost?: number };
-const task = (id: string, o: TaskSpec = {}): TaskUnit => ({ taskId: id, session: "", arms: {}, cost: 1, exact: true, judged: true, accepted: true, routerChecked: false, ...o });
+const task = (id: string, o: TaskSpec = {}): TaskUnit => ({ taskId: id, session: "", arms: {}, cost: 1, exact: true, untimedLocal: 0, judged: true, accepted: true, routerChecked: false, ...o });
 const su = (id: string, arms: Record<string, string>, cost: number, tasks: TaskUnit[] = [], o: Partial<SessionUnit> = {}, profile = "local-first"): SessionUnit => ({
   snap: { id, ts: "", profile, version: "0.8.0", arms }, cost, exact: true, untimedLocal: 0, tasks, forced: 0, forcedCost: 0, ...o });
 const levels = (rows: Array<{ level: string }>) => rows.map((r) => r.level);
@@ -14,7 +14,7 @@ test("rows: a session-unit factor has one aggregate per session listing it, n = 
   const us = [su("a", { E2: "small" }, 10, [task("1"), task("2", { accepted: false }), task("3", { judged: false, accepted: false })]), su("b", { E2: "large" }, 20), su("c", { E4: "on" }, 99, [task("9")])];
   const aggs = aggregates("E2", "session", us)["local-first"];
   assert.equal(aggs.length, 2, "c does not list E2 and adds nothing");
-  assert.deepEqual(aggs[0], { cluster: "a", level: "small", cost: 10, exact: true, n: 1, judged: 2, accepted: 1, judgedC: 0, acceptedC: 0 });
+  assert.deepEqual(aggs[0], { cluster: "a", level: "small", cost: 10, exact: true, untimedLocal: 0, n: 1, judged: 2, accepted: 1, judgedC: 0, acceptedC: 0 });
   const rows = armRows(aggs, ["standard", "small", "large"], () => true);
   assert.deepEqual(levels(rows), ["small", "large"], "only levels with units: no default-fill of standard");
   assert.equal(rows[0].units, 1);
@@ -64,4 +64,77 @@ test("rows: a level outside the order is its own row after the locked ones, mark
   const us = [su("a", { E2: "tiny" }, 1), su("b", { E2: "small" }, 1)];
   const rows = armRows(aggregates("E2", "session", us)["local-first"], ["small", "tiny"], (l) => l === "small");
   assert.deepEqual(rows.map((r) => [r.level, r.inList]), [["small", true], ["tiny", false]]);
+});
+
+// ---- curves and frontier (PA1-5), reference and $ (PA1-4 c, e)
+test("curve: numeric order when every level parses (k = ×1000, unbounded = +∞), else the order given", () => {
+  assert.deepEqual(curveOrder(["unbounded", "16k", "32k"]), ["16k", "32k", "unbounded"]);
+  assert.deepEqual(curveOrder(["300", "150", "1k", "20"]), ["20", "150", "300", "1k"]);
+  assert.deepEqual(curveOrder(["2", "0.5", "10k"]), ["0.5", "2", "10k"]);
+  assert.deepEqual(curveOrder(["5x150", "3x80"]), ["5x150", "3x80"]);
+  assert.deepEqual(curveOrder(["on", "off", "3"]), ["on", "off", "3"]);
+});
+
+const row = (level: string, perAccepted: number, acceptance: number): ArmRow => {
+  const ci = (mean: number) => ({ mean, lo: NaN, hi: NaN, n: 1 });
+  return { level, inList: true, units: 1, sessions: 1, perUnit: ci(1), perAccepted: ci(perAccepted), acceptance: ci(acceptance), acceptanceChecked: ci(NaN), checked: NaN, frontier: "–" };
+};
+const frontier = (rs: ArmRow[]) => Object.fromEntries(markFrontier(rs).map((r) => [r.level, r.frontier]));
+
+test("frontier: dominated iff another level has $/accepted ≤ and acceptance ≥, one strictly; ties and non-finite points", () => {
+  const f = frontier([row("a", 10, 0.8), row("b", 12, 0.9), row("c", 12, 0.8), row("d", 10, 0.8), row("e", NaN, 0.99), row("f", 9, 0.5)]);
+  assert.deepEqual(f, { a: "yes", b: "yes", c: "dominated by a", d: "yes", e: "–", f: "yes" });
+});
+
+test("frontier (property): no yes row is dominated, every dominated row is dominated by the level named", () => {
+  const rs = [row("a", 5, 0.5), row("b", 6, 0.6), row("c", 7, 0.55), row("d", 4, 0.4), row("e", 8, 0.9)];
+  const out = markFrontier(rs), by = new Map(out.map((r) => [r.level, r]));
+  for (const r of out) {
+    const dominates = (o: ArmRow) => o !== r && o.perAccepted.mean <= r.perAccepted.mean && o.acceptance.mean >= r.acceptance.mean && (o.perAccepted.mean < r.perAccepted.mean || o.acceptance.mean > r.acceptance.mean);
+    if (r.frontier === "yes") assert.ok(!out.some(dominates), r.level);
+    else assert.ok(dominates(by.get(r.frontier.replace("dominated by ", ""))!), r.level);
+  }
+});
+
+const agg = (cluster: string, level: string, cost: number, accepted: number, o: Partial<Agg> = {}): Agg => ({ cluster, level, cost, exact: true, untimedLocal: 0, n: 1, judged: 1, accepted, judgedC: 0, acceptedC: 0, ...o });
+const five = (level: string, cost: number, o: Partial<Agg> = {}) => Array.from({ length: 5 }, (_, i) => agg(`${level}${i}`, level, cost, 1, o));
+
+test("reference: the first locked level; effects are ratios of $/accepted to it with a CI; the reference row has none", () => {
+  const t = factorTable("E13", "child", "local-first", [...five("unbounded", 10), ...five("16k", 20)], ["unbounded", "16k", "32k"]);
+  assert.equal(t.reference, "unbounded");
+  assert.deepEqual(t.rows.map((r) => r.level), ["16k", "unbounded"], "curve order");
+  assert.equal(t.rows[1].effect, undefined);
+  assert.equal(t.rows[0].effect!.ratio, 2);
+  assert.ok(t.rows[0].effect!.lo <= 2 && t.rows[0].effect!.hi >= 2);
+  assert.equal(t.referenceMissing, false);
+  assert.equal(t.dollars.measurable, true);
+});
+
+test("reference: a reference without units has no effect and is flagged", () => {
+  const t = factorTable("E13", "child", "local-first", five("16k", 20), ["unbounded", "16k"]);
+  assert.equal(t.referenceMissing, true);
+  assert.equal(t.rows[0].effect, undefined);
+});
+
+test("reference: fewer than 5 units in an arm give an effect without a CI", () => {
+  const t = factorTable("E2", "session", "local-first", [agg("a", "standard", 10, 1), agg("b", "small", 20, 1)], ["standard", "small"]);
+  const e = t.rows.find((r) => r.level === "small")!.effect!;
+  assert.equal(e.ratio, 2);
+  assert.ok(Number.isNaN(e.lo));
+});
+
+test("$ measurable: one inexact aggregate blanks the table's $ cells and effects, keeps acceptance, counts untimed local requests", () => {
+  const t = factorTable("E2", "session", "local-first", [...five("standard", 10), ...five("small", 5, { exact: false, untimedLocal: 2 })], ["standard", "small"]);
+  assert.deepEqual(t.dollars, { measurable: false, untimedLocal: 10 });
+  for (const r of t.rows) {
+    assert.ok(Number.isNaN(r.perUnit.mean) && Number.isNaN(r.perAccepted.mean), r.level);
+    assert.equal(r.effect, undefined);
+    assert.equal(r.acceptance.mean, 1);
+  }
+  assert.deepEqual(frontier(t.rows), { standard: "–", small: "–" }, "no $/accepted, no frontier");
+});
+
+test("frontier: levels outside the locked list are rows of their own, marked", () => {
+  const t = factorTable("E2", "session", "local-first", [...five("standard", 10), ...five("odd", 5)], ["standard", "small"]);
+  assert.deepEqual(t.rows.map((r) => [r.level, r.inList]), [["standard", true], ["odd", false]]);
 });

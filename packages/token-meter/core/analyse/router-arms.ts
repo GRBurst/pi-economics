@@ -1,16 +1,19 @@
 // The generic per-factor arm tables of the router's `arms` (PA1-4 to PA1-6): units aggregated per (stratum, level) with ratio-of-sums
 // estimates and cluster-bootstrap CIs (PA spec M1), curve order, frontier and effects. Pure.
-import { bootstrapRatioCI, type CI } from "../stats.ts";
+import { bootstrapRatio, bootstrapRatioCI, type CI } from "../stats.ts";
 import { MIN_CI_N } from "./delegation.ts";
 import { type SessionUnit } from "./router-units.ts";
 
 /** One resampling unit of a factor's table: a session (session-unit factor, n = 1) or a (session, level) over the session's tasks (child-unit, n = tasks). */
-export type Agg = { cluster: string; level: string; cost: number; exact: boolean; n: number; judged: number; accepted: number; judgedC: number; acceptedC: number };
+export type Agg = { cluster: string; level: string; cost: number; exact: boolean; untimedLocal: number; n: number; judged: number; accepted: number; judgedC: number; acceptedC: number };
 
 export type ArmRow = { level: string; /** In the locked FACTORS list. */ inList: boolean;
   /** Σ n: sessions (session-unit factor) or tasks (child-unit). */ units: number; sessions: number;
   perUnit: CI; perAccepted: CI; acceptance: CI; acceptanceChecked: CI;
-  /** Share of the judged tasks that are router-checked. */ checked: number };
+  /** Share of the judged tasks that are router-checked. */ checked: number;
+  /** $/accepted of this level ÷ the reference level's (lo, hi: bootstrap 95%; NaN below MIN_CI_N units); none on the reference row. */ effect?: Effect;
+  /** `yes`, `dominated by <level>` or `–` (a non-finite point). */ frontier: string };
+export type Effect = { ratio: number; lo: number; hi: number; dropped: number };
 
 const stratumOf = (u: SessionUnit): string => u.snap.profile;
 const count = (tasks: SessionUnit["tasks"]) => ({ judged: tasks.filter((t) => t.judged).length, accepted: tasks.filter((t) => t.accepted).length,
@@ -22,12 +25,12 @@ export function aggregates(F: string, unit: "session" | "child", units: readonly
   const add = (u: SessionUnit, a: Agg) => (out[stratumOf(u)] ??= []).push(a);
   for (const u of units) {
     if (unit === "session") {
-      if (Object.hasOwn(u.snap.arms, F)) add(u, { cluster: u.snap.id, level: u.snap.arms[F], cost: u.cost, exact: u.exact, n: 1, ...count(u.tasks) });
+      if (Object.hasOwn(u.snap.arms, F)) add(u, { cluster: u.snap.id, level: u.snap.arms[F], cost: u.cost, exact: u.exact, untimedLocal: u.untimedLocal, n: 1, ...count(u.tasks) });
       continue;
     }
     const levels = new Map<string, SessionUnit["tasks"]>();
     for (const t of u.tasks) if (Object.hasOwn(t.arms, F)) levels.set(t.arms[F], [...(levels.get(t.arms[F]) ?? []), t]);
-    for (const [level, ts] of levels) add(u, { cluster: u.snap.id, level, cost: ts.reduce((s, t) => s + t.cost, 0), exact: ts.every((t) => t.exact), n: ts.length, ...count(ts) });
+    for (const [level, ts] of levels) add(u, { cluster: u.snap.id, level, cost: ts.reduce((s, t) => s + t.cost, 0), exact: ts.every((t) => t.exact), untimedLocal: ts.reduce((s, t) => s + t.untimedLocal, 0), n: ts.length, ...count(ts) });
   }
   return out;
 }
@@ -48,6 +51,58 @@ export function armRows(aggs: Agg[], order: string[], inList: (level: string) =>
     return { level, inList: inList(level), units: sum(as, (a) => a.n), sessions: new Set(as.map((a) => a.cluster)).size,
       perUnit: ratioCI(as, (a) => a.cost, (a) => a.n), perAccepted: ratioCI(as, (a) => a.cost, (a) => a.accepted),
       acceptance: ratioCI(as, (a) => a.accepted, (a) => a.judged), acceptanceChecked: ratioCI(as, (a) => a.acceptedC, (a) => a.judgedC),
-      checked: sum(as, (a) => a.judgedC) / sum(as, (a) => a.judged) };
+      checked: sum(as, (a) => a.judgedC) / sum(as, (a) => a.judged), frontier: "–" };
   });
+}
+
+const NUMERIC = /^(\d+(?:\.\d+)?)(k?)$/;
+const levelValue = (l: string): number | undefined => {
+  if (l === "unbounded") return Infinity;
+  const m = NUMERIC.exec(l);
+  return m ? Number(m[1]) * (m[2] ? 1000 : 1) : undefined;
+};
+/** Curve order (PA1-5): numeric when every level parses (`k` = ×1000, `unbounded` = +∞), else the order given. */
+export function curveOrder(levels: string[]): string[] {
+  const v = levels.map(levelValue);
+  return v.every((x) => x !== undefined) ? [...levels].sort((a, b) => levelValue(a)! - levelValue(b)! || 0) : levels;
+}
+
+/** A level is on the frontier iff no other level has $/accepted ≤ and acceptance ≥, one strictly (on point estimates, M9); non-finite points are "–". */
+export function markFrontier(rows: ArmRow[]): ArmRow[] {
+  const point = (r: ArmRow) => Number.isFinite(r.perAccepted.mean) && Number.isFinite(r.acceptance.mean);
+  return rows.map((r) => {
+    if (!point(r)) return { ...r, frontier: "–" };
+    const by = rows.filter((o) => o !== r && point(o) && o.perAccepted.mean <= r.perAccepted.mean && o.acceptance.mean >= r.acceptance.mean
+      && (o.perAccepted.mean < r.perAccepted.mean || o.acceptance.mean > r.acceptance.mean));
+    return { ...r, frontier: by.length ? `dominated by ${by.sort((a, b) => a.perAccepted.mean - b.perAccepted.mean)[0].level}` : "yes" };
+  });
+}
+
+/** `$ measurable` (spec §2): every aggregate is exact; else the table's $ cells are "–" and the untimed local requests are counted. */
+export type Dollars = { measurable: boolean; untimedLocal: number };
+export const dollarsOf = (aggs: Agg[]): Dollars => ({ measurable: aggs.every((a) => a.exact), untimedLocal: sum(aggs, (a) => a.untimedLocal) });
+
+/** $/accepted of each level against the reference (M2): the ratio and its bootstrap interval (ratio − 1 comes from bootstrapRatio). */
+export function withEffects(rows: ArmRow[], aggs: Agg[], reference: string): ArmRow[] {
+  const units = (level: string) => aggs.filter((a) => a.level === level).map((a) => ({ objective: a.cost, hours: a.accepted }));
+  const ref = rows.find((r) => r.level === reference);
+  if (!ref) return rows;
+  return rows.map((r) => {
+    if (r.level === reference) return r;
+    const b = bootstrapRatio(units(reference), units(r.level), 2000, 1), thin = units(reference).length < MIN_CI_N || units(r.level).length < MIN_CI_N;
+    return { ...r, effect: { ratio: r.perAccepted.mean / ref.perAccepted.mean, lo: thin ? NaN : b.ci[0] + 1, hi: thin ? NaN : b.ci[1] + 1, dropped: b.dropped } };
+  });
+}
+
+export type FactorTable = { factor: string; unit: "session" | "child"; stratum: string; reference: string; referenceMissing: boolean; dollars: Dollars; rows: ArmRow[] };
+
+/** The table of one factor in one stratum: rows in curve order (levels outside the locked list after it), frontier, effects against `locked[0]`. */
+export function factorTable(factor: string, unit: "session" | "child", stratum: string, aggs: Agg[], locked: string[]): FactorTable {
+  const reference = locked[0], dollars = dollarsOf(aggs);
+  const extras = [...new Set(aggs.map((a) => a.level))].filter((l) => !locked.includes(l)).sort();
+  let rows = armRows(aggs, curveOrder([...locked, ...extras]), (l) => locked.includes(l));
+  if (!dollars.measurable) rows = rows.map((r) => ({ ...r, perUnit: { ...r.perUnit, mean: NaN, lo: NaN, hi: NaN }, perAccepted: { ...r.perAccepted, mean: NaN, lo: NaN, hi: NaN } }));
+  rows = markFrontier(rows);
+  const referenceMissing = !rows.some((r) => r.level === reference);
+  return { factor, unit, stratum, reference, referenceMissing, dollars, rows: dollars.measurable ? withEffects(rows, aggs, reference) : rows };
 }
