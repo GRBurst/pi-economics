@@ -473,6 +473,24 @@ _After another session = the previous local request of the provider (end order, 
 
 no session is in both a router factor and a pi-economics design
 
+## Router quality
+
+### Reviews
+
+no reviews in the period
+
+### Merges
+
+no merge requests in the period
+
+### Reverts within 7 days
+
+no merged lines in the period
+
+### By arm
+
+no line with arms in the period
+
 ## Guards
 
 | design | arm | units | peeks after mask /unit | corrections /unit | rating (n) | accepted/judged |

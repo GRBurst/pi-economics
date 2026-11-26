@@ -222,14 +222,14 @@ test("the goldens cover real data: no section is the empty-state line", () => {
   }
 });
 
-test("M4 (B11): the report no longer claims a pi share of the account quota; its sections run Budget, Fleet, Cache, Levers, Experiments, Router, Router arms, Guards, Data quality", () => {
+test("M4 (B11): the report no longer claims a pi share of the account quota; its sections run Budget, Fleet, Cache, Levers, Experiments, Router, Router arms, Router quality, Guards, Data quality", () => {
   for (const text of [renderAnalysis(a, GENERATED), renderQuality(a.quality)]) {
     assert.ok(!/share of the account quota/i.test(text) && !/pi share/i.test(text), "a tautological share row is back");
     assert.ok(!/%\/active hour/.test(text), "a per-session quota row is back (quota is the budget, never charged to a session: Q2)");
   }
   assert.ok(!("q5hPerHour" in a.cost) && !("q7dPerHour" in a.cost));
   const heads = renderAnalysis(a, GENERATED).split("\n").filter((l) => l.startsWith("## "));
-  assert.deepEqual(heads, ["## Budget", "## Fleet", "## Cache", "## Levers", "## Experiments", "## Router", "## Router arms", "## Guards", "## Data quality"]);
+  assert.deepEqual(heads, ["## Budget", "## Fleet", "## Cache", "## Levers", "## Experiments", "## Router", "## Router arms", "## Router quality", "## Guards", "## Data quality"]);
 });
 
 test("PA1-10: `## Router arms` follows the Router section and precedes Guards; its first lines are the unit definition and what was left out", () => {
@@ -240,6 +240,14 @@ test("PA1-10: `## Router arms` follows the Router section and precedes Guards; i
   assert.ok(body[1].startsWith("_Units: main sessions with a `session` line (task-router ≥ 0.3.0). A factor counts only in the sessions or tasks whose `arms` list it;"));
   assert.equal(body[2], "");
   assert.equal(body[3], "left out: 0 sessions whose session lines disagree on arms, 0 forced spawns (0.00 $)");
+});
+
+test("PA2-8: `## Router quality` follows `## Router arms` and precedes Guards; its four subsections are empty-state lines without merge-gate lines", () => {
+  const text = renderAnalysis(a, GENERATED), at = text.indexOf("\n## Router quality\n");
+  assert.ok(at > text.indexOf("\n## Router arms\n") && at < text.indexOf("\n## Guards\n"));
+  const body = text.slice(at, text.indexOf("\n## Guards\n")).split("\n");
+  assert.deepEqual(body.filter((l) => l.startsWith("### ")), ["### Reviews", "### Merges", "### Reverts within 7 days", "### By arm"]);
+  assert.ok(body.includes("no reviews in the period") && body.includes("no merged lines in the period"));
 });
 
 test("M4: money carries its label — API-eq $ for list prices, cash $ for what is charged, est. points for the calibrated quota", () => {

@@ -338,16 +338,16 @@ test("render: every section is present and non-empty; tables are JSON-safe", () 
   const a = analyse({ ...w, expSettings: limits });
   const md = renderAnalysis(a);
   const sections = md.split(/^## /m).slice(1);
-  assert.deepEqual(sections.map((s) => s.split("\n")[0]), ["Budget", "Fleet", "Cache", "Levers", "Experiments", "Router", "Router arms", "Guards", "Data quality"]);
-  // Router arms is empty-state lines without session lines of task-router >= 0.3.0 (this world has none): its tables are router-golden's
-  for (const s of sections.filter((x) => !x.startsWith("Router arms"))) assert.ok(s.split("\n").filter((l) => l.startsWith("| ")).length >= 3, s);
+  assert.deepEqual(sections.map((s) => s.split("\n")[0]), ["Budget", "Fleet", "Cache", "Levers", "Experiments", "Router", "Router arms", "Router quality", "Guards", "Data quality"]);
+  // Router arms and Router quality are empty-state lines without session or merge-gate lines (this world has none): their tables are router-golden's
+  for (const s of sections.filter((x) => !x.startsWith("Router arms") && !x.startsWith("Router quality"))) assert.ok(s.split("\n").filter((l) => l.startsWith("| ")).length >= 3, s);
   assert.match(md, /disable `\+\+\+\+\+\+`/);
   assert.doesNotThrow(() => JSON.parse(JSON.stringify(a)));
 });
 
 test("render: empty logs still render every section with a 'no data' note", () => {
   const md = renderAnalysis(analyse({ meter: [], outcomes: [], assignments: [], guards: [] } as Logs));
-  assert.equal(md.split(/^## /m).length - 1, 9);
+  assert.equal(md.split(/^## /m).length - 1, 10);
   assert.match(md, /no data/);
 });
 
