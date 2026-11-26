@@ -29,9 +29,10 @@
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
     };
-    # Checks only (router-extraction design §7.3, §8.4, §8.5): the task router
-    # whose outcome log token-meter reads (`log-contract`) and whose claim
-    # channel the runtime guards share (`runtime-guard-copies`).
+    # Checks and the render only (router-extraction design §7.3, §8.4, §8.5):
+    # the task router whose outcome log token-meter reads (`log-contract`; its
+    # exported lists, `nix run .#render`) and whose claim channel the runtime
+    # guards share (`runtime-guard-copies`).
     pi-task-router = {
       url = "github:GRBurst/pi-task-router";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -56,6 +57,7 @@
       import ./render {
         inherit pkgs lib home-manager;
         homeModule = self.homeModules.default;
+        router = "${pi-task-router}/packages/task-router";
       };
   in {
     # The only module export (spec §3, "Exports"): every component and

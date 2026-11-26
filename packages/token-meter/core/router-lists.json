@@ -1,0 +1,237 @@
+{
+  "EVENTS_V2": [
+    "session"
+  ],
+  "ENUMS_V2": {
+    "session.profile": [
+      "cloud-first",
+      "local-first",
+      "local-mode"
+    ],
+    "session.localMembers": [
+      "on",
+      "off"
+    ]
+  },
+  "FALLBACKS": [
+    "budget",
+    "error"
+  ],
+  "ROLES": [
+    "merge",
+    "plan-author",
+    "delta",
+    "plan-review",
+    "steer"
+  ],
+  "REASONS": [
+    "main-branch",
+    "dirty",
+    "behind",
+    "fixer-running",
+    "abandoned",
+    "blocked",
+    "size",
+    "scope",
+    "check",
+    "main-dirty",
+    "plan-changed",
+    "no-worktree",
+    "review-unavailable",
+    "aborted",
+    "git"
+  ],
+  "TRIGGERS": [
+    "non-whitelisted",
+    "interface-break",
+    "regression",
+    "over-budget",
+    "remediation-failed"
+  ],
+  "TRIPS": [
+    "identical-call",
+    "no-change-writes",
+    "alternation",
+    "repeated-error",
+    "churn",
+    "check-failing",
+    "over-size",
+    "risky-path",
+    "context-soft",
+    "context-stall",
+    "outside-worktree"
+  ],
+  "FACTORS": {
+    "E0": {
+      "unit": "session",
+      "levels": [
+        "as-used",
+        "cloud-only"
+      ],
+      "from": "0.3.0"
+    },
+    "E2": {
+      "unit": "session",
+      "levels": [
+        "standard",
+        "small",
+        "large"
+      ],
+      "from": "0.4.0"
+    },
+    "E3": {
+      "unit": "review",
+      "levels": [
+        "opus",
+        "sonnet"
+      ],
+      "from": "0.4.0"
+    },
+    "E12": {
+      "unit": "child",
+      "levels": [
+        "xhigh",
+        "medium"
+      ],
+      "from": "0.5.0"
+    },
+    "E13": {
+      "unit": "child",
+      "levels": [
+        "unbounded",
+        "16k",
+        "32k"
+      ],
+      "from": "0.5.0"
+    },
+    "E4": {
+      "unit": "session",
+      "levels": [
+        "off",
+        "on"
+      ],
+      "from": "0.6.0"
+    },
+    "E5": {
+      "unit": "session",
+      "levels": [
+        "150",
+        "300"
+      ],
+      "from": "0.6.0"
+    },
+    "E6": {
+      "unit": "request",
+      "levels": [
+        "recursive",
+        "flat"
+      ],
+      "from": "0.7.0"
+    },
+    "E7": {
+      "unit": "request",
+      "levels": [
+        "on",
+        "off"
+      ],
+      "from": "0.7.0"
+    },
+    "E8": {
+      "unit": "node",
+      "levels": [
+        "on",
+        "off"
+      ],
+      "from": "0.7.0"
+    },
+    "E9": {
+      "unit": "request",
+      "levels": [
+        "on",
+        "off"
+      ],
+      "from": "0.7.0"
+    },
+    "E10": {
+      "unit": "package",
+      "levels": [
+        "2",
+        "1"
+      ],
+      "from": "0.7.0"
+    },
+    "E11": {
+      "unit": "ladder",
+      "levels": [
+        "corrective-handoff",
+        "corrective",
+        "steer"
+      ],
+      "from": "0.8.0"
+    },
+    "E14c": {
+      "unit": "session",
+      "levels": [
+        "64k",
+        "32k"
+      ],
+      "from": "0.8.0"
+    },
+    "E14m": {
+      "unit": "session",
+      "levels": [
+        "96k",
+        "64k"
+      ],
+      "from": "0.8.0"
+    },
+    "E14f": {
+      "unit": "session",
+      "levels": [
+        "200k",
+        "150k"
+      ],
+      "from": "0.8.0"
+    },
+    "E14b": {
+      "unit": "session",
+      "levels": [
+        "64k",
+        "32k"
+      ],
+      "from": "0.8.0"
+    },
+    "E15": {
+      "unit": "session",
+      "levels": [
+        "5x150",
+        "3x80"
+      ],
+      "from": "0.8.0"
+    },
+    "E16": {
+      "unit": "request",
+      "levels": [
+        "local",
+        "opus"
+      ],
+      "from": "0.8.0"
+    },
+    "E17": {
+      "unit": "review",
+      "levels": [
+        "cloud",
+        "qwen"
+      ],
+      "from": "0.8.0"
+    },
+    "E18": {
+      "unit": "child",
+      "levels": [
+        "full",
+        "lean"
+      ],
+      "from": "0.8.0"
+    }
+  }
+}

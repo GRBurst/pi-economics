@@ -9,11 +9,18 @@
 # the prerequisites (the upstream extensions, which the user installs) are
 # skipped, and any other entry is an evaluation error, so no extension is
 # Nix-only by accident.
+#
+# It also writes token-meter's `core/router-lists.json` (task-router plan
+# §15.2, PE-1): the lists the router exports (`router-lists.ts`), which
+# token-meter's contract reads as data, since the package ships without the
+# router; `render-package` compares that file too.
 {
   lib,
   pkgs,
   home-manager,
   homeModule,
+  # The pi-task-router input's package directory (packages/task-router).
+  router,
 }: let
   hm = import ../checks/lib/hm-eval.nix {inherit lib pkgs home-manager homeModule;};
 
@@ -75,17 +82,23 @@
   };
 
   tree = assert lib.assertMsg (failed == []) "render: F_P fails its assertions: ${lib.concatStringsSep "; " failed}";
-    pkgs.runCommand "pi-economics-rendered" {nativeBuildInputs = [pkgs.jq pkgs.gnugrep];} ''
+    pkgs.runCommand "pi-economics-rendered" {nativeBuildInputs = [pkgs.jq pkgs.gnugrep pkgs.nodejs];} ''
       mkdir $out
       jq -S . ${pkgs.writeText "package.json" (builtins.toJSON manifest)} >$out/package.json
+      export HOME=$TMPDIR/home
+      mkdir -p "$HOME"
+      node --experimental-strip-types --no-warnings ${./router-lists.ts} ${router} >$out/router-lists.json
       # Hygiene: no store path in a rendered file.
-      if grep -qF /nix/store $out/package.json; then
-        echo "render: a store path in package.json" >&2
-        exit 1
-      fi
+      for f in package.json router-lists.json; do
+        if grep -qF /nix/store $out/$f; then
+          echo "render: a store path in $f" >&2
+          exit 1
+        fi
+      done
     '';
 
-  # `nix run .#render`, from the repository root: the only writer of package.json.
+  # `nix run .#render`, from the repository root: the only writer of package.json
+  # and token-meter's core/router-lists.json.
   app = pkgs.writeShellApplication {
     name = "pi-economics-render";
     runtimeInputs = [pkgs.coreutils];
@@ -95,6 +108,7 @@
         exit 2
       fi
       cp --no-preserve=mode ${tree}/package.json package.json
+      cp --no-preserve=mode ${tree}/router-lists.json packages/token-meter/core/router-lists.json
     '';
   };
 in {inherit fp own manifest tree app version;}
