@@ -17,17 +17,25 @@ export type G2 = "met" | "not met" | "undecided";
 export type E0Design = { sigma: { session: number; nSession: number; task: number; nTask: number }; icc: { cost: number; acceptance: number }; mTilde: { cost: number; acceptance: number };
   deff: { cost: number; acceptance: number }; n: { costSessions: number; costTasks: number; acceptance: number; pRef: number } };
 /** An allocation block (PA1-9): the sessions of one snapshot share (or routerVersion) and the observed cloud-only share among them. */
-export type E0Block = { block: string; cloudOnly: number; asUsed: number; share: Prop };
+export type E0Block = { block: string; cloudOnly: number; asUsed: number; share: Prop; /** Only when the allocation is flagged and the block has ≥ MIN_ARM sessions per arm. */ ratios?: E0Ratios };
 export type E0Allocation = { blocks: E0Block[]; blockedBy: "share" | "routerVersion";
   /** The permutation χ² p of the shares across the blocks with ≥ MIN_BLOCK sessions; absent when fewer than two such blocks. */ allocationP?: number; allocationFlag: boolean };
 export type E0Stratum = { stratum: string; rows: E0Row[]; dollars: Dollars; ratios: E0Ratios; g2: G2 } & E0Design & E0Allocation;
 export type E0Section = { strata: E0Stratum[]; leftOut: { lmDisagree: number; e0Contradict: number } };
 
 const G2_FLOOR = 0.9;
-const MIN_BLOCK = 10, ALPHA = 0.05;
+const MIN_BLOCK = 10, MIN_ARM = 5, ALPHA = 0.05;
 const sum = (as: Agg[], f: (a: Agg) => number): number => as.reduce((s, a) => s + f(a), 0);
 const blank = (ci: CI): CI => ({ ...ci, mean: NaN, lo: NaN, hi: NaN });
 const blankEffect = (e: Effect): Effect => ({ ...e, ratio: NaN, lo: NaN, hi: NaN });
+
+/** As-used ÷ cloud-only of the aggregates (one per session); $ ratios blank when the stratum's $ is not measurable. */
+function ratiosOf(aggs: Agg[], dollars: Dollars): E0Ratios {
+  const [A, B] = [aggs.filter((a) => a.level === "cloud-only"), aggs.filter((a) => a.level === "as-used")];
+  const perSession = effectOf(A, B, (a) => a.cost, (a) => a.n), perAccepted = effectOf(A, B, (a) => a.cost, (a) => a.accepted), acceptance = effectOf(A, B, (a) => a.accepted, (a) => a.judged);
+  return { perSession: dollars.measurable ? perSession : blankEffect(perSession), perAccepted: dollars.measurable ? perAccepted : blankEffect(perAccepted), acceptance,
+    dropped: perSession.dropped + perAccepted.dropped + acceptance.dropped };
+}
 
 function stratumOf(stratum: string, units: SessionUnit[]): E0Stratum {
   const aggs = aggregates("E0", "session", units)[stratum] ?? [], dollars = dollarsOf(aggs);
@@ -40,12 +48,8 @@ function stratumOf(stratum: string, units: SessionUnit[]): E0Stratum {
       acceptanceChecked: ratioCI(as, (a) => a.acceptedC, (a) => a.judgedC), checked: sum(as, (a) => a.judgedC) / sum(as, (a) => a.judged),
       forced: sessions.reduce((s, u) => s + u.forced, 0), forcedCost: sessions.reduce((s, u) => s + u.forcedCost, 0) };
   });
-  const [A, B] = [of("cloud-only"), of("as-used")];
-  const ratio = (num: (a: Agg) => number, den: (a: Agg) => number) => effectOf(A, B, num, den);
-  const perSession = ratio((a) => a.cost, (a) => a.n), perAccepted = ratio((a) => a.cost, (a) => a.accepted), acceptance = ratio((a) => a.accepted, (a) => a.judged);
-  const ratios: E0Ratios = { perSession: dollars.measurable ? perSession : blankEffect(perSession), perAccepted: dollars.measurable ? perAccepted : blankEffect(perAccepted), acceptance,
-    dropped: perSession.dropped + perAccepted.dropped + acceptance.dropped };
-  return { stratum, rows, dollars, ratios, ...designOf(us("cloud-only"), us("as-used")), ...allocationOf(units), g2: g2Of(acceptance, ARMS.map((arm) => us(arm).filter((u) => u.tasks.some((t) => t.judged)).length)) };
+  const ratios = ratiosOf(aggs, dollars);
+  return { stratum, rows, dollars, ratios, ...designOf(us("cloud-only"), us("as-used")), ...allocationOf(stratum, units, dollars), g2: g2Of(ratios.acceptance, ARMS.map((arm) => us(arm).filter((u) => u.tasks.some((t) => t.judged)).length)) };
 }
 
 const mean = (xs: number[]): number => xs.reduce((s, x) => s + x, 0) / xs.length;
@@ -67,7 +71,7 @@ function designOf(cloudOnly: SessionUnit[], asUsed: SessionUnit[]): E0Design {
 }
 
 /** Blocks by the snapshot share when every E0 session of the stratum has one (Q2), else by routerVersion; never mixed. Flag (M10): ≥ 2 blocks of ≥ MIN_BLOCK sessions whose shares differ at p < 0.05. */
-function allocationOf(units: SessionUnit[]): E0Allocation {
+function allocationOf(stratum: string, units: SessionUnit[], dollars: Dollars): E0Allocation {
   const blockedBy = units.every((u) => u.snap.share !== undefined) ? "share" : "routerVersion";
   const key = (u: SessionUnit) => (blockedBy === "share" ? String(u.snap.share) : u.snap.version);
   const keys = [...new Set(units.map(key))].sort(blockedBy === "share" ? (a, b) => Number(a) - Number(b) : versionCmp);
@@ -77,7 +81,9 @@ function allocationOf(units: SessionUnit[]): E0Allocation {
   });
   const big = blocks.filter((b) => b.cloudOnly + b.asUsed >= MIN_BLOCK);
   const allocationP = big.length >= 2 ? shareTest(big.map((b): [number, number] => [b.cloudOnly, b.asUsed])).p : undefined;
-  return { blocks, blockedBy, ...(allocationP === undefined ? {} : { allocationP }), allocationFlag: allocationP !== undefined && allocationP < ALPHA };
+  const allocationFlag = allocationP !== undefined && allocationP < ALPHA;
+  const blocked = (b: E0Block): E0Block => (allocationFlag && Math.min(b.cloudOnly, b.asUsed) >= MIN_ARM ? { ...b, ratios: ratiosOf(aggregates("E0", "session", units.filter((u) => key(u) === b.block))[stratum] ?? [], dollars) } : b);
+  return { blocks: blocks.map(blocked), blockedBy, ...(allocationP === undefined ? {} : { allocationP }), allocationFlag };
 }
 
 /** G2's floor, one-sided on the acceptance ratio's 95% interval (M2): lower bound ≥ 0.9 met, upper bound < 0.9 not met, else undecided (also below MIN_CI_N sessions with judged tasks in an arm). */

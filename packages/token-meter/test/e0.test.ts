@@ -173,3 +173,25 @@ test("allocation: version blocks in semantic order (0.10.0 after 0.9.0)", () => 
   const st = stratum([...block(1, 9, { version: "0.10.0", prefix: "p" }), ...block(1, 9, { version: "0.9.0", prefix: "q" })]);
   assert.deepEqual(st.blocks.map((b) => b.block), ["0.9.0", "0.10.0"]);
 });
+
+// ---- blocked ratios (PA1-9)
+test("blocked: when the allocation is flagged, each block with at least 5 sessions per arm carries the ratios of its own sessions", () => {
+  const st = stratum([...block(5, 25, { share: 0.1, prefix: "p" }), ...block(15, 15, { share: 0.5, prefix: "q" }), ...block(2, 20, { share: 0.9, prefix: "r" })]);
+  assert.equal(st.allocationFlag, true);
+  assert.deepEqual(st.blocks.map((b) => b.ratios !== undefined), [true, true, false], "0.9 has only 2 cloud-only sessions");
+  assert.equal(st.blocks[0].ratios!.perSession.ratio, 1);
+});
+
+test("blocked: a block's ratios use its own sessions, not the pool's", () => {
+  const dear = (us: SessionUnit[]) => us.map((u) => ({ ...u, cost: 40 }));
+  const st = stratum([...block(5, 25, { share: 0.1, prefix: "p" }), ...dear(block(15, 15, { share: 0.5, prefix: "q" }).filter((u) => u.snap.arms.E0 === "as-used")), ...block(15, 0, { share: 0.5, prefix: "z" })]);
+  assert.equal(st.allocationFlag, true);
+  assert.equal(st.blocks[1].ratios!.perSession.ratio, 4);
+  assert.equal(st.blocks[0].ratios!.perSession.ratio, 1);
+});
+
+test("blocked: no block carries ratios when the allocation is not flagged", () => {
+  const st = stratum([...block(3, 27, { share: 0.1, prefix: "p" }), ...block(3, 27, { share: 0.1, version: "0.4.0", prefix: "q" })]);
+  assert.equal(st.allocationFlag, false);
+  assert.ok(st.blocks.every((b) => b.ratios === undefined));
+});
