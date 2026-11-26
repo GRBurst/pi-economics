@@ -118,6 +118,8 @@ test("reference: fewer than 5 units in an arm give an effect without a CI", () =
   const e = t.rows.find((r) => r.level === "small")!.effect!;
   assert.equal(e.ratio, 2);
   assert.ok(Number.isNaN(e.lo));
+  const none = effectOf([agg("a", "x", 10, 1)], [agg("b", "y", 10, 0)], (a) => a.cost, (a) => a.accepted);
+  assert.equal(none.dropped, 0, "no interval, no bootstrap: no dropped draws to report");
 });
 
 test("effect: a draw where either arm has no accepted task is dropped and counted, never a kept 0 or an ∞ that only one side loses (M1)", () => {

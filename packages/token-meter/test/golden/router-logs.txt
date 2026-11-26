@@ -13,7 +13,6 @@ left out: 0 sessions whose session lines disagree on arms, 1 forced spawns (7.00
 
 as-used ÷ cloud-only: $/session ×1.10; $/accepted –; acceptance ×0.00
 as-used ≥ 0.9× cloud-only (G2's floor, applied to cloud-first as used; not the local-first vs cloud-only comparison): undecided
-bootstrap draws dropped: 2000
 σ(ln $): session – (n 2), task – (n 2); ICC within sessions: cost –, acceptance –; cluster size m̃ 1.00; design effect: cost 1.00, acceptance 1.00
 n per arm: to detect a 25% cost difference – sessions or – tasks; to detect acceptance 100% falling to 0.9×: 74 tasks (power 0.8; not the power of the G2 reading)
 

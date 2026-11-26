@@ -91,8 +91,10 @@ export const dollarsOf = (aggs: Agg[]): Dollars => ({ measurable: aggs.every((a)
  */
 export function effectOf(A: Agg[], B: Agg[], num: (a: Agg) => number, den: (a: Agg) => number): Effect {
   const units = (as: Agg[]) => as.map((a) => ({ objective: num(a), hours: den(a) }));
-  const point = sum(B, num) / sum(B, den) / (sum(A, num) / sum(A, den)), b = bootstrapRatio(units(A), units(B), 2000, 1, { bothFinite: true }), thin = A.length < MIN_CI_N || B.length < MIN_CI_N;
-  return { ratio: Number.isFinite(point) ? point : NaN, lo: thin ? NaN : b.ci[0] + 1, hi: thin ? NaN : b.ci[1] + 1, dropped: b.dropped };
+  const point = sum(B, num) / sum(B, den) / (sum(A, num) / sum(A, den)), ratio = Number.isFinite(point) ? point : NaN;
+  if (A.length < MIN_CI_N || B.length < MIN_CI_N) return { ratio, lo: NaN, hi: NaN, dropped: 0 }; // no interval: no draws to drop
+  const b = bootstrapRatio(units(A), units(B), 2000, 1, { bothFinite: true });
+  return { ratio, lo: b.ci[0] + 1, hi: b.ci[1] + 1, dropped: b.dropped };
 }
 
 /** $/accepted of each level against the reference (M2). */
