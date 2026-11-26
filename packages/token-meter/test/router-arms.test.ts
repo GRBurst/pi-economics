@@ -1,7 +1,7 @@
 // PA1-4 (arms per factor), PA1-5 (curves, frontier), PA1-6 (units not analysed): the generic per-factor tables.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aggregates, armRows, curveOrder, factorsSection, factorTable, markFrontier, type ArmRow } from "../core/analyse/router-arms.ts";
+import { aggregates, armRows, curveOrder, factorsSection, factorTable, markFrontier, type Agg, type ArmRow } from "../core/analyse/router-arms.ts";
 import { type SessionUnit } from "../core/analyse/router-units.ts";
 import { agg, su, task } from "./router-kit.ts";
 
