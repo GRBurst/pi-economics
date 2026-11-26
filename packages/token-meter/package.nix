@@ -42,8 +42,8 @@ in
       text = ''exec node --experimental-strip-types --no-warnings ${finalAttrs.finalPackage}/bin/meter-report.ts "$@"'';
     };
 
-    # `pi-analyse [--since D] [--until D] [--agent-dir P] [--out DIR] [--check]
-    # [--apply]`: the on-demand analysis of every pi log (cost, levers,
+    # `pi-analyse [--since D] [--until D] [--agent-dir P] [--out DIR] [--repo P]...
+    # [--check] [--apply]`: the on-demand analysis of every pi log (cost, levers,
     # experiment, delegation, guards, data quality) into <out>/<date>-<HHMM>-analysis.{md,json};
     # LOGS.md documents the files it reads.
     passthru.analyse = writeShellApplication {

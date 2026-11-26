@@ -282,8 +282,8 @@ npm install -g ~/.pi/agent/git/github.com/GRBurst/pi-economics
 `npx` and `npm install -g github:…` copy the files under `node_modules`, where
 Node refuses to strip types (`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`,
 measured with Node 24). Without the install, run
-`node --experimental-strip-types --no-warnings <clone>/packages/token-meter/bin/pi-analyse.ts`.
-`git` must be on `PATH` for the revert figures of the router quality section (git is needed for reverts; the Nix command carries it).
+`node --experimental-strip-types --no-warnings <clone>/packages/token-meter/bin/pi-analyse.ts`;
+git is needed for reverts: the revert figures of the router quality section read `git` from `PATH` (the Nix command carries it).
 
 ### Together with the Nix modules
 

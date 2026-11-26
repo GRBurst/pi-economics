@@ -26,7 +26,7 @@ without the user's explicit approval.
    a path relative to this skill's directory.
 3. **Run the analysis:**
 
-       pi-analyse [--since D] [--until D]
+       pi-analyse [--since D] [--until D] [--repo P]...
 
    It prints the paths it wrote: `~/.pi/agent/reports/<YYYY-MM-DD>-<HHMM>-analysis.md`
    (read this; date and time are UTC, so runs of one day keep their reports) and `.json`
