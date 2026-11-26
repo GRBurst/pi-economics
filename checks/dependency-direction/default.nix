@@ -4,8 +4,7 @@
 # target) or of the patched actor names pi-economics' former
 # process-global API or one of its channels and entries (`pi-economics:`);
 # fixed strings, no regex. The task router stays out (review n2): it shares
-# the claim channel `pi-economics:claim:v1` by design (runtime-guard-copies)
-# and still holds its dead optional read of the removed global (its backlog).
+# the claim channel `pi-economics:claim:v1` by design (runtime-guard-copies).
 {
   pkgs,
   # The sources to scan (store paths).
