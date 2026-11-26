@@ -13,6 +13,8 @@ export type Snapshots = {
   e0Contradict: string[];
   /** Arms entries without `=` or with an empty side, over the kept snapshots. */
   malformed: number;
+  /** The routerVersion of every session's first line, X_arms included ("–" without one); absent = take it from `sessions`. */
+  versions?: Record<string, string>;
 };
 
 /** `"F=level"` entries split at the first `=`; an entry without `=` or with an empty side is malformed (counted, skipped). */
@@ -37,18 +39,19 @@ export function snapshots(allOutcomes: readonly any[]): Snapshots {
   const { first, disagree } = sessionsOf(lines);
   const armsDisagree = [...keys].filter(([, k]) => k.size > 1).map(([id]) => id).sort();
   let malformed = 0;
-  const sessions: Snapshot[] = [], e0Contradict: string[] = [];
+  const sessions: Snapshot[] = [], e0Contradict: string[] = [], versions: Record<string, string> = {};
   for (const [id, l] of first) {
+    versions[id] = typeof l.routerVersion === "string" && l.routerVersion ? l.routerVersion : "–";
     if (armsDisagree.includes(id)) continue;
     const p = parseArms(l.arms);
     malformed += p.malformed;
     const localMembers = typeof l.localMembers === "string" ? l.localMembers : undefined;
-    sessions.push({ id, ts: l.ts, profile: typeof l.profile === "string" && l.profile ? l.profile : "(none)", version: typeof l.routerVersion === "string" && l.routerVersion ? l.routerVersion : "–",
+    sessions.push({ id, ts: l.ts, profile: typeof l.profile === "string" && l.profile ? l.profile : "(none)", version: versions[id],
       localMembers, share: shareOf(l.cloudOnlyShare), arms: p.arms });
     const e0 = p.arms.E0;
     if (!disagree.includes(id) && ((e0 === "cloud-only" && localMembers !== "off") || (e0 === "as-used" && localMembers !== "on"))) e0Contradict.push(id);
   }
-  return { sessions, armsDisagree, lmDisagree: disagree, e0Contradict: e0Contradict.sort(), malformed };
+  return { sessions, armsDisagree, lmDisagree: disagree, e0Contradict: e0Contradict.sort(), malformed, versions };
 }
 
 export type Tree = {

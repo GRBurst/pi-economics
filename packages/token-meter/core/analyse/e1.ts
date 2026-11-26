@@ -21,7 +21,7 @@ export function e1Requests(allMeter: readonly any[], period: Period, plans: Plan
   const byProvider = new Map<string, Array<{ t: number; session: unknown }>>();
   for (const l of local) push(byProvider, String(l.provider), { t: Date.parse(l.ts), session: l.sessionId as unknown });
   for (const xs of byProvider.values()) xs.sort((a, b) => a.t - b.t);
-  const split = splitAt === undefined ? NaN : Date.parse(splitAt), version = new Map(snaps.sessions.map((s) => [s.id, s.version]));
+  const split = splitAt === undefined ? NaN : Date.parse(splitAt), version = new Map(Object.entries(snaps.versions ?? Object.fromEntries(snaps.sessions.map((s) => [s.id, s.version])))); // X_arms sessions too
   const predecessor = (provider: string, t: number) => {
     const xs = byProvider.get(provider)!;
     let lo = 0, hi = xs.length; // first index with xs[i].t >= t

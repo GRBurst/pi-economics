@@ -95,3 +95,9 @@ test("coverage: per period, the requests carrying all four timings over all requ
   assert.equal(e1([R(1)], "garbage").splitAt, undefined);
   assert.deepEqual(e1([]), { splitAt: undefined, cells: [], coverage: [] });
 });
+
+test("version: a request of a session whose lines disagree on arms (X_arms) still carries its root's routerVersion", () => {
+  const sess = (m: number, arms: string[]) => ({ v: 2, ts: iso(T0 + m * MIN), event: "session", taskId: "x", profile: "local-first", routerVersion: "0.3.1", arms });
+  const rs = reqs([L("x", 5)], {}, undefined, [sess(0, ["E2=small"]), sess(1, ["E2=large"])]);
+  assert.deepEqual(rs.map((r) => r.version), ["0.3.1"]);
+});
