@@ -8,7 +8,7 @@ export type Git = (cwd: string, args: string[], input?: string) => { status: num
 // `git -C <dir>` finds an enclosing repository and obeys these variables (P7).
 const SCRUB = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"];
 export const gitEnv = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => {
-  const e = { ...env, GIT_CONFIG_NOSYSTEM: "1" };
+  const e: NodeJS.ProcessEnv = { ...env, GIT_CONFIG_NOSYSTEM: "1" };
   for (const k of SCRUB) delete e[k];
   return e;
 };
