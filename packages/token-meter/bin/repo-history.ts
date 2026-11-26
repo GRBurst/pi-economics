@@ -36,9 +36,11 @@ export function repoIdOf(path: string, run: Git = git): string | undefined {
 
 const FULL_SHA = /^[0-9a-f]{40}$/;
 const DIFF = ["diff-tree", "-p", "--no-ext-diff", "--no-textconv"];
+// undefined: git failed; "": the diff is empty (no patch).
 const patchIdOf = (run: Git, path: string, diff: string[]): string | undefined => {
   const d = run(path, diff);
-  if (d.status !== 0 || !d.stdout) return undefined;
+  if (d.status !== 0) return undefined;
+  if (!d.stdout) return "";
   const p = run(path, ["patch-id", "--stable"], d.stdout);
   return p.status === 0 ? p.stdout.split(/\s/)[0] || undefined : undefined;
 };

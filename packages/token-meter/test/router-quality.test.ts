@@ -76,7 +76,7 @@ const lines = [
   mg("c", 22, { outcome: "revise", reviewId: "rv-4" }), mg("c", 23, { reviewId: "rv-4" }), mg("d", 24, { outcome: "refused", reason: "size" }),
 ];
 const rev = (branch: string, m: number, status: RevertStatus, repo = "r", repoId = "rid"): RevertRow => ({ id: `${branch}@${iso(at(m))}`, branch, repo, repoId, ts: iso(at(m)), status });
-const reverts = [rev("a", 20, "reverted"), rev("b", 21, "clean"), rev("c", 23, "pending"), rev("x", 1, "no base", "q", ""), rev("y", 1, "repository not configured", "q", "qid"), rev("z", 1, "commits unknown", "q", "qid"), rev("w", 1, "not on target", "q", "qid")];
+const reverts = [rev("a", 20, "reverted"), rev("b", 21, "clean"), rev("c", 23, "pending"), rev("x", 1, "no base", "q", ""), rev("y", 1, "repository not configured", "q", "qid"), rev("z", 1, "commits unknown", "q", "qid"), rev("w", 1, "not on target", "q", "qid"), rev("u", 1, "unknown", "q", "qid")];
 const quality = () => { const snaps = snapshots(lines); return routerQuality(lines, reverts, snaps, linksOf(lines, treeOf([], lines))); };
 const arm = (q: ReturnType<typeof quality>, name: string) => q.byArm.find((a) => a.arm === name)!;
 
@@ -113,9 +113,10 @@ test("by arm: a session whose lines disagree on arms (X_arms) attributes nothing
 
 test("reverts: a table per repository, the rate over clean + reverted, not on target and the other gaps counted apart", () => {
   const r = quality().reverts;
-  assert.deepEqual(r.byRepo.map((x) => [x.repo, x.repoId, x.merged, x.clean, x.reverted, x["pending"]]), [["q", "", 1, 0, 0, 0], ["q", "qid", 3, 0, 0, 0], ["r", "rid", 3, 1, 1, 1]]);
+  assert.deepEqual(r.byRepo.map((x) => [x.repo, x.repoId, x.merged, x.clean, x.reverted, x["pending"]]), [["q", "", 1, 0, 0, 0], ["q", "qid", 4, 0, 0, 0], ["r", "rid", 3, 1, 1, 1]]);
   assert.deepEqual([r.rate.k, r.rate.n, r.notOnTarget], [1, 2, 1]);
-  assert.deepEqual(r.notMeasurable, { "no base": 1, "repository not configured": 1, "commits unknown": 1, "not on target": 1 });
+  assert.deepEqual(r.notMeasurable, { "no base": 1, "repository not configured": 1, "commits unknown": 1, "not on target": 1, unknown: 1 });
+  assert.equal(r.byRepo[1].unknown, 1);
   assert.equal(r.byRepo[1]["not on target"], 1);
 });
 

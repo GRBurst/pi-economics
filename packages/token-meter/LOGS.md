@@ -858,7 +858,8 @@ The report's `## Router quality` (JSON `routerQuality`) reads the router's `revi
   branch committed within 7 days after the merge says `This reverts commit <sha>` of a commit of `base..commit`, or has the inverse
   patch id of such a commit or of the whole range; `clean` when none and the 7 days are over at the analysis time; `pending` before.
   Not measurable: no base or repoId, repository not configured, commits unknown, not on the target branch (a reset or force-push
-  looks revert-like: printed beside the rate). Rate = reverted ÷ (reverted + clean), Wilson interval.
+  looks revert-like: printed beside the rate), unknown (git failed or timed out in the checkout before a revert was found: never
+  counted clean). Rate = reverted ÷ (reverted + clean), Wilson interval.
 - **By arm.** A review or merge line is attributed to the arms of its own `arms` (local-first), else to the arms of its session's
   snapshot, E0 included. The session is the line's `sessionId` when the router writes it (read when present, not in 0.3.0: link
   `logged`); else a labelled **heuristic**: a merge takes its review's link (`reviewId`), a review the one session whose ticket

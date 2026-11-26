@@ -105,7 +105,7 @@ test("routerQuality: the period's reviews and merges, attributed through snapsho
 test("routerQuality: without repos every merged line is `repository not configured`; asOf absent leaves a window pending", () => {
   const all = qualityLogs();
   const { repos: _r, ...noRepos } = all;
-  assert.deepEqual(analyse(noRepos, period).routerQuality.reverts.notMeasurable, { "no base": 1, "repository not configured": 1, "commits unknown": 0, "not on target": 0 });
+  assert.deepEqual(analyse(noRepos, period).routerQuality.reverts.notMeasurable, { "no base": 1, "repository not configured": 1, "commits unknown": 0, "not on target": 0, unknown: 0 });
   const early = analyse({ ...all, asOf: undefined }, period).routerQuality.reverts.byRepo[0];
   assert.deepEqual([early.reverted, early.pending], [1, 0], "a revert found before the window closes is final, with or without asOf");
 });

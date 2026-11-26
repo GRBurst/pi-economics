@@ -27,11 +27,11 @@ branches 5; merged 3; merged on the first request 2 (40% (12% – 77%)); request
 | --- | --- | --- | --- | --- | --- | --- |
 | app | – | 1 | 0 | 0 | 0 | 1 |
 | app | bbbbbbbbbbbb | 1 | 1 | 0 | 0 | 0 |
-| lib | cccccccccccc | 3 | 0 | 0 | 0 | 3 |
+| lib | cccccccccccc | 4 | 0 | 0 | 0 | 4 |
 | r | aaaaaaaaaaaa | 3 | 1 | 1 | 1 | 0 |
 
 revert rate 33% (6% – 79%) of 3 merges with a closed window; not on the target branch (a reset or force-push looks revert-like): 1
-not measurable: 1 no base or repoId, 1 repository not configured (setting repos, --repo), 1 commits unknown, 1 not on the target branch
+not measurable: 1 no base or repoId, 1 repository not configured (setting repos, --repo), 1 commits unknown, 1 not on the target branch, 1 unknown (git failed or timed out)
 
 ### By arm
 

@@ -65,7 +65,7 @@ export type Attribution = { own: number; logged: number; heuristic: number; ambi
 export type RevertCounts = { repo: string; repoId: string } & Record<RevertStatus | "merged", number>;
 export type RouterQuality = {
   reviews: ReviewRow[]; inconsistent: number; merges: MergeSection;
-  reverts: { byRepo: RevertCounts[]; rate: Prop; notOnTarget: number; notMeasurable: Record<"no base" | "repository not configured" | "commits unknown" | "not on target", number> };
+  reverts: { byRepo: RevertCounts[]; rate: Prop; notOnTarget: number; notMeasurable: Record<"no base" | "repository not configured" | "commits unknown" | "not on target" | "unknown", number> };
   byArm: ArmQuality[]; attribution: Attribution;
 };
 
@@ -104,10 +104,10 @@ export function routerQuality(outcomes: readonly any[], reverts: RevertRow[], sn
     each(attribute(l, links.merge), (c, h) => { c[r.status === "clean" ? "clean" : "reverted"]++; if (h) c.h.reverts++; });
   }
 
-  const byRepo = new Map<string, RevertCounts>(), notMeasurable = { "no base": 0, "repository not configured": 0, "commits unknown": 0, "not on target": 0 };
+  const byRepo = new Map<string, RevertCounts>(), notMeasurable = { "no base": 0, "repository not configured": 0, "commits unknown": 0, "not on target": 0, unknown: 0 };
   for (const r of reverts) {
     const key = `${r.repo}\0${r.repoId}`;
-    const row = byRepo.get(key) ?? byRepo.set(key, { repo: r.repo, repoId: r.repoId, merged: 0, reverted: 0, clean: 0, pending: 0, "no base": 0, "repository not configured": 0, "commits unknown": 0, "not on target": 0 }).get(key)!;
+    const row = byRepo.get(key) ?? byRepo.set(key, { repo: r.repo, repoId: r.repoId, merged: 0, reverted: 0, clean: 0, pending: 0, "no base": 0, "repository not configured": 0, "commits unknown": 0, "not on target": 0, unknown: 0 }).get(key)!;
     row.merged++; row[r.status]++;
     if (r.status in notMeasurable) notMeasurable[r.status as keyof typeof notMeasurable]++;
   }

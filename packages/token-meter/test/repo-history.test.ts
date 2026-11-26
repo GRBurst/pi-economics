@@ -88,6 +88,8 @@ test("history: a git revert commit has the inverse patch id of the reverted comm
   assert.equal(c.patchId(r, false), c.patchId(x, true));
   assert.notEqual(c.patchId(x, false), c.patchId(x, true));
   assert.equal(c.patchId("0".repeat(40), false), undefined);
+  git(d, "commit", "-q", "--allow-empty", "-m", "nothing");
+  assert.equal(c.patchId(sha(d, "HEAD"), false), "", "an empty diff is no patch, not a failure");
 });
 
 test("history: one commit undoing a three-commit branch has the inverse range id of base..commit", () => {

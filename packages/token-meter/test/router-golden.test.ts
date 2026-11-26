@@ -184,7 +184,7 @@ const qLines = [
 ];
 const qReverts = [
   rvt("a", 20, "reverted"), rvt("b", 21, "clean"), rvt("c", 23, "pending"), rvt("p", 5, "clean", "app", "bbbbbbbbbbbb"), rvt("q", 6, "no base", "app", ""),
-  rvt("x", 7, "repository not configured", "lib", "cccccccccccc"), rvt("y", 8, "commits unknown", "lib", "cccccccccccc"), rvt("z", 9, "not on target", "lib", "cccccccccccc"),
+  rvt("x", 7, "repository not configured", "lib", "cccccccccccc"), rvt("y", 8, "commits unknown", "lib", "cccccccccccc"), rvt("z", 9, "not on target", "lib", "cccccccccccc"), rvt("u", 10, "unknown", "lib", "cccccccccccc"),
 ];
 const qualityOf = (lines: any[], reverts: RevertRow[]): RouterQuality => routerQuality(lines, reverts, snapshots(lines), linksOf(lines, treeOf([], lines)));
 
@@ -202,7 +202,7 @@ test("quality: an empty period is four empty-state lines that do not start with 
 test("quality: the revert line, the gaps line and the attribution footer carry the spec's wording", () => {
   const lines = renderRouterQuality(qualityOf(qLines, qReverts)).split("\n");
   assert.ok(lines.includes("revert rate 33% (6% – 79%) of 3 merges with a closed window; not on the target branch (a reset or force-push looks revert-like): 1"));
-  assert.ok(lines.includes("not measurable: 1 no base or repoId, 1 repository not configured (setting repos, --repo), 1 commits unknown, 1 not on the target branch"));
+  assert.ok(lines.includes("not measurable: 1 no base or repoId, 1 repository not configured (setting repos, --repo), 1 commits unknown, 1 not on the target branch, 1 unknown (git failed or timed out)"));
   assert.ok(lines.includes("attribution: 3 lines by their own arms, 3 by a logged session id, 3 by a heuristic link (merge → review → ticket spawn, labelled)"));
   assert.ok(lines.includes("_Intervals count lines as independent; lines cluster in sessions._"));
 });

@@ -8,16 +8,19 @@ const DAY = 86_400_000, BASE = "b0b0b0b", HEAD = "c1c1c1c", C1 = "c1c1c1c1c1c1",
 const merged = (o: Record<string, unknown> = {}) => ({ v: 2, ts: iso(T0), event: "merge", taskId: "lm/x", outcome: "merged", base: BASE, commit: HEAD, target: "main", repo: "r", repoId: "rid", ...o });
 const commit = (sha: string, at: number, body = ""): Commit => ({ sha, committed: iso(at), body });
 
-type Facts = { c?: Commit[]; after?: Commit[]; onBranch?: boolean; patch?: Record<string, string>; range?: string };
-/** A clone that knows the given facts; absent facts answer undefined (as a clone without the commit would). */
+type Facts = { c?: Commit[]; after?: Commit[]; onBranch?: boolean; patch?: Record<string, string | undefined>; range?: string; rangeFails?: boolean };
+/**
+ * A clone that knows the given facts; absent ranges answer undefined (as a clone without the commit, or a failing git, would). A patch id not
+ * in `patch` is an id of its own (it matches nothing); one listed as undefined, or the range id with `rangeFails`, is a git failure.
+ */
 const clone = (f: Facts = {}): Clone => ({
   range: (from, to) => (from === BASE && to === HEAD ? f.c : from === HEAD && to === "refs/heads/main" ? f.after : undefined),
   onBranch: () => f.onBranch,
-  patchId: (sha, inverse) => f.patch?.[`${sha}${inverse ? "-" : "+"}`],
-  rangeId: (from, to, inverse) => (from === BASE && to === HEAD && inverse ? f.range : undefined),
+  patchId: (sha, inverse) => { const k = `${sha}${inverse ? "-" : "+"}`; return f.patch && Object.hasOwn(f.patch, k) ? f.patch[k] : `own:${k}`; },
+  rangeId: (from, to, inverse) => (f.rangeFails ? undefined : f.range ?? `own:${from}..${to}${inverse}`),
 });
 const history = (...clones: Clone[]): RepoHistory => ({ has: (id) => id === "rid" && clones.length > 0, clones: (id) => (id === "rid" ? clones : []) });
-const known = { c: [commit(C0, T0 - 2 * DAY), commit(C1, T0 - DAY)], onBranch: true };
+const known = { c: [commit(C0, T0 - 2 * DAY), commit(C1, T0 - DAY)], onBranch: true, after: [] as Commit[] };
 const statusOf = (line: object, h: RepoHistory | undefined, asOf?: string) => revertsOf([line], h, asOf).map((r) => r.status);
 
 test("status: no base or repoId — a line before 0.3.0, or one whose repoId could not be read", () => {
@@ -97,5 +100,16 @@ test("inverse: a partial undo, a patch that equals the merged diff itself, or an
   const after = [plain("e1e1e1e1e1e1", atDay(1))];
   assert.deepEqual(statusOf(merged(), history(clone({ ...known, after, patch: { "e1e1e1e1e1e1+": "PX", [`${C1}-`]: "P1", [`${C0}-`]: "P0" }, range: "PR" })), asOfAfter), ["clean"]);
   assert.deepEqual(statusOf(merged(), history(clone({ ...known, after, patch: { "e1e1e1e1e1e1+": "P1", [`${C1}+`]: "P1", [`${C1}-`]: "N1" } })), asOfAfter), ["clean"], "same patch, not the inverse");
-  assert.deepEqual(statusOf(merged(), history(clone({ ...known, after })), asOfAfter), ["clean"], "undefined never equals undefined");
+  assert.deepEqual(statusOf(merged(), history(clone({ ...known, after, patch: { "e1e1e1e1e1e1+": "" } })), asOfAfter), ["clean"], "an empty diff (\"\") is no patch: it matches nothing");
+});
+
+test("status: unknown — git fails inside the chosen clone (the commits after the merge, a patch id, the range id): never clean", () => {
+  const after = [plain("e1e1e1e1e1e1", atDay(1))];
+  assert.deepEqual(statusOf(merged(), history(clone({ ...known, after: undefined })), asOfAfter), ["unknown"], "range(commit, target) fails");
+  assert.deepEqual(statusOf(merged(), history(clone({ ...known, after: undefined })), undefined), ["unknown"], "not pending either");
+  assert.deepEqual(statusOf(merged(), history(clone({ ...known, after, patch: { "e1e1e1e1e1e1+": undefined } })), asOfAfter), ["unknown"], "the candidate's patch id fails");
+  assert.deepEqual(statusOf(merged(), history(clone({ ...known, after, patch: { [`${C1}-`]: undefined } })), asOfAfter), ["unknown"], "an inverse patch id fails");
+  assert.deepEqual(statusOf(merged(), history(clone({ ...known, after, rangeFails: true })), asOfAfter), ["unknown"], "the range's inverse id fails");
+  const both = [plain("e1e1e1e1e1e1", atDay(1)), revert(C1, atDay(2))];
+  assert.deepEqual(statusOf(merged(), history(clone({ ...known, after: both, patch: { "e1e1e1e1e1e1+": undefined } })), asOfAfter), ["reverted"], "a revert found is final");
 });

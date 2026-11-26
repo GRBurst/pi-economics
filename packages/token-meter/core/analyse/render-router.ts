@@ -120,10 +120,10 @@ function renderReverts(q: RouterQuality): string {
   const head = "### Reverts within 7 days", r = q.reverts;
   if (!r.byRepo.length) return `${head}\n\nno merged lines in the period`;
   const rows = r.byRepo.map((x) => [x.repo || "–", repoCell(x.repoId), String(x.merged), String(x.clean), String(x.reverted), String(x.pending),
-    String(x["no base"] + x["repository not configured"] + x["commits unknown"] + x["not on target"])]);
+    String(x["no base"] + x["repository not configured"] + x["commits unknown"] + x["not on target"] + x.unknown)]);
   const n = r.notMeasurable;
   const rate = `revert rate ${share(r.rate)} of ${r.rate.n} merges with a closed window; not on the target branch (a reset or force-push looks revert-like): ${r.notOnTarget}`;
-  const gaps = `not measurable: ${n["no base"]} no base or repoId, ${n["repository not configured"]} repository not configured (setting repos, --repo), ${n["commits unknown"]} commits unknown, ${n["not on target"]} not on the target branch`;
+  const gaps = `not measurable: ${n["no base"]} no base or repoId, ${n["repository not configured"]} repository not configured (setting repos, --repo), ${n["commits unknown"]} commits unknown, ${n["not on target"]} not on the target branch, ${n.unknown} unknown (git failed or timed out)`;
   return [head, table(["repo", "repoId", "merged", "clean", "reverted", "pending", "not measurable"], rows), `${rate}\n${gaps}`].join("\n\n");
 }
 

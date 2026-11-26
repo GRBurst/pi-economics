@@ -5,14 +5,15 @@ export interface Clone {
   /** `git log from..to`. */
   range(from: string, to: string): Commit[] | undefined;
   onBranch(sha: string, target: string): boolean | undefined;
-  /** Patch id of the commit's diff, of its inverse when `inverse`. */
+  /** Patch id of the commit's diff, of its inverse when `inverse`; "" for an empty diff (no patch, it matches nothing). */
   patchId(sha: string, inverse: boolean): string | undefined;
   /** Patch id of the diff between two commits (inverse: the diff reversed). */
   rangeId(from: string, to: string, inverse: boolean): string | undefined;
 }
 /** Two clones of one repository share a repoId. */
 export interface RepoHistory { has(repoId: string): boolean; clones(repoId: string): Clone[] }
-export type RevertStatus = "reverted" | "clean" | "pending" | "no base" | "repository not configured" | "commits unknown" | "not on target";
+/** `unknown`: git failed or timed out inside the chosen clone before a revert was found, so the merge is neither clean nor pending. */
+export type RevertStatus = "reverted" | "clean" | "pending" | "no base" | "repository not configured" | "commits unknown" | "not on target" | "unknown";
 export type RevertRow = { /** `<taskId>@<ts>` of the merged line. */ id: string; branch: string; repo: string; repoId: string; ts: string; status: RevertStatus };
 
 export const WINDOW_MS = 7 * 86_400_000;
@@ -33,15 +34,21 @@ function statusOf(m: any, history: RepoHistory | undefined, asOf: string | undef
   if (!chosen) return "not on target";
   const inRange = new Set(chosen.range!.map((c) => c.sha));
   // A message naming a commit of the range, or a diff that is the inverse of a commit's or of the whole range's (PA2-4).
+  // A git failure (undefined) is remembered: without a revert found, the merge is then unknown, never clean.
+  let failed = false;
+  const id = (v: string | undefined): string | undefined => (v === undefined ? ((failed = true), undefined) : v || undefined);
   let undone: Set<string | undefined> | undefined; // asked of git only when a candidate has no message
-  const inverses = () => (undone ??= new Set([chosen.c.rangeId(base, commit, true), ...chosen.range!.map((c) => chosen.c.patchId(c.sha, true))]));
+  const inverses = () => (undone ??= new Set([id(chosen.c.rangeId(base, commit, true)), ...chosen.range!.map((c) => id(chosen.c.patchId(c.sha, true)))]));
   const reverts = (r: Commit): boolean => {
     for (const x of r.body.matchAll(REVERT_MSG)) if ([...inRange].some((s) => s.startsWith(x[1]))) return true;
-    const id = chosen.c.patchId(r.sha, false);
-    return id !== undefined && inverses().has(id);
+    const own = id(chosen.c.patchId(r.sha, false));
+    return own !== undefined && inverses().has(own);
   };
-  const candidates = (chosen.c.range(commit, `refs/heads/${target}`) ?? []).filter((r) => { const at = Date.parse(r.committed); return at > t && at <= t + WINDOW_MS; });
+  const after = chosen.c.range(commit, `refs/heads/${target}`);
+  if (after === undefined) return "unknown";
+  const candidates = after.filter((r) => { const at = Date.parse(r.committed); return at > t && at <= t + WINDOW_MS; });
   if (candidates.some(reverts)) return "reverted";
+  if (failed) return "unknown";
   return asOf !== undefined && Date.parse(asOf) >= t + WINDOW_MS ? "clean" : "pending";
 }
 
