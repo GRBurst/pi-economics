@@ -1,6 +1,6 @@
 // E0 (PA1-7 to PA1-9): the router's randomized cloud-only reference in cloud-first sessions. Arms: `cloud-only` (local members off, the reference)
 // and `as-used` (cloud-first with local members). Per stratum (profile): rows, ratios as-used ÷ cloud-only, the G2 floor reading.
-import { type CI } from "../stats.ts";
+import { deff, icc, mTilde, nCost, nProp, pooledSd, type CI } from "../stats.ts";
 import { aggregates, dollarsOf, effectOf, ratioCI, type Agg, type Dollars, type Effect } from "./router-arms.ts";
 import { type Snapshots } from "./router-sessions.ts";
 import { MIN_CI_N } from "./delegation.ts";
@@ -13,7 +13,10 @@ export type E0Row = { arm: E0Arm; sessions: number; tasks: number; perSession: C
 /** As-used ÷ cloud-only; `dropped` = the non-finite bootstrap draws of the three. */
 export type E0Ratios = { perSession: Effect; perAccepted: Effect; acceptance: Effect; dropped: number };
 export type G2 = "met" | "not met" | "undecided";
-export type E0Stratum = { stratum: string; rows: E0Row[]; dollars: Dollars; ratios: E0Ratios; g2: G2 };
+/** M4–M6: σ of ln cost over sessions and tasks (n = the units, zero-cost ones included; σ uses cost > 0), ICC within sessions, m̃, design effects, n per arm. */
+export type E0Design = { sigma: { session: number; nSession: number; task: number; nTask: number }; icc: { cost: number; acceptance: number }; mTilde: { cost: number; acceptance: number };
+  deff: { cost: number; acceptance: number }; n: { costSessions: number; costTasks: number; acceptance: number; pRef: number } };
+export type E0Stratum = { stratum: string; rows: E0Row[]; dollars: Dollars; ratios: E0Ratios; g2: G2 } & E0Design;
 export type E0Section = { strata: E0Stratum[]; leftOut: { lmDisagree: number; e0Contradict: number } };
 
 const G2_FLOOR = 0.9;
@@ -37,7 +40,25 @@ function stratumOf(stratum: string, units: SessionUnit[]): E0Stratum {
   const perSession = ratio((a) => a.cost, (a) => a.n), perAccepted = ratio((a) => a.cost, (a) => a.accepted), acceptance = ratio((a) => a.accepted, (a) => a.judged);
   const ratios: E0Ratios = { perSession: dollars.measurable ? perSession : blankEffect(perSession), perAccepted: dollars.measurable ? perAccepted : blankEffect(perAccepted), acceptance,
     dropped: perSession.dropped + perAccepted.dropped + acceptance.dropped };
-  return { stratum, rows, dollars, ratios, g2: g2Of(acceptance, ARMS.map((arm) => us(arm).filter((u) => u.tasks.some((t) => t.judged)).length)) };
+  return { stratum, rows, dollars, ratios, ...designOf(us("cloud-only"), us("as-used")), g2: g2Of(acceptance, ARMS.map((arm) => us(arm).filter((u) => u.tasks.some((t) => t.judged)).length)) };
+}
+
+const mean = (xs: number[]): number => xs.reduce((s, x) => s + x, 0) / xs.length;
+/** Each arm's mean taken off its observations (clusters of one arm). */
+const centred = (arms: number[][][]): number[][] => arms.flatMap((cs) => { const m = mean(cs.flat()); return cs.map((c) => c.map((y) => y - m)); });
+
+function designOf(cloudOnly: SessionUnit[], asUsed: SessionUnit[]): E0Design {
+  const arms = [cloudOnly, asUsed], lnCosts = (u: SessionUnit) => u.tasks.map((t) => t.cost).filter((c) => c > 0).map(Math.log);
+  const judged = (u: SessionUnit) => u.tasks.filter((t) => t.judged).map((t) => (t.accepted ? 1 : 0));
+  const sizes = (f: (u: SessionUnit) => number[]) => mTilde(arms.flat().map((u) => f(u).length).filter((m) => m > 0));
+  const sigma = { session: pooledSd(arms.map((us) => us.map((u) => u.cost).filter((c) => c > 0).map(Math.log))), nSession: arms.flat().length,
+    task: pooledSd(arms.map((us) => us.flatMap(lnCosts))), nTask: arms.flat().reduce((s, u) => s + u.tasks.length, 0) };
+  const rho = { cost: icc(centred(arms.map((us) => us.map(lnCosts)))), acceptance: icc(centred(arms.map((us) => us.map(judged)))) };
+  const m = { cost: sizes(lnCosts), acceptance: sizes(judged) };
+  const d = { cost: deff(rho.cost, m.cost), acceptance: deff(rho.acceptance, m.acceptance) };
+  const pRef = mean(cloudOnly.flatMap(judged));
+  return { sigma, icc: rho, mTilde: m, deff: d,
+    n: { costSessions: nCost(sigma.session), costTasks: Math.ceil(nCost(sigma.task) * d.cost), acceptance: Math.ceil(nProp(pRef, 0.9 * pRef) * d.acceptance), pRef } };
 }
 
 /** G2's floor, one-sided on the acceptance ratio's 95% interval (M2): lower bound ≥ 0.9 met, upper bound < 0.9 not met, else undecided (also below MIN_CI_N sessions with judged tasks in an arm). */

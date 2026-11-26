@@ -1,6 +1,7 @@
 // PA1-7 (E0 reference rows, ratios, the G2 reading), PA1-8 (σ, clustering, n), PA1-9 (allocation): E0 is cloud-first's randomized design.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { deff, icc, mTilde, nCost, nProp, pooledSd } from "../core/stats.ts";
 import { e0 } from "../core/analyse/e0.ts";
 import { type Snapshots } from "../core/analyse/router-sessions.ts";
 import { type SessionUnit } from "../core/analyse/router-units.ts";
@@ -72,4 +73,55 @@ test("reference: sessions left out of E0 (lines disagree on localMembers, E0 arm
 
 test("reference: sessions without an E0 arm, or with another value, are no E0 session; none at all is no stratum", () => {
   assert.deepEqual(e0([su("x", {}, 1), su("y", { E0: "weird" }, 1)], snaps()).strata, []);
+});
+
+// ---- σ, clustering, n (PA1-8)
+const ln = Math.log;
+const costed = (name: string, n: number, costs: (i: number, k: number) => number, o: { tasks?: number; accepted?: (i: number, k: number) => boolean; prefix?: string } = {}): SessionUnit[] =>
+  Array.from({ length: n }, (_, i) => {
+    const tasks = Array.from({ length: o.tasks ?? 3 }, (_, k) => task(`t${i}-${k}`, { cost: costs(i, k), accepted: o.accepted?.(i, k) ?? true }));
+    return su(`${o.prefix ?? name}${i}`, { E0: name }, tasks.reduce((s, t) => s + t.cost, 0), tasks, {}, "cloud-first");
+  });
+const demean = (obs: number[][]): number[][] => { const all = obs.flat(), m = all.reduce((s, x) => s + x, 0) / all.length; return obs.map((c) => c.map((y) => y - m)); };
+
+test("sigma: pooled within arms over cost > 0 for sessions and tasks; ICC of ln cost within sessions after the arm mean; recomputed from the primitives", () => {
+  const co = costed("cloud-only", 6, (i, k) => (i + 1) * (k + 1) + (i === 2 && k === 0 ? -(i + 1) : 0)); // one task of cost 0
+  const au = costed("as-used", 6, (i, k) => 2 * (i + 1) * (k + 1) ** 2, { accepted: (i, k) => (i + k) % 2 === 0 });
+  const [st] = e0([...co, ...au], snaps()).strata;
+  const lnS = (us: SessionUnit[]) => us.map((u) => u.cost).filter((c) => c > 0).map(ln);
+  const lnT = (us: SessionUnit[]) => us.flatMap((u) => u.tasks.map((t) => t.cost)).filter((c) => c > 0).map(ln);
+  assert.equal(st.sigma.session, pooledSd([lnS(co), lnS(au)]));
+  assert.equal(st.sigma.task, pooledSd([lnT(co), lnT(au)]));
+  assert.deepEqual([st.sigma.nSession, st.sigma.nTask], [12, 36], "zero-cost units are counted");
+  const clusters = (us: SessionUnit[]) => us.map((u) => u.tasks.map((t) => t.cost).filter((c) => c > 0).map(ln));
+  assert.equal(st.icc.cost, icc([...demean(clusters(co)), ...demean(clusters(au))]));
+  const acc = (us: SessionUnit[]) => us.map((u) => u.tasks.filter((t) => t.judged).map((t) => (t.accepted ? 1 : 0)));
+  assert.equal(st.icc.acceptance, icc([...demean(acc(co)), ...demean(acc(au))]));
+  assert.ok(st.icc.cost >= 0 && st.icc.cost <= 1);
+});
+
+test("sigma: cluster size and design effect from M5; n per arm from M6 (the design numbers 190, 427, 211 are stats.test's)", () => {
+  const co = costed("cloud-only", 6, (i, k) => (i + 1) * (k + 1)), au = costed("as-used", 6, (i, k) => 3 * (i + 1) * (k + 2), { accepted: (_, k) => k < 2 });
+  const [st] = e0([...co, ...au], snaps()).strata;
+  const m = mTilde(Array(12).fill(3));
+  assert.equal(st.mTilde.cost, m);
+  assert.equal(st.deff.cost, deff(st.icc.cost, m));
+  assert.equal(st.deff.acceptance, deff(st.icc.acceptance, m));
+  assert.equal(st.n.costSessions, nCost(st.sigma.session));
+  assert.equal(st.n.costTasks, Math.ceil(nCost(st.sigma.task) * st.deff.cost));
+  assert.equal(st.n.pRef, 1);
+  assert.equal(st.n.acceptance, Math.ceil(nProp(1, 0.9) * st.deff.acceptance));
+});
+
+test("sigma: one task per session gives m̃ = 1 and DEFF 1, not NaN (ρ is NaN there)", () => {
+  const co = costed("cloud-only", 6, (i) => i + 1, { tasks: 1 }), au = costed("as-used", 6, (i) => 2 * (i + 1), { tasks: 1 });
+  const [st] = e0([...co, ...au], snaps()).strata;
+  assert.ok(Number.isNaN(st.icc.cost));
+  assert.deepEqual([st.mTilde.cost, st.deff.cost, st.deff.acceptance], [1, 1, 1]);
+  assert.equal(st.n.costTasks, nCost(st.sigma.task));
+});
+
+test("sigma: nothing to estimate is NaN, not an error", () => {
+  const [st] = e0(arm("as-used", 1, { tasks: 0 }), snaps()).strata;
+  assert.ok(Number.isNaN(st.sigma.session) && Number.isNaN(st.n.costSessions));
 });
