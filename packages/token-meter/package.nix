@@ -5,7 +5,7 @@
   lib,
   stdenvNoCC,
   nodejs,
-  git,
+  gitMinimal,
   writeShellApplication,
 }: let
   manifest = lib.importJSON ./package.json;
@@ -14,7 +14,7 @@ in
     pname = manifest.name;
     inherit (manifest) version;
     src = lib.cleanSource ./.;
-    nativeBuildInputs = [nodejs git];
+    nativeBuildInputs = [nodejs gitMinimal];
     dontBuild = true;
     doCheck = true;
     # pi loads the sources uncompiled with type stripping; node's test runner
@@ -48,7 +48,7 @@ in
     # LOGS.md documents the files it reads.
     passthru.analyse = writeShellApplication {
       name = "pi-analyse";
-      runtimeInputs = [nodejs git];
+      runtimeInputs = [nodejs gitMinimal];
       text = ''exec node --experimental-strip-types --no-warnings ${finalAttrs.finalPackage}/bin/pi-analyse.ts "$@"'';
     };
   })
