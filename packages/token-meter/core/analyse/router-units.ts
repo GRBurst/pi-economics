@@ -2,7 +2,9 @@
 // with its tasks. Pure; costs come from the period's lines, snapshots and the tree from all logs (PA spec P8).
 import { billingOfLine, type Plans } from "../plans.ts";
 import { convert } from "./local.ts";
-import { isRequest } from "./logs.ts";
+import { taskRows } from "./delegation.ts";
+import { byTs, isRequest, push } from "./logs.ts";
+import { parseArms, type Tree } from "./router-sessions.ts";
 import { apiUsd } from "./units.ts";
 
 const MS_H = 3_600_000;
@@ -27,4 +29,30 @@ export function costOf(lines: readonly any[], plans: Plans, rates: Readonly<Reco
     if (converted === undefined) localConverted = false; else localUsd += converted;
   }
   return { cost: usd + localUsd, usd, localH, localConverted, untimedLocal, exact: localConverted && untimedLocal === 0 };
+}
+
+export type TaskUnit = { taskId: string; session: string; /** The spawn line's own arms (child-unit factors). */ arms: Record<string, string>; cost: number; exact: boolean;
+  judged: boolean; /** Router-corroborated (spec §2): the parent accepted, the router's check passed, no spot review asked for a revision. */ accepted: boolean; routerChecked: boolean };
+
+const JUDGED = ["accepted", "partial", "rejected"];
+const since = (e: any, spawnTs: string): boolean => Date.parse(e.ts) >= Date.parse(spawnTs);
+
+/**
+ * One unit per routed task (taskRows cls "routed"), but a forced spawn and a ticket spawn (overseer, fixer: no verdict slot, their cost stays in the
+ * session). Verdict, check (the last one since the spawn) and spot review (R2 forward fixture: `role: "spot"`, `of`) as in spec §2.
+ */
+export function taskUnits(meter: readonly any[], outcomes: readonly any[], tree: Tree, plans: Plans, rates: Readonly<Record<string, number>>): TaskUnit[] {
+  const rows = taskRows([...meter], [...outcomes]).filter((r) => r.cls === "routed" && r.spawn.forced !== true && r.spawn.ticket === undefined);
+  const children = new Set(rows.map((r) => r.spawn.sessionId).filter((s) => typeof s === "string"));
+  const lines = new Map<string, any[]>(); // child session → the meter lines of its subtree
+  for (const l of meter) if (typeof l?.sessionId === "string") for (const s of tree.chain(l.sessionId)) if (children.has(s)) push(lines, s, l);
+  return rows.map((r) => {
+    const e = r.spawn, checks = outcomes.filter((x) => x?.event === "check" && x.taskId === r.taskId && since(x, e.ts)).sort(byTs);
+    const spots = outcomes.filter((x) => x?.event === "review" && x.role === "spot" && x.of === r.taskId && since(x, e.ts));
+    const judged = r.verdict !== undefined && JUDGED.includes(r.verdict);
+    const failed = (checks.length > 0 && checks[checks.length - 1].exit !== 0) || spots.some((x) => x.outcome === "revise");
+    const c = costOf(typeof e.sessionId === "string" ? lines.get(e.sessionId) ?? [] : [], plans, rates);
+    return { taskId: r.taskId, session: tree.root(String(e.parentSessionId)), arms: parseArms(e.arms).arms, cost: c.cost, exact: c.exact,
+      judged, accepted: r.verdict === "accepted" && !failed, routerChecked: checks.length > 0 || spots.length > 0 };
+  });
 }
