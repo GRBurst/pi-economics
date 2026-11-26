@@ -25,6 +25,7 @@ const statusOf = (line: object, h: RepoHistory | undefined, asOf?: string) => re
 
 test("status: no base or repoId — a line before 0.3.0, or one whose repoId could not be read", () => {
   for (const k of ["base", "commit", "target", "repoId"]) assert.deepEqual(statusOf({ ...merged(), [k]: undefined }, history(clone(known))), ["no base"], k);
+  assert.deepEqual(statusOf(merged({ ts: "yesterday" }), history(clone(known)), asOfAfter), ["no base"], "an unparsable ts has no window: never pending forever");
 });
 
 test("status: repository not configured — no history, or no clone of the repoId", () => {

@@ -25,7 +25,7 @@ const refOk = (r: string) => REF.test(r) && !r.includes("..");
 
 function statusOf(m: any, history: RepoHistory | undefined, asOf: string | undefined): RevertStatus {
   const base = str(m.base), commit = str(m.commit), target = str(m.target), repoId = str(m.repoId), t = Date.parse(m.ts);
-  if (!base || !commit || !target || !repoId) return "no base";
+  if (!base || !commit || !target || !repoId || Number.isNaN(t)) return "no base"; // an unparsable ts has no window
   if (!history?.has(repoId)) return "repository not configured";
   if (!SHA.test(base) || !SHA.test(commit) || !refOk(target)) return "commits unknown";
   const known = history.clones(repoId).map((c) => ({ c, range: c.range(base, commit) })).filter((k) => k.range?.length);
