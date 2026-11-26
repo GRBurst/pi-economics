@@ -3,7 +3,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { gitEnv, repoIdOf } from "../bin/repo-history.ts";
+import { git as realGit, gitEnv, gitHistory, repoIdOf, type Git } from "../bin/repo-history.ts";
 import { cleanup, commit, git, repo, scratch } from "./git-kit.ts";
 
 after(cleanup);
@@ -45,4 +45,68 @@ test("gitEnv: the variables that redirect git are removed; the system configurat
   const e = gitEnv({ PATH: "p", GIT_DIR: "x", GIT_WORK_TREE: "x", GIT_INDEX_FILE: "x", GIT_OBJECT_DIRECTORY: "x", GIT_ALTERNATE_OBJECT_DIRECTORIES: "x" });
   assert.deepEqual(Object.keys(e).sort(), ["GIT_CONFIG_NOSYSTEM", "PATH"]);
   assert.equal(e.GIT_CONFIG_NOSYSTEM, "1");
+});
+
+const sha = (d: string, rev: string) => git(d, "rev-parse", rev).trim();
+const one = (d: string) => gitHistory([d]).clones(repoIdOf(d)!)[0];
+
+test("history: range lists the commits of from..to, newest first, with date and message", () => {
+  const d = repo([["a.txt", "1\n"]]), base = sha(d, "HEAD"), c2 = commit(d, "a.txt", "2\n", "two\n\nbody"), c3 = commit(d, "a.txt", "3\n", "three");
+  const r = one(d).range(base, c3)!;
+  assert.deepEqual(r.map((c) => c.sha), [c3, c2]);
+  assert.match(r[1].committed, /^2026-10-05T10:\d\d:00(Z|\+00:00)$/);
+  assert.equal(r[1].body.trim(), "two\n\nbody");
+  assert.deepEqual(one(d).range(c3, c3), []);
+  assert.equal(one(d).range(base, "refs/heads/nothing"), undefined);
+});
+
+test("history: onBranch is true on the branch, false off it, undefined for an unknown ref or commit", () => {
+  const d = repo(), c1 = sha(d, "HEAD");
+  git(d, "checkout", "-q", "-b", "side");
+  const off = commit(d, "s.txt", "s\n");
+  git(d, "checkout", "-q", "main");
+  const c = one(d);
+  assert.equal(c.onBranch(c1, "main"), true);
+  assert.equal(c.onBranch(off, "main"), false);
+  assert.equal(c.onBranch(c1, "gone"), undefined);
+  assert.equal(c.onBranch("0".repeat(40), "main"), undefined);
+});
+
+test("history: a git revert commit has the inverse patch id of the reverted commit, and not its own", () => {
+  const d = repo([["a.txt", "1\n"]]), x = commit(d, "a.txt", "2\n");
+  git(d, "revert", "--no-edit", x);
+  const r = sha(d, "HEAD"), c = one(d);
+  assert.equal(c.patchId(r, false), c.patchId(x, true));
+  assert.notEqual(c.patchId(x, false), c.patchId(x, true));
+  assert.equal(c.patchId("0".repeat(40), false), undefined);
+});
+
+test("history: one commit undoing a three-commit branch has the inverse range id of base..commit", () => {
+  const d = repo([["a.txt", "0\n"]]), base = sha(d, "HEAD");
+  commit(d, "a.txt", "1\n"); commit(d, "a.txt", "2\n");
+  const head = commit(d, "a.txt", "3\n"), undo = commit(d, "a.txt", "0\n"), c = one(d);
+  assert.equal(c.patchId(undo, false), c.rangeId(base, head, true));
+  assert.notEqual(c.patchId(undo, false), c.rangeId(base, head, false));
+});
+
+test("history: two clones of one repository share a repoId and are both kept; a path without a repoId is listed by index", () => {
+  const a = repo(), b = join(scratch(), "clone");
+  git(scratch(), "clone", "-q", a, b);
+  const h = gitHistory([a, join(scratch(), "nothing"), b]), id = repoIdOf(a)!;
+  assert.equal(repoIdOf(b), id);
+  assert.equal(h.clones(id).length, 2);
+  assert.equal(h.has(id), true);
+  assert.equal(h.has("0".repeat(12)), false);
+  assert.deepEqual(h.missing, [1]);
+});
+
+test("history: only read-only commands run, diff-tree never starts a diff driver, no path comes back", () => {
+  const d = repo([["a.txt", "1\n"]]), base = sha(d, "HEAD"), x = commit(d, "a.txt", "2\n"), calls: string[][] = [];
+  const rec: Git = (cwd, args, input) => (calls.push(args), realGit(cwd, args, input));
+  const c = gitHistory([d], rec).clones(repoIdOf(d)!)[0];
+  const out = [c.range(base, x), c.onBranch(x, "main"), c.patchId(x, false), c.patchId(x, true), c.rangeId(base, x, true)];
+  assert.ok(calls.length >= 5);
+  for (const a of calls) assert.ok(["rev-list", "log", "merge-base", "diff-tree", "patch-id", "rev-parse"].includes(a[0]), a[0]);
+  for (const a of calls.filter((a) => a[0] === "diff-tree")) assert.ok(a.includes("--no-ext-diff") && a.includes("--no-textconv"), a.join(" "));
+  assert.equal(JSON.stringify(out).includes(d), false);
 });

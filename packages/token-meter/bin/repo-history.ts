@@ -1,6 +1,7 @@
 // The git port of the revert analysis (PA2-5): read-only git commands, run with a scrubbed environment.
 import { realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { type Clone, type Commit, type RepoHistory } from "../core/analyse/reverts.ts";
 
 export type Git = (cwd: string, args: string[], input?: string) => { status: number | null; stdout: string };
 
@@ -28,4 +29,45 @@ export function repoIdOf(path: string, run: Git = git): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+const DIFF = ["diff-tree", "-p", "--no-ext-diff", "--no-textconv"];
+const patchIdOf = (run: Git, path: string, diff: string[]): string | undefined => {
+  const d = run(path, diff);
+  if (d.status !== 0 || !d.stdout) return undefined;
+  const p = run(path, ["patch-id", "--stable"], d.stdout);
+  return p.status === 0 ? p.stdout.split(/\s/)[0] || undefined : undefined;
+};
+
+function cloneOf(path: string, run: Git): Clone {
+  const cache = new Map<string, string | undefined>();
+  const cached = (key: string, f: () => string | undefined) => (cache.has(key) ? cache.get(key) : (cache.set(key, f()), cache.get(key)));
+  return {
+    range(from, to) {
+      const r = run(path, ["log", "--format=%H%x1f%cI%x1f%B%x1e", `${from}..${to}`, "--"]);
+      if (r.status !== 0) return undefined;
+      return r.stdout.split("\x1e").map((rec) => rec.replace(/^\n/, "")).filter(Boolean).map((rec): Commit => {
+        const [sha, committed, body] = rec.split("\x1f");
+        return { sha, committed, body: body ?? "" };
+      });
+    },
+    onBranch(sha, target) {
+      const s = run(path, ["merge-base", "--is-ancestor", sha, `refs/heads/${target}`]).status;
+      return s === 0 ? true : s === 1 ? false : undefined;
+    },
+    // The inverse swaps the two sides; `-R` would also swap the a/ b/ prefixes, which the patch id sees.
+    patchId: (sha, inverse) => cached(`${sha}\0${inverse}`, () => patchIdOf(run, path, inverse ? [...DIFF, sha, `${sha}^`] : [...DIFF, `${sha}^`, sha])),
+    rangeId: (from, to, inverse) => cached(`${from}\0${to}\0${inverse}`, () => patchIdOf(run, path, inverse ? [...DIFF, to, from] : [...DIFF, from, to])),
+  };
+}
+
+/** The configured paths grouped by repoId; `missing` holds the indices of the paths without one. */
+export function gitHistory(paths: readonly string[], run: Git = git): RepoHistory & { missing: number[] } {
+  const byId = new Map<string, Clone[]>(), missing: number[] = [];
+  paths.forEach((p, i) => {
+    const id = repoIdOf(p, run);
+    if (id === undefined) missing.push(i);
+    else byId.set(id, [...(byId.get(id) ?? []), cloneOf(p, run)]);
+  });
+  return { has: (id) => byId.has(id), clones: (id) => byId.get(id) ?? [], missing };
 }
