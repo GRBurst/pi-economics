@@ -199,6 +199,14 @@ test("quality: an empty period is four empty-state lines that do not start with 
   assert.deepEqual(text.split("\n").filter((l) => l.startsWith("### ")), ["### Reviews", "### Merges", "### Reverts within 7 days", "### By arm"]);
 });
 
+test("quality: when no line is attributable the footer still says how many were not (0.3.0 logs)", () => {
+  const ls = [rvw("rv-1", 1, {}), mrg("a", 2, { outcome: "refused", reason: "size" })];
+  const text = renderRouterQuality(qualityOf(ls, [])), lines = text.split("\n");
+  assert.ok(lines.includes("no line with arms in the period"));
+  assert.ok(lines.includes("not attributable to an arm: 1 review lines, 1 merge lines (0 ambiguous links, 2 none)"), text);
+  assert.ok(!renderRouterQuality(qualityOf([], [])).includes("not attributable"), "no review or merge line: no footer");
+});
+
 test("quality: the revert line, the gaps line and the attribution footer carry the spec's wording", () => {
   const lines = renderRouterQuality(qualityOf(qLines, qReverts)).split("\n");
   assert.ok(lines.includes("revert rate 33% (6% – 79%) of 3 merges with a closed window; not on the target branch (a reset or force-push looks revert-like): 1"));

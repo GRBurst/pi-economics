@@ -129,12 +129,14 @@ function renderReverts(q: RouterQuality): string {
 
 function renderByArm(q: RouterQuality): string {
   const head = "### By arm", a = q.attribution;
-  if (!q.byArm.length) return `${head}\n\nno line with arms in the period`;
+  const unattributed = `not attributable to an arm: ${a.reviews} review lines, ${a.merges} merge lines (${a.ambiguous} ambiguous links, ${a.none} none)`;
+  // On 0.3.0 logs no line may be attributable: the footer still says how many were not.
+  if (!q.byArm.length) return [head, "no line with arms in the period", ...(a.reviews + a.merges > 0 ? [unattributed] : [])].join("\n\n");
   const rows = q.byArm.map((x) => [x.arm, `${x.reviewRuns}${heuristic(x.heuristic.reviews)}`, `${share(x.firstApprove)}${heuristic(x.heuristic.reviews)}`, `${x.branches}${heuristic(x.heuristic.branches)}`,
     `${share(x.mergedFirst)}${heuristic(x.heuristic.branches)}`, `${x.reverted.k} / ${x.reverted.n}${heuristic(x.heuristic.reverts)}`]);
   const cols = ["factor=level", "review runs", "first-attempt approve", "branches", "merged first", "reverted / measurable"];
   const foot = [`attribution: ${a.own} lines by their own arms, ${a.logged} by a logged session id, ${a.heuristic} by a heuristic link (merge → review → ticket spawn, labelled)`,
-    `not attributable to an arm: ${a.reviews} review lines, ${a.merges} merge lines (${a.ambiguous} ambiguous links, ${a.none} none)`].join("\n");
+    unattributed].join("\n");
   return [head, table(cols, rows), foot, "_Intervals count lines as independent; lines cluster in sessions._"].join("\n\n");
 }
 
