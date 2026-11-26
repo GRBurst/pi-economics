@@ -172,7 +172,7 @@ test("overlap: an empty overlap is an empty-state line that does not start with 
 
 test("router arms: the unit definition, the left-out line, then E0, Factors, E1, Overlap in that order; malformed arms entries only when there are some", () => {
   const empty = routerArms({ meter: [], outcomes: [], assignments: [], guards: [] });
-  const text = renderRouterArms({ ...empty, leftOut: { armsDisagree: 2, forced: 3, forcedCost: 4.5, malformedArms: 0 } });
+  const text = renderRouterArms({ ...empty, leftOut: { armsDisagree: 2, forced: 3, forcedCost: 4.5, malformedArms: 0, malformedSpawnArms: 0 } });
   const lines = text.split("\n");
   assert.ok(lines[0].startsWith("_Units: main sessions with a `session` line"));
   assert.ok(lines[0].endsWith("(a table with local cost that cannot be converted prints no $)._"));
@@ -180,7 +180,9 @@ test("router arms: the unit definition, the left-out line, then E0, Factors, E1,
   assert.ok(!text.includes("arms entries malformed"));
   const heads = lines.filter((l) => l.startsWith("### "));
   assert.deepEqual(heads, ["### E0 (cloud-only reference)", "### Factors", "### E1 re-prefill (local requests)", "### Overlap with pi-economics designs (R24)"]);
-  assert.ok(renderRouterArms({ ...empty, leftOut: { armsDisagree: 0, forced: 0, forcedCost: 0, malformedArms: 4 } }).split("\n").includes("arms entries malformed (skipped): 4"));
+  const malformed = (a: number, b: number) => renderRouterArms({ ...empty, leftOut: { armsDisagree: 0, forced: 0, forcedCost: 0, malformedArms: a, malformedSpawnArms: b } }).split("\n");
+  assert.ok(malformed(4, 0).includes("arms entries malformed (skipped): 4 on session lines, 0 on spawn lines"));
+  assert.ok(malformed(0, 2).includes("arms entries malformed (skipped): 0 on session lines, 2 on spawn lines"));
 });
 
 // --- quality (PA2-8): reviews, merges, reverts and the arms of an attributed line

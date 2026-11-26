@@ -817,6 +817,7 @@ inferred for older logs.
   subtree) is left out of E0 and the factor tables and counted on the `left out` line.
 - **Listed.** A factor is analysed only in the sessions (session-unit factors) or tasks (child-unit factors, the spawn line's `arms`)
   that list it; an absent entry is never read as the default level. Sessions whose `session` lines disagree on `arms` are left out.
+  A malformed `arms` entry (no `=`, or an empty side) is skipped; the `left out` line counts them on session and on spawn lines.
   Strata (`profile`) are never pooled.
 - **Task** = a routed spawn with a verdict slot (no ticket spawn: a merge overseer or fixer has none; its cost stays in its session).
   Its cost is its child's subtree without the subtrees of routed tasks nested in it: each nested task is its own unit, and no line

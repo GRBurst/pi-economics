@@ -43,7 +43,7 @@ test("routerArms: the four sections and what was left out come from the logs of 
   assert.deepEqual(st.rows.map((x) => [x.arm, x.sessions]), [["cloud-only", 2], ["as-used", 2]], "dis is left out, co1 (begun before `since`) is a unit");
   assert.equal(st.rows[0].perSession.mean, 5, "co1's cost is the period's: its one request is on 10-05 (4) and co2's is 6");
   assert.deepEqual(r.factors.tables.map((t) => [t.factor, t.stratum]), [["E2", "local-first"]]);
-  assert.deepEqual(r.leftOut, { armsDisagree: 1, forced: 1, forcedCost: 7, malformedArms: 0 });
+  assert.deepEqual(r.leftOut, { armsDisagree: 1, forced: 1, forcedCost: 7, malformedArms: 0, malformedSpawnArms: 0 });
   assert.deepEqual(r.overlap.map((o) => [o.arm, o.design, o.designArm]), [["E2=small", "v4", "+--"]]);
 });
 
@@ -69,10 +69,16 @@ test("routerArms: the overlap counts the period's sessions only, like every othe
   assert.deepEqual(analyse(all).routerArms.overlap.map((o) => [o.arm, o.sessions]), [["E2=large", 1], ["E2=small", 1]]);
 });
 
+test("routerArms: malformed arms entries are counted on session lines (snapshots) and on the period's spawn lines", () => {
+  const all = logs();
+  all.outcomes.push(spawn("t9", "k9", "lf", 12, { arms: ["E13", "E13=16k", "=x"] }));
+  assert.deepEqual([analyse(all, period).routerArms.leftOut.malformedArms, analyse(all, period).routerArms.leftOut.malformedSpawnArms], [0, 2]);
+});
+
 test("routerArms: no log is empty sections, not an error", () => {
   const r = analyse({ meter: [], outcomes: [], assignments: [], guards: [] }).routerArms;
   assert.deepEqual([r.e0.strata, r.factors.tables, r.factors.notAnalysed, r.e1.cells, r.overlap], [[], [], [], [], []]);
-  assert.deepEqual(r.leftOut, { armsDisagree: 0, forced: 0, forcedCost: 0, malformedArms: 0 });
+  assert.deepEqual(r.leftOut, { armsDisagree: 0, forced: 0, forcedCost: 0, malformedArms: 0, malformedSpawnArms: 0 });
 });
 
 test("routerArms (P-g): the section is plain data: objects, arrays, strings, numbers, booleans, undefined", () => {

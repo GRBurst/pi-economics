@@ -6,15 +6,15 @@ import { e0, type E0Section } from "./e0.ts";
 import { e1, e1Requests, type E1Section } from "./e1.ts";
 import { overlap, type OverlapRow } from "./overlap.ts";
 import { factorsSection, type FactorsSection } from "./router-arms.ts";
-import { snapshots, treeOf } from "./router-sessions.ts";
+import { parseArms, snapshots, treeOf } from "./router-sessions.ts";
 import { sessionUnits } from "./router-units.ts";
 import { revertsOf } from "./reverts.ts";
 import { linksOf } from "./router-links.ts";
 import { routerQuality, type RouterQuality } from "./router-quality.ts";
 
 export type RouterArms = {
-  /** Sessions the tables leave out or hold apart: lines that disagree on arms, forced spawns (and their subtrees' cost), `arms` entries skipped as malformed. */
-  leftOut: { armsDisagree: number; forced: number; forcedCost: number; malformedArms: number };
+  /** Sessions the tables leave out or hold apart: lines that disagree on arms, forced spawns (and their subtrees' cost), `arms` entries skipped as malformed (on the session snapshots, on the period's spawn lines). */
+  leftOut: { armsDisagree: number; forced: number; forcedCost: number; malformedArms: number; malformedSpawnArms: number };
   e0: E0Section; factors: FactorsSection; e1: E1Section; overlap: OverlapRow[];
 };
 
@@ -25,7 +25,8 @@ export function routerArms(all: Logs, period: Period = {}): RouterArms {
   const units = sessionUnits({ meter, outcomes: logs.outcomes, snaps, tree, plans, rates });
   const active = new Set<string>([...logs.outcomes.filter((e) => e?.event === "session" && typeof e.taskId === "string").map((e) => e.taskId), ...meter.filter((l) => typeof l?.sessionId === "string").map((l) => tree.root(l.sessionId))]);
   return {
-    leftOut: { armsDisagree: snaps.armsDisagree.filter((id) => active.has(id)).length, forced: units.reduce((s, u) => s + u.forced, 0), forcedCost: units.reduce((s, u) => s + u.forcedCost, 0), malformedArms: snaps.malformed },
+    leftOut: { armsDisagree: snaps.armsDisagree.filter((id) => active.has(id)).length, forced: units.reduce((s, u) => s + u.forced, 0), forcedCost: units.reduce((s, u) => s + u.forcedCost, 0), malformedArms: snaps.malformed,
+      malformedSpawnArms: logs.outcomes.reduce((s, e) => s + (e?.event === "spawn" ? parseArms(e.arms).malformed : 0), 0) },
     e0: e0(units, snaps),
     factors: factorsSection(units, logs.outcomes),
     e1: e1(e1Requests(all.meter.filter(isRequestLine), period, plans, tree, snaps, all.e1SplitAt), all.e1SplitAt),
