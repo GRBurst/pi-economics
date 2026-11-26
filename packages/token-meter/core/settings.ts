@@ -15,8 +15,8 @@ export type Settings = {
   plans: Plans;
   /** `currency.rates`: "FROM/TO" → how many TO one FROM is (core/analyse/local.ts `convert`); the report sums across currencies only with one. */
   currency: { rates: Record<string, number> };
-  /** Absolute paths of the repositories pi-analyse reads (default none); a relative entry is dropped with a warning. */
-  repos: string[];
+  /** Absolute paths of the repositories pi-analyse reads (default none), each with its index in the file (warnings name it, never the path); a relative entry is dropped with a warning. */
+  repos: Array<{ index: number; path: string }>;
   /** The instant that splits E1's local requests into before and after (core/analyse/e1.ts); "" = no split (one period). Anything `Date.parse` reads. */
   e1SplitAt: string;
 };
@@ -39,7 +39,7 @@ export function loadSettings(file: string, warn: (message: string) => void = () 
   for (const [k, v] of Object.entries(raw)) {
     if (k === "plans") out.plans = parsePlans(v);
     else if (k === "currency") out.currency = { rates: parseRates((v as { rates?: unknown } | null)?.rates) };
-    else if (k === "repos") out.repos = Array.isArray(v) ? v.filter((p) => (typeof p === "string" && isAbsolute(p)) || (warn("settings repos: not an absolute path, ignored"), false)) : [];
+    else if (k === "repos") out.repos = Array.isArray(v) ? v.flatMap((p, index) => (typeof p === "string" && isAbsolute(p) ? [{ index, path: p }] : (warn(`settings repos[${index}]: not an absolute path, ignored`), []))) : [];
     else if (k === "e1SplitAt") out.e1SplitAt = typeof v === "string" && !Number.isNaN(Date.parse(v)) ? v : "";
     else if (k in base && typeof v === typeof (base as Record<string, unknown>)[k]) out[k] = v;
   }

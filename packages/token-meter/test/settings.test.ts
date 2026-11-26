@@ -41,13 +41,13 @@ test("M8 currency.rates: positive numbers under keys FROM/TO (three capitals eac
   assert.deepEqual(loadSettings(f).currency, { rates: {} });
 });
 
-test("PA repos: absolute paths are kept, relative entries and non-strings dropped with one warning each; default none", () => {
+test("PA repos: absolute paths are kept with their index in the file, relative entries and non-strings dropped with one warning each naming the index; default none", () => {
   assert.deepEqual(defaults().repos, []);
   const f = join(tmp(), "settings.json");
   writeFileSync(f, JSON.stringify({ repos: ["/srv/a", "rel/b", 3, "/srv/c"] }));
   const warned: string[] = [];
-  assert.deepEqual(loadSettings(f, (m) => warned.push(m)).repos, ["/srv/a", "/srv/c"]);
-  assert.deepEqual(warned, ["settings repos: not an absolute path, ignored", "settings repos: not an absolute path, ignored"]);
+  assert.deepEqual(loadSettings(f, (m) => warned.push(m)).repos, [{ index: 0, path: "/srv/a" }, { index: 3, path: "/srv/c" }]);
+  assert.deepEqual(warned, ["settings repos[1]: not an absolute path, ignored", "settings repos[2]: not an absolute path, ignored"]);
   writeFileSync(f, JSON.stringify({ repos: "/srv/a" }));
   assert.deepEqual(loadSettings(f).repos, [], "not an array: default");
 });

@@ -203,7 +203,7 @@ reports over every log pi writes about itself.
 with a warning) and `e1SplitAt` (an ISO date or time that splits the E1 re-prefill table into before and after; default `""`, an unparsable
 value is one period). `pi-analyse` with `--repo` (an absolute path, repeatable) adds a checkout. The `## Router quality` section finds each merge's
 repository by its `repoId` among these checkouts, reading them with read-only git commands; `git` is a runtime input of the
-`pi-analyse` command, and a path that is no repository root is reported by its index in `repos`, never by its path. LOGS.md
+`pi-analyse` command, and a path that is no repository root is reported by its index in `repos` (`repos[<i>]`, counted in the settings file) or its `--repo` number (`--repo #<j>`), never by its path. LOGS.md
 (*Analysis: router arms (PA-1)*, *Analysis: router quality (PA-2)*) defines both sections.
 
 Without the actor (`extensions.actor-subagents`) there are no children to

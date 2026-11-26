@@ -169,7 +169,7 @@ test("PA settings repos: a relative entry is ignored with one warning on stderr,
   writeFileSync(join(dir, "token-meter", "settings.json"), JSON.stringify({ repos: ["/srv/a", "rel/b"] }));
   const r = run(["--agent-dir", dir, "--out", join(dir, "r")]);
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(r.stderr.split("\n").filter((l) => l.startsWith("pi-analyse: settings repos")), ["pi-analyse: settings repos: not an absolute path, ignored"]);
+  assert.deepEqual(r.stderr.split("\n").filter((l) => l.startsWith("pi-analyse: settings repos")), ["pi-analyse: settings repos[1]: not an absolute path, ignored"]);
 });
 
 // --- PA2-6: --repo and settings repos reach the revert analysis; no path reaches an output
@@ -208,16 +208,16 @@ test("--repo and settings repos: an absolute repository root gives its merged li
   assert.equal(none.status, 0, none.stderr);
 });
 
-test("a configured path that is no repository root warns by its index, never its path; the run goes on", () => {
+test("a configured path that is no repository root warns by its index in the settings file (or its --repo number), never its path; the run goes on", () => {
   const good = repo(), plain = join(good, "sub"), missing = join(scratch(), "missing");
   mkdirSync(plain);
   const dir = mergedWorld(good), out = join(dir, "r");
   mkdirSync(join(dir, "token-meter"));
-  writeFileSync(join(dir, "token-meter", "settings.json"), JSON.stringify({ repos: [good, plain] }));
-  const res = run(["--agent-dir", dir, "--out", out, "--repo", missing]);
+  writeFileSync(join(dir, "token-meter", "settings.json"), JSON.stringify({ repos: ["rel/x", good, plain] }));
+  const res = run(["--agent-dir", dir, "--out", out, "--repo", good, "--repo", missing]);
   assert.equal(res.status, 0, res.stderr);
-  const warn = (i: number) => `pi-analyse: repos[${i}]: no repository root found (git missing, path missing or not a repository root)`;
-  assert.deepEqual(res.stderr.split("\n").filter((l) => l.includes("repos[")), [warn(1), warn(2)]);
+  const warn = (who: string) => `pi-analyse: ${who}: no repository root found (git missing, path missing or not a repository root)`;
+  assert.deepEqual(res.stderr.split("\n").filter((l) => l.includes("no repository root")), [warn("repos[2]"), warn("--repo #2")]);
   const { md, json } = reportOf(dir, out);
   for (const p of [good, plain, missing]) for (const text of [md, json, res.stdout, res.stderr]) assert.ok(!text.includes(p), "a path is in an output");
 });
