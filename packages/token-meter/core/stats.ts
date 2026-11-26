@@ -143,7 +143,7 @@ export function shareTest(blocks: Array<[number, number]>, B = 2000, seed = 1): 
       return s + (sizes[i] ? (a - e0) ** 2 / e0 + (sizes[i] - a - e1) ** 2 / e1 : 0);
     }, 0);
   const chi2 = chi2Of(blocks.map(([a]) => a));
-  const blockOf = sizes.flatMap((m, i) => Array<number>(m).fill(i)), labels = blockOf.map((_, i) => (i < n0 ? 0 : 1));
+  const blockOf = sizes.flatMap((m, i) => Array<number>(m).fill(i)), labels: number[] = blockOf.map((_, i) => (i < n0 ? 0 : 1));
   const rng = mulberry32(seed);
   let atLeast = 0;
   for (let d = 0; d < B; d++) {
