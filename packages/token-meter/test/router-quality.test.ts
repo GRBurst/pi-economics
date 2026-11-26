@@ -156,3 +156,16 @@ test("merges: an episode with a line in the period is kept whole (its earlier li
   assert.deepEqual(q.byArm.map((a) => [a.arm, a.branches, a.mergedFirst.k]), [["E0=as-used", 1, 0]], "attributed by its line before the period");
   assert.deepEqual(q.merges, mergesOf([inside], [...ls, gone]));
 });
+
+test("by arm (PA2-7): the same lines with and without sessionId give the same cells; only the heuristic mark differs", () => {
+  const base = [session("s-main", ["E0=cloud-only"]), ticket("o1", "s-main", 9, "merge")];
+  const reviewsMerges = [rv("rv-1", 10, {}), rv("rv-2", 11, { outcome: "revise", attempt: 2 }), mg("c", 20, { outcome: "revise", reviewId: "rv-1" }), mg("c", 21, { reviewId: "rv-1" })];
+  const withId = reviewsMerges.map((l) => ({ ...l, sessionId: "o1" })); // a child's id: root-resolved to s-main
+  const cells = (ls: any[]) => { const q = routerQuality(ls, [rev("c", 21, "reverted")], snapshots(ls), linksOf(ls, treeOf([], ls))); return { q, rows: q.byArm.map((a) => [a.arm, a.reviewRuns, a.firstApprove.k, a.branches, a.mergedFirst.k, a.reverted.k, a.reverted.n]) }; };
+  const heur = cells([...base, ...reviewsMerges]), logged = cells([...base, ...withId]);
+  assert.deepEqual(heur.rows, [["E0=cloud-only", 1, 1, 1, 0, 1, 1]]);
+  assert.deepEqual(logged.rows, heur.rows);
+  assert.deepEqual(heur.q.byArm[0].heuristic, { reviews: 1, branches: 1, reverts: 1 });
+  assert.deepEqual(logged.q.byArm[0].heuristic, { reviews: 0, branches: 0, reverts: 0 });
+  assert.deepEqual([heur.q.attribution.heuristic, logged.q.attribution.logged], [4, 4]);
+});

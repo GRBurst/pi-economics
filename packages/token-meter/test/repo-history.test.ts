@@ -149,3 +149,29 @@ test("history: only read-only commands run, diff-tree never starts a diff driver
   for (const a of calls.filter((a) => a[0] === "diff-tree")) assert.ok(a.includes("--no-ext-diff") && a.includes("--no-textconv"), a.join(" "));
   assert.equal(JSON.stringify(out).includes(d), false);
 });
+
+// mi9 (a): the git port and revertsOf composed on real output (record format, %cI dates, messages, patch ids).
+import { revertsOf } from "../core/analyse/reverts.ts";
+
+test("end to end: a merged branch reverted on main by `git revert` of its commit (message) or of the merge (whole range), or by an inverse commit without a message, is reverted; untouched is clean", () => {
+  const cases = { message: "reverted", merge: "reverted", inverse: "reverted", none: "clean" } as const;
+  for (const [how, want] of Object.entries(cases)) {
+    const d = repo([["a.txt", "0\n"]]), gpg = fakeGpg();
+    git(d, "config", "gpg.program", gpg);
+    git(d, "config", "log.showSignature", "true"); // the owner's config may print gpg lines into a log
+    const base = sha(d, "HEAD");
+    git(d, "checkout", "-q", "-b", "lm/x");
+    commit(d, "b.txt", "b\n");
+    const head = signedCommit(d, gpg, "a.txt", "1\n");
+    git(d, "checkout", "-q", "main");
+    git(d, "merge", "-q", "--no-ff", "-m", "merge lm/x", "lm/x");
+    const ts = git(d, "log", "--no-show-signature", "-1", "--format=%cI").trim();
+    if (how === "message") git(d, "revert", "--no-edit", head);
+    if (how === "merge") git(d, "revert", "--no-edit", "-m", "1", "HEAD");
+    if (how === "inverse") commit(d, "a.txt", "0\n", "back to 0");
+    if (how === "none") commit(d, "c.txt", "c\n");
+    const line = { v: 2, ts, event: "merge", taskId: "lm/x", outcome: "merged", base, commit: head, target: "main", repo: "r", repoId: repoIdOf(d) };
+    const asOf = new Date(Date.parse(ts) + 8 * 86_400_000).toISOString();
+    assert.deepEqual(revertsOf([line], gitHistory([d]), asOf).map((r) => r.status), [want], how);
+  }
+});
