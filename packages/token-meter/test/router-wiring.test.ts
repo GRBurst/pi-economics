@@ -60,6 +60,15 @@ test("routerArms: a session begun before `since` is a unit only with a request o
   assert.equal(rows[0].sessions, 1, "co1's session line is before the period and it has no request in it");
 });
 
+test("routerArms: the overlap counts the period's sessions only, like every other table (M5)", () => {
+  const all = logs(), early = iso(Date.parse("2026-10-01T10:00:00Z"));
+  all.outcomes.push({ ...session("old", 0, ["E2=large"], { profile: "local-first" }), ts: early });
+  all.meter.push(turn("old", Date.parse(early), { costUsd: 1 }));
+  all.assignments.push({ ts: early, sessionId: "old", arm: "+--", design: "v4", mode: "explore", flags: {} });
+  assert.deepEqual(analyse(all, period).routerArms.overlap.map((o) => [o.arm, o.sessions]), [["E2=small", 1]], "old is active only before the period");
+  assert.deepEqual(analyse(all).routerArms.overlap.map((o) => [o.arm, o.sessions]), [["E2=large", 1], ["E2=small", 1]]);
+});
+
 test("routerArms: no log is empty sections, not an error", () => {
   const r = analyse({ meter: [], outcomes: [], assignments: [], guards: [] }).routerArms;
   assert.deepEqual([r.e0.strata, r.factors.tables, r.factors.notAnalysed, r.e1.cells, r.overlap], [[], [], [], [], []]);

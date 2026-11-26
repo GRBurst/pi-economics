@@ -841,7 +841,7 @@ inferred for older logs.
   in end order (`ts`, one llama slot) has another session id. Cells: period (setting `e1SplitAt`) × `routerVersion` × follows,
   with the uncached input median and p90 (nearest rank), the share above 20k with a Wilson interval, the prompt time median and
   the prefix reuse where timings exist. Before/after, not randomized.
-- **Overlap** lists the sessions that are in both a router factor level and a pi-economics design arm.
+- **Overlap** lists the period's sessions (the units of the tables above) that are in both a router factor level and a pi-economics design arm.
 
 ### Analysis: router quality (PA-2)
 

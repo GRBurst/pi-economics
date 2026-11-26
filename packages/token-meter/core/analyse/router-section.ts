@@ -29,7 +29,7 @@ export function routerArms(all: Logs, period: Period = {}): RouterArms {
     e0: e0(units, snaps),
     factors: factorsSection(units, logs.outcomes),
     e1: e1(e1Requests(all.meter.filter(isRequestLine), period, plans, tree, snaps, all.e1SplitAt), all.e1SplitAt),
-    overlap: overlap(snaps, all.assignments),
+    overlap: overlap({ ...snaps, sessions: units.map((u) => u.snap) }, all.assignments), // the period's sessions, like every other table
   };
 }
 

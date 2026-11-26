@@ -4,7 +4,7 @@ import { type Snapshots } from "./router-sessions.ts";
 
 export type OverlapRow = { /** `<factor>=<level>`. */ arm: string; design: string; designArm: string; sessions: number };
 
-/** Per (factor=level of a snapshot not in X_arms, assignment design, assignment arm): the distinct sessions that have both; sorted by arm, design, designArm. */
+/** Per (factor=level of a snapshot not in X_arms, assignment design, assignment arm): the distinct sessions that have both; sorted by arm, design, designArm. The caller passes the period's sessions. */
 export function overlap(snaps: Snapshots, assignments: readonly any[]): OverlapRow[] {
   const pairs = new Map<string, Set<string>>(); // session → "design\0arm"
   for (const r of assignments) {
