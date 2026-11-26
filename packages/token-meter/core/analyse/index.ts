@@ -12,6 +12,7 @@ import { guards, type GuardsSection } from "./guards.ts";
 import { quality, type QualitySection } from "./quality.ts";
 import { leverStates, levers, type LeversSection } from "./levers.ts";
 import { budget, type BudgetSection } from "./budget.ts";
+import { routerArms, type RouterArms } from "./router-section.ts";
 import { type Plans } from "../plans.ts";
 
 export { LOGS, inPeriod, versionOf, type FileInfo, type LogName, type Logs, type Period } from "./logs.ts";
@@ -25,9 +26,11 @@ export { type QualitySection } from "./quality.ts";
 export { type LeverRow, type LeversSection } from "./levers.ts";
 export { budget, windowsOf, type BudgetSection, type LocalRow, type SpendRow, type Window } from "./budget.ts";
 export { betaOf, calibrate, estPoints, nnls, type Beta, type Fit, type Flag } from "./calibration.ts";
+export { routerArms, type RouterArms } from "./router-section.ts";
+export { renderE0, renderE1, renderFactors, renderOverlap } from "./render-router.ts";
 export { renderAnalysis, renderBudget, renderCache, renderCost, renderDelegation, renderExperiment, renderFolds, renderGuards, renderLevers, renderQuality, renderRandomized, renderRouterFactors, renderSpotChecks, reportName } from "./render.ts";
 
-export type Analysis = { period: Period; budget: BudgetSection; cost: CostSection; levers: LeversSection; experiment: { designs: DesignResult[] }; delegation: DelegationSection; guards: GuardsSection; quality: QualitySection };
+export type Analysis = { period: Period; budget: BudgetSection; cost: CostSection; levers: LeversSection; experiment: { designs: DesignResult[] }; delegation: DelegationSection; guards: GuardsSection; quality: QualitySection; routerArms: RouterArms };
 
 /** The quota calibrations of the Budget by provider and window kind: the points objectives of the experiment table read them. */
 export function fitsOf(meter: readonly any[], plans: Plans | undefined, bud: BudgetSection = budget(meter, plans)): Fits {
@@ -50,6 +53,7 @@ export function analyse(all: Logs, period: Period = {}): Analysis {
     delegation: delegation(meter, logs.outcomes, all.routerSettings),
     guards: guards(designs, withSpawnArms(logs.outcomes, all.meter, all.assignments), logs.guards, all.expSettings, rowsBySession(all.assignments)),
     quality: quality(all, logs, period),
+    routerArms: routerArms(all, period),
   };
 }
 

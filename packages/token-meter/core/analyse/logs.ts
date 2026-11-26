@@ -12,7 +12,11 @@ export type Logs = { meter: any[]; outcomes: any[]; assignments: any[]; guards: 
   /** token-meter's `plans` setting (billing class per provider), parsed; absent = not known: every unit is then in stratum "api". */
   plans?: Plans;
   /** token-meter's `currency.rates` setting ("FROM/TO" → rate); absent = none: costs in different currencies stay apart. */
-  currencyRates?: Record<string, number> };
+  currencyRates?: Record<string, number>;
+  /** token-meter's `e1SplitAt` setting: the instant that splits E1's requests into before and after; absent or unparsable = one period. */
+  e1SplitAt?: string;
+  /** The instant of the analysis (the CLI's clock); sections that age things read it, never the system clock. */
+  asOf?: string };
 /** Inclusive UTC days, YYYY-MM-DD. */
 export type Period = { since?: string; until?: string };
 
