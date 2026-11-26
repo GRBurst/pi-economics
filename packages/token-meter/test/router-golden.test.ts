@@ -11,7 +11,12 @@ import { type Snapshots } from "../core/analyse/router-sessions.ts";
 import { type SessionUnit } from "../core/analyse/router-units.ts";
 import { e1, type E1Req } from "../core/analyse/e1.ts";
 import { overlap } from "../core/analyse/overlap.ts";
-import { renderE0, renderE1, renderFactors, renderOverlap, renderRouterArms } from "../core/analyse/render-router.ts";
+import { renderE0, renderE1, renderFactors, renderOverlap, renderRouterArms, renderRouterQuality } from "../core/analyse/render-router.ts";
+import { routerQuality, type RouterQuality } from "../core/analyse/router-quality.ts";
+import { linksOf } from "../core/analyse/router-links.ts";
+import { snapshots, treeOf } from "../core/analyse/router-sessions.ts";
+import { type RevertRow, type RevertStatus } from "../core/analyse/reverts.ts";
+import { iso, MIN, T0 } from "./world.ts";
 import { routerArms } from "../core/analyse/router-section.ts";
 import { su, task } from "./router-kit.ts";
 
@@ -160,4 +165,44 @@ test("router arms: the unit definition, the left-out line, then E0, Factors, E1,
   const heads = lines.filter((l) => l.startsWith("### "));
   assert.deepEqual(heads, ["### E0 (cloud-only reference)", "### Factors", "### E1 re-prefill (local requests)", "### Overlap with pi-economics designs (R24)"]);
   assert.ok(renderRouterArms({ ...empty, leftOut: { armsDisagree: 0, forced: 0, forcedCost: 0, malformedArms: 4 } }).split("\n").includes("arms entries malformed (skipped): 4"));
+});
+
+// --- quality (PA2-8): reviews, merges, reverts and the arms of an attributed line
+const at = (m: number) => T0 + m * MIN;
+const sess = (id: string, arms: string[]) => ({ v: 2, ts: iso(at(-60)), event: "session", taskId: id, profile: "cloud-first", routerVersion: "0.3.0", arms });
+const tick = (child: string, parent: string, m: number, role: string) => ({ v: 2, ts: iso(at(m)), event: "spawn", taskId: child, sessionId: child, parentSessionId: parent, kind: "overseer", ticket: role, workerMember: "opus" });
+const rvw = (id: string, m: number, o: Record<string, unknown>) => ({ v: 2, ts: iso(at(m)), event: "review", taskId: id, role: "merge", member: "opus", outcome: "approve", attempt: 1, durationMs: 3 * MIN, ...o });
+const mrg = (branch: string, m: number, o: Record<string, unknown>) => ({ v: 2, ts: iso(at(m)), event: "merge", taskId: branch, outcome: "merged", repo: "r", repoId: "aaaaaaaaaaaa", ...o });
+const rvt = (branch: string, m: number, status: RevertStatus, repo = "r", repoId = "aaaaaaaaaaaa"): RevertRow => ({ id: `${branch}@${iso(at(m))}`, branch, repo, repoId, ts: iso(at(m)), status });
+const qLines = [
+  sess("s-main", ["E0=cloud-only"]), tick("o1", "s-main", 9, "merge"), tick("o2", "s-x", 30, "plan-author"), tick("o3", "s-y", 31, "plan-author"),
+  rvw("rv-1", 1, { arms: ["E2=small"] }), rvw("rv-2", 2, { arms: ["E2=small"], outcome: "revise", inconsistent: true }), rvw("rv-3", 3, { sessionId: "s-main" }),
+  rvw("rv-4", 10, { outcome: "revise" }), rvw("rv-5", 4, { sessionId: "s-main", attempt: 2, outcome: "error" }), rvw("rv-6", 32, { role: "plan-author", outcome: "timeout" }),
+  rvw("rv-7", 50, { role: "steer", outcome: "invalid" }), rvw("rv-8", 51, { role: "spot", outcome: "approve" }),
+  mrg("a", 20, { sessionId: "s-main" }), mrg("b", 21, { arms: ["E2=small"] }), mrg("c", 22, { outcome: "revise", reviewId: "rv-4" }), mrg("c", 23, { reviewId: "rv-4" }),
+  mrg("d", 24, { outcome: "refused", reason: "size" }), mrg("e", 25, { outcome: "refused", reason: "dirty" }), mrg("e", 26, { outcome: "failed", reason: "git" }),
+];
+const qReverts = [
+  rvt("a", 20, "reverted"), rvt("b", 21, "clean"), rvt("c", 23, "pending"), rvt("p", 5, "clean", "app", "bbbbbbbbbbbb"), rvt("q", 6, "no base", "app", ""),
+  rvt("x", 7, "repository not configured", "lib", "cccccccccccc"), rvt("y", 8, "commits unknown", "lib", "cccccccccccc"), rvt("z", 9, "not on target", "lib", "cccccccccccc"),
+];
+const qualityOf = (lines: any[], reverts: RevertRow[]): RouterQuality => routerQuality(lines, reverts, snapshots(lines), linksOf(lines, treeOf([], lines)));
+
+test("quality: reviews, merges, reverts and the arms of an attributed line render to router-quality.txt", () => {
+  golden("router-quality", renderRouterQuality(qualityOf(qLines, qReverts)));
+});
+
+test("quality: an empty period is four empty-state lines that do not start with `_no `", () => {
+  const text = renderRouterQuality(qualityOf([], []));
+  for (const l of ["no reviews in the period", "no merge requests in the period", "no merged lines in the period", "no line with arms in the period"]) assert.ok(text.split("\n").includes(l), l);
+  assert.ok(!text.includes("\n_no "));
+  assert.deepEqual(text.split("\n").filter((l) => l.startsWith("### ")), ["### Reviews", "### Merges", "### Reverts within 7 days", "### By arm"]);
+});
+
+test("quality: the revert line, the gaps line and the attribution footer carry the spec's wording", () => {
+  const lines = renderRouterQuality(qualityOf(qLines, qReverts)).split("\n");
+  assert.ok(lines.includes("revert rate 33% (6% – 79%) of 3 merges with a closed window; not on the target branch (a reset or force-push looks revert-like): 1"));
+  assert.ok(lines.includes("not measurable: 1 no base or repoId, 1 repository not configured (setting repos, --repo), 1 commits unknown, 1 not on the target branch"));
+  assert.ok(lines.includes("attribution: 3 lines by their own arms, 3 by a logged session id, 3 by a heuristic link (merge → review → ticket spawn, labelled)"));
+  assert.ok(lines.includes("_Intervals count lines as independent; lines cluster in sessions._"));
 });

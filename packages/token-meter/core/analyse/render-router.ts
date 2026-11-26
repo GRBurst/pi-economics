@@ -6,6 +6,7 @@ import { type ArmRow, type Effect, type FactorsSection, type FactorTable } from 
 import { type E1Section } from "./e1.ts";
 import { type OverlapRow } from "./overlap.ts";
 import { type RouterArms } from "./router-section.ts";
+import { type RouterQuality } from "./router-quality.ts";
 import { ci, f2, pc, table } from "./fmt.ts";
 
 const num = (n: number): string => (Number.isFinite(n) ? String(n) : "–");
@@ -92,4 +93,52 @@ export function renderRouterArms(r: RouterArms): string {
   const left = `left out: ${r.leftOut.armsDisagree} sessions whose session lines disagree on arms, ${r.leftOut.forced} forced spawns (${f2(r.leftOut.forcedCost)} $)`
     + (r.leftOut.malformedArms > 0 ? `\narms entries malformed (skipped): ${r.leftOut.malformedArms}` : "");
   return [UNITS, left, renderE0(r.e0), renderFactors(r.factors), renderE1(r.e1), renderOverlap(r.overlap)].join("\n\n");
+}
+
+// --- `## Router quality` (PA2-8, spec §4)
+
+const OUTCOMES = ["approve", "revise", "invalid", "timeout", "error"];
+const heuristic = (n: number): string => (n > 0 ? ` (heuristic: ${n})` : "");
+const repoCell = (id: string): string => id || "–";
+
+function renderReviews(q: RouterQuality): string {
+  const head = "### Reviews";
+  if (!q.reviews.length) return `${head}\n\nno reviews in the period`;
+  const rows = q.reviews.map((r) => [r.role, String(r.attempts), String(r.runs), ...OUTCOMES.map((o) => String(r.outcomes[o] ?? 0)), share(r.firstApprove), String(r.fallback)]);
+  const cols = ["role", "attempts", "review runs", ...OUTCOMES, "first-attempt approve (95% CI)", "fallback attempts"];
+  return [head, table(cols, rows), `inconsistent verdicts: ${q.inconsistent}`].join("\n\n");
+}
+
+function renderMerges(q: RouterQuality): string {
+  const head = "### Merges", m = q.merges;
+  if (!m.byOutcome.length) return `${head}\n\nno merge requests in the period`;
+  const line = `branches ${m.branches}; merged ${m.merged}; merged on the first request ${m.firstMerged.k} (${share(m.firstMerged)}); requests per merged branch ${f2(m.requestsPerMerged)}`;
+  return [head, table(["outcome", "reason", "requests"], m.byOutcome.map((o) => [o.outcome, o.reason, String(o.requests)])), line].join("\n\n");
+}
+
+function renderReverts(q: RouterQuality): string {
+  const head = "### Reverts within 7 days", r = q.reverts;
+  if (!r.byRepo.length) return `${head}\n\nno merged lines in the period`;
+  const rows = r.byRepo.map((x) => [x.repo || "–", repoCell(x.repoId), String(x.merged), String(x.clean), String(x.reverted), String(x.pending),
+    String(x["no base"] + x["repository not configured"] + x["commits unknown"] + x["not on target"])]);
+  const n = r.notMeasurable;
+  const rate = `revert rate ${share(r.rate)} of ${r.rate.n} merges with a closed window; not on the target branch (a reset or force-push looks revert-like): ${r.notOnTarget}`;
+  const gaps = `not measurable: ${n["no base"]} no base or repoId, ${n["repository not configured"]} repository not configured (setting repos, --repo), ${n["commits unknown"]} commits unknown, ${n["not on target"]} not on the target branch`;
+  return [head, table(["repo", "repoId", "merged", "clean", "reverted", "pending", "not measurable"], rows), `${rate}\n${gaps}`].join("\n\n");
+}
+
+function renderByArm(q: RouterQuality): string {
+  const head = "### By arm", a = q.attribution;
+  if (!q.byArm.length) return `${head}\n\nno line with arms in the period`;
+  const rows = q.byArm.map((x) => [x.arm, `${x.reviewRuns}${heuristic(x.heuristic.reviews)}`, `${share(x.firstApprove)}${heuristic(x.heuristic.reviews)}`, `${x.branches}${heuristic(x.heuristic.branches)}`,
+    `${share(x.mergedFirst)}${heuristic(x.heuristic.branches)}`, `${x.reverted.k} / ${x.reverted.n}${heuristic(x.heuristic.reverts)}`]);
+  const cols = ["factor=level", "review runs", "first-attempt approve", "branches", "merged first", "reverted / measurable"];
+  const foot = [`attribution: ${a.own} lines by their own arms, ${a.logged} by a logged session id, ${a.heuristic} by a heuristic link (merge → review → ticket spawn, labelled)`,
+    `not attributable to an arm: ${a.reviews} review lines, ${a.merges} merge lines (${a.ambiguous} ambiguous links, ${a.none} none)`].join("\n");
+  return [head, table(cols, rows), foot, "_Intervals count lines as independent; lines cluster in sessions._"].join("\n\n");
+}
+
+/** The body of `## Router quality`. */
+export function renderRouterQuality(q: RouterQuality): string {
+  return [renderReviews(q), renderMerges(q), renderReverts(q), renderByArm(q)].join("\n\n");
 }
