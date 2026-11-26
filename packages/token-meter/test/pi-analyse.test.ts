@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -14,6 +14,7 @@ const jsonl = (rows: object[]) => rows.map((r) => JSON.stringify(r)).join("\n") 
 /** The world's four logs at their real paths under a fresh agent dir (one torn meter line). */
 function agentDir(edit: (w: ReturnType<typeof world>) => void = () => {}): string {
   const dir = mkdtempSync(join(tmpdir(), "pi-analyse-"));
+  dirs.push(dir); // removed with the git test repositories after the file's tests
   const w = world();
   edit(w);
   const put = (rel: string, body: string) => { mkdirSync(dirname(join(dir, rel)), { recursive: true }); writeFileSync(join(dir, rel), body); };
@@ -174,7 +175,7 @@ test("PA settings repos: a relative entry is ignored with one warning on stderr,
 
 // --- PA2-6: --repo and settings repos reach the revert analysis; no path reaches an output
 import { repoIdOf } from "../bin/repo-history.ts";
-import { cleanup, commit, git, repo, scratch } from "./git-kit.ts";
+import { cleanup, commit, dirs, git, repo, scratch } from "./git-kit.ts";
 
 /** An agent dir whose outcome log holds one merged line of the repository `r` (base..commit are its two commits). */
 function mergedWorld(r: string): string {
@@ -229,4 +230,4 @@ test("--check reads no repository: no git runs, no repository warning", () => {
   assert.ok(!r.stderr.includes("no repository root"), r.stderr);
 });
 
-test("cleanup of the git test repositories", () => { cleanup(); });
+after(cleanup);
