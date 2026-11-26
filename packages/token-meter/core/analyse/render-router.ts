@@ -3,6 +3,8 @@
 import { type CI, type Prop } from "../stats.ts";
 import { type E0Ratios, type E0Section, type E0Stratum } from "./e0.ts";
 import { type ArmRow, type Effect, type FactorsSection, type FactorTable } from "./router-arms.ts";
+import { type E1Section } from "./e1.ts";
+import { type OverlapRow } from "./overlap.ts";
 import { ci, f2, pc, table } from "./fmt.ts";
 
 const num = (n: number): string => (Number.isFinite(n) ? String(n) : "–");
@@ -61,4 +63,23 @@ export function renderFactors(s: FactorsSection): string {
   if (!s.tables.length && !s.notAnalysed.length) return `${head}\n\nno factor other than E0 in the period`;
   const na = s.notAnalysed.map((n) => `${n.factor}: unit ${n.unit} not analysed yet (${n.lines} lines)`);
   return [head, ...s.tables.map(factorTable), ...(na.length ? [na.join("\n")] : [])].join("\n\n");
+}
+
+const int = (n: number): string => (Number.isFinite(n) ? String(Math.round(n)) : "–");
+
+export function renderE1(s: E1Section): string {
+  const head = "### E1 re-prefill (local requests)";
+  const split = s.splitAt !== undefined ? `split at ${s.splitAt} (setting e1SplitAt)` : "no split date (setting e1SplitAt): one period";
+  if (!s.cells.length) return [head, split, "no local request with a numeric input in the period"].join("\n\n");
+  const rows = s.cells.map((c) => [c.period, c.version, c.followsOther ? "yes" : "no", String(c.requests), int(c.median), int(c.p90), share(c.large), int(c.promptMedian), pc(c.prefixReuse)]);
+  const cols = ["period", "routerVersion", "after another session", "requests", "uncached median", "uncached p90", "> 20k uncached (95% CI)", "prompt ms median", "prefix reuse"];
+  const cover = `timings (promptMs, genMs, cacheN, promptN) on ${s.coverage.map((c) => `${c.timed} of ${c.requests} requests (${c.period})`).join(", ")}`;
+  const caveat = "_After another session = the previous local request of the provider (end order, one slot) has another session id. Before/after, not randomized: the periods differ in workload too. Intervals count requests as independent; requests cluster in sessions._";
+  return [head, split, table(cols, rows), cover, caveat].join("\n\n");
+}
+
+export function renderOverlap(rows: readonly OverlapRow[]): string {
+  const head = "### Overlap with pi-economics designs (R24)";
+  if (!rows.length) return `${head}\n\nno session is in both a router factor and a pi-economics design`;
+  return [head, table(["factor=level", "design", "arm", "sessions"], rows.map((r) => [r.arm, r.design, r.designArm, String(r.sessions)]))].join("\n\n");
 }

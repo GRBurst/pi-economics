@@ -1,0 +1,25 @@
+### E1 re-prefill (local requests)
+
+split at 2026-10-05 (setting e1SplitAt)
+
+| period | routerVersion | after another session | requests | uncached median | uncached p90 | > 20k uncached (95% CI) | prompt ms median | prefix reuse |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| before | 0.8.0 | yes | 6 | 19000 | 23500 | 50% (19% – 81%) | 1000 | 82% |
+| before | 0.8.0 | no | 12 | 9500 | 17000 | 0% (0% – 24%) | 1300 | 84% |
+| after | 0.9.0 | yes | 8 | 7500 | 13500 | 0% (0% – 32%) | – | – |
+| after | 0.9.0 | no | 10 | 7500 | 13500 | 0% (0% – 28%) | 1200 | 83% |
+
+timings (promptMs, genMs, cacheN, promptN) on 18 of 18 requests (before), 10 of 18 requests (after)
+
+_After another session = the previous local request of the provider (end order, one slot) has another session id. Before/after, not randomized: the periods differ in workload too. Intervals count requests as independent; requests cluster in sessions._
+
+### Overlap with pi-economics designs (R24)
+
+| factor=level | design | arm | sessions |
+| --- | --- | --- | --- |
+| E0=as-used | v4 | +-- | 1 |
+| E13=16k | v3 | --- | 1 |
+| E13=16k | v4 | -+- | 1 |
+| E2=small | v3 | --- | 1 |
+| E2=small | v4 | +-- | 1 |
+| E2=small | v4 | -+- | 1 |

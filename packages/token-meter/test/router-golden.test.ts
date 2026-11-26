@@ -1,4 +1,4 @@
-// PA1-10 (the E0 and factor sections of `## Router arms`): the rendered text of fixed fixtures equals test/golden/router-*.txt byte
+// PA1-10 (the E0, factor, E1 and overlap sections of `## Router arms`): the rendered text of fixed fixtures equals test/golden/router-*.txt byte
 // for byte, plus literal assertions on the lines the goldens must not lose (the G2 label, `$ not measurable`, the empty states).
 // A mismatch fails with the actual text on one `GOLDEN-ACTUAL <name> <json>` line, which is what the golden file is made from; the
 // test never writes a golden.
@@ -9,7 +9,9 @@ import { e0 } from "../core/analyse/e0.ts";
 import { factorsSection } from "../core/analyse/router-arms.ts";
 import { type Snapshots } from "../core/analyse/router-sessions.ts";
 import { type SessionUnit } from "../core/analyse/router-units.ts";
-import { renderE0, renderFactors } from "../core/analyse/render-router.ts";
+import { e1, type E1Req } from "../core/analyse/e1.ts";
+import { overlap } from "../core/analyse/overlap.ts";
+import { renderE0, renderE1, renderFactors, renderOverlap } from "../core/analyse/render-router.ts";
 import { su, task } from "./router-kit.ts";
 
 const snaps = (o: Partial<Snapshots> = {}): Snapshots => ({ sessions: [], armsDisagree: [], lmDisagree: [], e0Contradict: [], malformed: 0, ...o });
@@ -108,4 +110,40 @@ test("factors: a table whose $ is not measurable prints '–' in its $ cells and
 
 test("factors: nothing but E0 is an empty-state line that does not start with `_no `", () => {
   assert.equal(renderFactors(factorsSection([], [])), "### Factors\n\nno factor other than E0 in the period");
+});
+
+// ---- E1 and overlap
+/** Local requests: `n` per (period, version, followsOther) cell, uncached input growing from `input` in steps of 1500, timings on those with `timed`. */
+const e1Reqs = (period: E1Req["period"], version: string, followsOther: boolean, n: number, input: number, timed: boolean): E1Req[] =>
+  Array.from({ length: n }, (_, i) => ({ ts: `2026-10-0${1 + (i % 9)}T10:00:00.000Z`, period, version, followsOther, input: input + 1500 * i, timed,
+    ...(timed ? { promptMs: 800 + 100 * i, genMs: 300, cacheN: 4000 + 200 * i, promptN: 1000 } : {}) }));
+const split = (): E1Req[] => [
+  ...e1Reqs("before", "0.8.0", false, 12, 2000, true), ...e1Reqs("before", "0.8.0", true, 6, 16000, true),
+  ...e1Reqs("after", "0.9.0", false, 10, 1500, true), ...e1Reqs("after", "0.9.0", true, 8, 3000, false),
+];
+const noSplit = (): E1Req[] => [...e1Reqs("all", "0.8.0", false, 7, 2000, true), ...e1Reqs("all", "0.8.0", true, 5, 12000, false)];
+const designs = [{ sessionId: "s1", design: "v4", arm: "+--" }, { sessionId: "s2", design: "v4", arm: "-+-" }, { sessionId: "s2", design: "v3", arm: "---" }];
+const snapOf = (id: string, arms: Record<string, string>) => ({ id, ts: "", profile: "local-first", version: "0.8.0", arms });
+
+test("e1: cells of period × routerVersion × after-another-session, the timing coverage and the caveat render to router-e1.txt with the overlap", () => {
+  const ov = overlap(snaps({ sessions: [snapOf("s1", { E2: "small", E0: "as-used" }), snapOf("s2", { E2: "small", E13: "16k" }), snapOf("s3", { E2: "large" })] }), designs);
+  golden("router-e1", [renderE1(e1(split(), "2026-10-05")), renderOverlap(ov)].join("\n\n"));
+});
+
+test("e1: without a split date there is one period and the text says which setting sets it", () => {
+  const t = renderE1(e1(noSplit())).split("\n");
+  assert.ok(t.includes("no split date (setting e1SplitAt): one period"));
+  assert.ok(t.some((l) => l.startsWith("| all | 0.8.0 | no | 7 |")));
+  assert.ok(renderE1(e1(split(), "2026-10-05")).split("\n").includes("split at 2026-10-05 (setting e1SplitAt)"));
+});
+
+test("e1: timing coverage per period and the not-randomized caveat; no local request is an empty-state line", () => {
+  const t = renderE1(e1(split(), "2026-10-05")).split("\n");
+  assert.ok(t.includes("timings (promptMs, genMs, cacheN, promptN) on 18 of 18 requests (before), 10 of 18 requests (after)"));
+  assert.ok(t.some((l) => l.startsWith("_After another session = the previous local request of the provider (end order, one slot) has another session id.")));
+  assert.equal(renderE1(e1([])), "### E1 re-prefill (local requests)\n\nno split date (setting e1SplitAt): one period\n\nno local request with a numeric input in the period");
+});
+
+test("overlap: an empty overlap is an empty-state line that does not start with `_no `", () => {
+  assert.equal(renderOverlap([]), "### Overlap with pi-economics designs (R24)\n\nno session is in both a router factor and a pi-economics design");
 });
