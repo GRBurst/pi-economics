@@ -41,10 +41,19 @@ test("repoId: an exported GIT_DIR of another repository does not redirect", () =
   try { assert.equal(repoIdOf(b), want); } finally { if (saved === undefined) delete process.env.GIT_DIR; else process.env.GIT_DIR = saved; }
 });
 
-test("gitEnv: the variables that redirect git are removed; the system configuration is off", () => {
-  const e = gitEnv({ PATH: "p", GIT_DIR: "x", GIT_WORK_TREE: "x", GIT_INDEX_FILE: "x", GIT_OBJECT_DIRECTORY: "x", GIT_ALTERNATE_OBJECT_DIRECTORIES: "x" });
-  assert.deepEqual(Object.keys(e).sort(), ["GIT_CONFIG_NOSYSTEM", "PATH"]);
-  assert.equal(e.GIT_CONFIG_NOSYSTEM, "1");
+test("gitEnv: every GIT_* variable is removed (redirects, injected config, replace refs); no system config, no lazy fetch, no prompt", () => {
+  const e = gitEnv({ PATH: "p", HOME: "h", GIT_DIR: "x", GIT_WORK_TREE: "x", GIT_INDEX_FILE: "x", GIT_OBJECT_DIRECTORY: "x", GIT_ALTERNATE_OBJECT_DIRECTORIES: "x", GIT_COMMON_DIR: "x",
+    GIT_CONFIG_PARAMETERS: "'log.showsignature'='true'", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "log.showSignature", GIT_CONFIG_VALUE_0: "true", GIT_REPLACE_REF_BASE: "x", GIT_CONFIG_NOSYSTEM: "0", GIT_NO_LAZY_FETCH: "0" });
+  assert.deepEqual(Object.keys(e).sort(), ["GIT_CONFIG_NOSYSTEM", "GIT_NO_LAZY_FETCH", "GIT_TERMINAL_PROMPT", "HOME", "PATH"]);
+  assert.deepEqual([e.GIT_CONFIG_NOSYSTEM, e.GIT_NO_LAZY_FETCH, e.GIT_TERMINAL_PROMPT], ["1", "1", "0"]);
+});
+
+test("history: config injected through the environment (GIT_CONFIG_COUNT) does not reach git", () => {
+  const d = repo([["a.txt", "1\n"]]), base = sha(d, "HEAD"), gpg = fakeGpg(), s = signedCommit(d, gpg, "a.txt", "2\n");
+  const saved = { ...process.env };
+  Object.assign(process.env, { GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: "gpg.program", GIT_CONFIG_VALUE_0: gpg, GIT_CONFIG_KEY_1: "log.showSignature", GIT_CONFIG_VALUE_1: "true" });
+  try { assert.deepEqual(realGit(d, ["config", "--get", "gpg.program"]).stdout, ""); assert.deepEqual(one(d).range(base, s)?.map((c) => c.sha), [s]); }
+  finally { for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k]; }
 });
 
 const sha = (d: string, rev: string) => git(d, "rev-parse", rev).trim();

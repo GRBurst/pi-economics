@@ -5,12 +5,13 @@ import { type Clone, type Commit, type RepoHistory } from "../core/analyse/rever
 
 export type Git = (cwd: string, args: string[], input?: string) => { status: number | null; stdout: string };
 
-// `git -C <dir>` finds an enclosing repository and obeys these variables (P7).
-const SCRUB = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"];
+// `git -C <dir>` obeys GIT_* variables (P7): they redirect the repository (GIT_DIR, GIT_COMMON_DIR), inject config (GIT_CONFIG_PARAMETERS,
+// GIT_CONFIG_COUNT) or alter history (GIT_REPLACE_REF_BASE). Every one is dropped. A partial clone would fetch missing blobs (network, a
+// credential prompt): no lazy fetch, no prompt.
 export const gitEnv = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => {
-  const e: NodeJS.ProcessEnv = { ...env, GIT_CONFIG_NOSYSTEM: "1" };
-  for (const k of SCRUB) delete e[k];
-  return e;
+  const e: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(env)) if (!k.startsWith("GIT_")) e[k] = v;
+  return { ...e, GIT_CONFIG_NOSYSTEM: "1", GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" };
 };
 
 // A user's or repository's config must not change what a command prints: gpg lines before each commit (log.showSignature), a pager.
