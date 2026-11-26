@@ -119,7 +119,7 @@
     {
       f = "packages/token-meter/LOGS.md";
       ls = logs;
-      headings = [];
+      headings = ["### Analysis: router arms (PA-1)" "### Analysis: router quality (PA-2)"];
       terms = ["quota waiter"];
     }
   ];

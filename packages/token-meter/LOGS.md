@@ -805,6 +805,66 @@ as "not measurable", never as a number.
   if the router names it differently): until it does the report says "agreement: not measurable", never a rate.
 - **Qwen share of tasks** is the share of routed tasks *planned* on `qwen`; the report states no target for it.
 
+### Analysis: router arms (PA-1)
+
+The report's `## Router arms` (JSON `routerArms`) reads task-router ≥ 0.3.0's `session` lines (*Version 2* above); nothing is
+inferred for older logs.
+
+- **Unit** = a main session with a `session` line. Its **snapshot** is the first `session` line over the whole log (a session begun
+  before `--since` keeps it); costs and tasks come from the period's lines. Parent links (`sessionId` → `parentSessionId`, from
+  meter and spawn lines, whole log) give the session tree; cost of a session = the API-equivalent $ of the meter lines in its tree
+  plus local hours × the provider's `plans` rate, converted with `currency.rates`. A forced spawn (a `forced: true` spawn, its
+  subtree) is left out of E0 and the factor tables and counted on the `left out` line.
+- **Listed.** A factor is analysed only in the sessions (session-unit factors) or tasks (child-unit factors, the spawn line's `arms`)
+  that list it; an absent entry is never read as the default level. Sessions whose `session` lines disagree on `arms` are left out.
+  Strata (`profile`) are never pooled.
+- **Task** = a routed spawn with a verdict slot (no ticket spawn: a merge overseer or fixer has none; its cost stays in its session).
+  **Accepted** = the parent accepted it ∧ its last `check` line passed ∧ no spot review (`role: spot`, `of`: router fields not in 0.3.0)
+  asked for a revision. Acceptance among **router-checked** tasks (a check or a spot review exists) is shown beside it.
+- **$ not measurable.** When a table's local cost cannot be converted (no `plans` rate, no `currency.rates` entry, local requests
+  without `durationMs`), its $ cells and $ ratios print "–": dropping local cost would make the arm using local members cheaper by
+  construction. Acceptance cells stay.
+- **E0** (cloud-first only): `E0=cloud-only` vs `E0=as-used` sessions, $/session, $/accepted and acceptance as ratios of sums with a
+  95% cluster bootstrap (2000 draws, seed 1; sessions resampled, tasks only as sums inside them). Ratios as-used ÷ cloud-only carry the
+  bootstrap's dropped draws. The G2 line reads the acceptance ratio's interval against 0.9 (lower bound ≥ 0.9 met, upper bound < 0.9
+  not met, else undecided; fewer than 5 sessions with judged tasks: undecided) and says it is the floor applied to cloud-first as
+  used, not the local-first vs cloud-only comparison. σ of ln cost (pooled within arms), the ICC of tasks in sessions (one-way ANOVA,
+  clipped to [0, 1]), the cluster size m̃, the design effect 1 + (m̃ − 1)ρ (1 when every session has one task) and the n per arm for a
+  25% cost difference and for acceptance falling to 0.9× (α 0.05, power 0.8) are printed.
+- **Allocation.** Sessions are blocked by `cloudOnlyShare` when every E0 session of the stratum carries it (read when the router
+  writes it, not in 0.3.0), else by `routerVersion`. A permutation χ² test (2000 draws, seed 1) of the block × arm table flags
+  unequal allocation (p < 0.05, ≥ 2 blocks of ≥ 10 sessions); then the ratios per block with ≥ 5 sessions per arm are printed.
+- **Factors.** Per factor, stratum and unit: levels in curve order (numeric levels by value, `unbounded` last), $/unit, $/accepted,
+  acceptance, the effect on $/accepted against the first level of the locked `FACTORS` list, and a frontier mark on point estimates.
+  A review-unit factor is listed as not analysed (its events do not exist before router R2).
+- **E1** (re-prefill of local requests). A local request *follows another session* when the previous local request of its provider
+  in end order (`ts`, one llama slot) has another session id. Cells: period (setting `e1SplitAt`) × `routerVersion` × follows,
+  with the uncached input median and p90 (nearest rank), the share above 20k with a Wilson interval, the prompt time median and
+  the prefix reuse where timings exist. Before/after, not randomized.
+- **Overlap** lists the sessions that are in both a router factor level and a pi-economics design arm.
+
+### Analysis: router quality (PA-2)
+
+The report's `## Router quality` (JSON `routerQuality`) reads the router's `review` and `merge` lines.
+
+- **Reviews.** One `review` line is one overseer attempt with its own `rv-…` id. A **review run** is an attempt-1 line; a line with
+  `attempt` ≥ 2 is a fallback attempt. First-attempt approve rate = approve ÷ review runs (Wilson interval); `inconsistent` verdicts
+  are counted. Roles in the router's `ROLES` order, then others (`spot`) by name.
+- **Merges.** A branch is an episode: the lines of one (`repoId`, else `repo`; `taskId` = branch), closed by a `merged` line (a
+  reused branch name starts a new one). Reported: requests per outcome and reason, branches, merged branches, merged on the first request, requests per merged branch.
+- **Reverts within 7 days.** A `merged` line with `base`, `commit`, `target` and `repoId` is looked up by `repoId` in the checkouts
+  named by the setting `repos` and `pi-analyse --repo` (read-only git: `rev-list`, `log`, `merge-base`, `diff-tree`, `patch-id`,
+  `rev-parse`; a path is accepted only at a repository root, and never printed). It is `reverted` when a commit on the local target
+  branch committed within 7 days after the merge says `This reverts commit <sha>` of a commit of `base..commit`, or has the inverse
+  patch id of such a commit or of the whole range; `clean` when none and the 7 days are over at the analysis time; `pending` before.
+  Not measurable: no base or repoId, repository not configured, commits unknown, not on the target branch (a reset or force-push
+  looks revert-like: printed beside the rate). Rate = reverted ÷ (reverted + clean), Wilson interval.
+- **By arm.** A review or merge line is attributed to the arms of its own `arms` (local-first), else to the arms of its session's
+  snapshot, E0 included. The session is the line's `sessionId` when the router writes it (read when present, not in 0.3.0: link
+  `logged`); else a labelled **heuristic**: a merge takes its review's link (`reviewId`), a review the one session whose ticket
+  spawn of its role and member started inside [`ts` − `durationMs`, `ts`]; two sessions are `ambiguous`, none is `none`. Cells with
+  heuristic lines say `(heuristic: n)`; the footer counts lines by source and those that cannot be attributed.
+
 ## Data contract (`pi-analyse --check`)
 
 Required = the **required** column above, per event (the outcome log's: `docs/outcome-log.md` of the router); plus two relational rules the joins
@@ -840,3 +900,10 @@ every report section has data.
 - Until 2026-10-27, a warm sent while a turn streamed (pi ≥ 1.4) left a `warming` line
   without usage carrying the TURN's headers and `ts`, and the turn line took the warm's
   headers or none (no `q5h`); the warm's own `cache_warm` usage got no line.
+- **Router arms and quality** (`pi-analyse`): E1 assumes one llama slot (`parallel = 1`: end order is processing order); with parallel
+  slots "after another session" is approximate until the router logs its queue. E0 is cloud-first only; the local-first vs cloud-only
+  comparison is cross-profile, not randomized, and not defined. Intervals count requests, review runs and merges as independent;
+  they cluster in sessions. Until the router writes `sessionId` on its review and merge lines, their session is a labelled
+  heuristic (or none); until it writes `cloudOnlyShare`, E0 is blocked by `routerVersion` only and the report says so (the share
+  stays the owner's commitment, fixed during E0). The local target ref may lag the remote (`not on target` hides reverts: fetch
+  first). Partial manual undos are not detected as reverts.
