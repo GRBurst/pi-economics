@@ -111,6 +111,15 @@ test("task: session is the root of the parent; cost is the child's subtree (gran
   assert.equal(t.exact, true);
 });
 
+test("task: a routed task nested in another is its own unit: its lines count to it only, never twice (M8)", () => {
+  const meter = [work("c1", 1), { ...work("c2", 2), parentSessionId: "c1" }, { ...work("g2", 4), parentSessionId: "c2" }, { ...work("g1", 8), parentSessionId: "c1" }];
+  const out = [spawn("outer", "c1"), spawn("inner", "c2", { parentSessionId: "c1" }), verdict("outer", "accepted"), verdict("inner", "accepted")];
+  const u = byId(units(meter, out));
+  assert.equal(u.outer.cost, 1 + 8, "its own lines and its non-task grandchild's");
+  assert.equal(u.inner.cost, 2 + 4);
+  assert.equal(u.inner.session, "m", "both belong to the main session");
+});
+
 test("task: arms are the spawn's own (child-unit factors); a spawn without arms lists none", () => {
   const u = byId(units([], [spawn("a", "ca", { arms: ["E13=16k", "bad"] }), spawn("b", "cb")]));
   assert.deepEqual(u.a.arms, { E13: "16k" });

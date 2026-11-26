@@ -819,6 +819,8 @@ inferred for older logs.
   that list it; an absent entry is never read as the default level. Sessions whose `session` lines disagree on `arms` are left out.
   Strata (`profile`) are never pooled.
 - **Task** = a routed spawn with a verdict slot (no ticket spawn: a merge overseer or fixer has none; its cost stays in its session).
+  Its cost is its child's subtree without the subtrees of routed tasks nested in it: each nested task is its own unit, and no line
+  counts in two tasks.
   **Accepted** = the parent accepted it ∧ its last `check` line passed ∧ no spot review (`role: spot`, `of`: router fields not in 0.3.0)
   asked for a revision. Acceptance among **router-checked** tasks (a check or a spot review exists) is shown beside it.
 - **$ not measurable.** When a table's local cost cannot be converted (no `plans` rate, no `currency.rates` entry, local requests

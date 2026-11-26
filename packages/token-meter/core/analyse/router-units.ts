@@ -39,13 +39,18 @@ const since = (e: any, spawnTs: string): boolean => Date.parse(e.ts) >= Date.par
 
 /**
  * One unit per routed task (taskRows cls "routed"), but a forced spawn and a ticket spawn (overseer, fixer: no verdict slot, their cost stays in the
- * session). Verdict, check (the last one since the spawn) and spot review (R2 forward fixture: `role: "spot"`, `of`) as in spec §2.
+ * session). Verdict, check (the last one since the spawn) and spot review (R2 forward fixture: `role: "spot"`, `of`) as in spec §2. Cost: the
+ * child's subtree without the subtrees of routed tasks nested in it (each is its own unit).
  */
 export function taskUnits(meter: readonly any[], outcomes: readonly any[], tree: Tree, plans: Plans, rates: Readonly<Record<string, number>>): TaskUnit[] {
   const rows = taskRows([...meter], [...outcomes]).filter((r) => r.cls === "routed" && r.spawn.forced !== true && r.spawn.ticket === undefined);
   const children = new Set(rows.map((r) => r.spawn.sessionId).filter((s) => typeof s === "string"));
-  const lines = new Map<string, any[]>(); // child session → the meter lines of its subtree
-  for (const l of meter) if (typeof l?.sessionId === "string") for (const s of tree.chain(l.sessionId)) if (children.has(s)) push(lines, s, l);
+  // child session → the meter lines of its subtree, but those of a routed task nested in it: a line counts to its nearest task (M8), never twice
+  const lines = new Map<string, any[]>();
+  for (const l of meter) {
+    const s = typeof l?.sessionId === "string" ? tree.chain(l.sessionId).find((x) => children.has(x)) : undefined;
+    if (s !== undefined) push(lines, s, l);
+  }
   const checksOf = new Map<unknown, any[]>(), spotsOf = new Map<unknown, any[]>(); // indexed once: by taskId, by `of`
   for (const x of outcomes) {
     if (x?.event === "check") push(checksOf, x.taskId, x);
