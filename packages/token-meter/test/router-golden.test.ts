@@ -230,3 +230,45 @@ test("quality: the revert line, the gaps line and the attribution footer carry t
   assert.ok(lines.includes("attribution: 3 lines by their own arms, 3 by a logged session id, 3 by a heuristic link (merge → review → ticket spawn, labelled)"));
   assert.ok(lines.includes("_Intervals count lines as independent; lines cluster in sessions._"));
 });
+
+// ---- M6: the whole `## Router arms` body from log lines (outcome and meter lines through analyse), not from hand-made units
+import { analyse } from "../core/analyse.ts";
+import { turn } from "./world.ts";
+
+const lAt = (m: number) => iso(T0 + m * MIN);
+const lSession = (id: string, m: number, profile: string, arms: string[] | undefined, extra: Record<string, unknown> = {}) =>
+  ({ v: 2, ts: lAt(m), event: "session", taskId: id, profile, mainModel: "m", startSet: false, routerVersion: "0.3.0", ...(arms ? { arms } : {}), ...extra });
+const lSpawn = (taskId: string, child: string, parent: string, m: number, extra: Record<string, unknown> = {}) =>
+  ({ v: 2, ts: lAt(m), event: "spawn", taskId, cardHash: "h", kind: "implement", workerTier: "qwen", workerEffort: "high", base: "qwen", importance: "normal", reasons: [], sessionId: child, parentSessionId: parent, ...extra });
+const lVerdict = (taskId: string, m: number, verdict = "accepted") => ({ v: 1, ts: lAt(m), event: "verdict", taskId, verdict, note: "" });
+const lCheck = (taskId: string, m: number, exit: number) => ({ v: 2, ts: lAt(m), event: "check", taskId, exit });
+const lTurn = (id: string, m: number, usd: number, parent?: string) => turn(id, T0 + m * MIN, { costUsd: usd, ...(parent ? { parentSessionId: parent } : {}) });
+
+/** E0 cloud-only (co1: one routed task, checked) and as-used (au1: a routed task, a forced spawn, a merge overseer's ticket spawn); a local-first
+ *  session listing E2 whose tasks list E13 on their spawn lines; a legacy local-mode session. */
+function armsLogs() {
+  const outcomes = [
+    lSession("co1", 0, "cloud-first", ["E0=cloud-only"], { localMembers: "off" }), lSpawn("t1", "k1", "co1", 1), lCheck("t1", 2, 0), lVerdict("t1", 3),
+    lSession("au1", 10, "cloud-first", ["E0=as-used"], { localMembers: "on" }), lSpawn("t2", "k2", "au1", 11), lVerdict("t2", 12, "rejected"),
+    lSpawn("tf", "kf", "au1", 13, { forced: true }), lSpawn("ov", "ko", "au1", 14, { kind: "overseer", ticket: "merge", workerMember: "opus" }),
+    lSession("lf", 20, "local-first", ["E2=small"]), lSpawn("t3", "k3", "lf", 21, { arms: ["E13=16k"] }), lVerdict("t3", 22),
+    lSpawn("t4", "k4", "lf", 23, { arms: ["E13=32k"] }), lVerdict("t4", 24), lCheck("t4", 24, 1),
+    lSession("old", 30, "local-mode", undefined),
+  ];
+  const meter = [lTurn("co1", 0, 4), lTurn("k1", 1, 1, "co1"), lTurn("au1", 10, 2), lTurn("k2", 11, 0.5, "au1"), lTurn("kf", 13, 7, "au1"), lTurn("ko", 14, 3, "au1"),
+    lTurn("lf", 20, 1), lTurn("k3", 21, 0.25, "lf"), lTurn("k4", 23, 0.75, "lf"), lTurn("old", 30, 5)];
+  return { meter, outcomes, assignments: [], guards: [] };
+}
+
+test("arms from log lines: child-unit factors from spawn arms, a forced and a ticket spawn in an E0 session, a local-mode session render to router-logs.txt (M6)", () => {
+  const text = renderRouterArms(analyse(armsLogs()).routerArms);
+  golden("router-logs", text);
+  const lines = text.split("\n");
+  assert.ok(lines.includes("left out: 0 sessions whose session lines disagree on arms, 1 forced spawns (7.00 $)"));
+  assert.ok(lines.some((l) => l.startsWith("| cloud-only | 1 | 1 | 5.00 | 5.00 | 100% | 100% | 100% | 0 (0.00 $) |")), "co1: its task's cost in the session, router-checked");
+  assert.ok(lines.some((l) => l.startsWith("| as-used | 1 | 1 | 5.50 | – | 0% | – | 0% | 1 (7.00 $) |")), "au1: the overseer's 3 $ stay in it, the forced 7 $ do not; the ticket spawn is no task");
+  assert.ok(lines.includes("#### E13 (unit child, profile local-first)"));
+  assert.ok(lines.some((l) => l.startsWith("| 16k | 1 | 1 | 0.25 | 0.25 | 100% |")));
+  assert.ok(lines.some((l) => l.startsWith("| 32k | 1 | 1 | 0.75 | – | 0% | 0% | 100% |")), "a failed check: not accepted");
+  assert.ok(!lines.some((l) => l.includes("local-mode")), "a local-mode session is in no table");
+});

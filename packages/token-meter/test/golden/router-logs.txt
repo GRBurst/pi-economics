@@ -1,0 +1,55 @@
+_Units: main sessions with a `session` line (task-router ≥ 0.3.0). A factor counts only in the sessions or tasks whose `arms` list it; strata (profile) are never pooled. Accepted = the parent accepted it, the router's check (if any) passed and no spot review asked for a revision. Cost = API-equivalent $ plus local hours × rate in USD (a table with local cost that cannot be converted prints no $)._
+
+left out: 0 sessions whose session lines disagree on arms, 1 forced spawns (7.00 $)
+
+### E0 (cloud-only reference)
+
+#### profile cloud-first
+
+| arm | sessions | tasks | $/session (95% CI) | $/accepted (95% CI) | acceptance (95% CI) | acceptance, router-checked only (95% CI) | router-checked | forced |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| cloud-only | 1 | 1 | 5.00 | 5.00 | 100% | 100% | 100% | 0 (0.00 $) |
+| as-used | 1 | 1 | 5.50 | – | 0% | – | 0% | 1 (7.00 $) |
+
+as-used ÷ cloud-only: $/session ×1.10; $/accepted –; acceptance ×0.00
+as-used ≥ 0.9× cloud-only (G2's floor, applied to cloud-first as used; not the local-first vs cloud-only comparison): undecided
+bootstrap draws dropped: 2000
+σ(ln $): session – (n 2), task – (n 2); ICC within sessions: cost –, acceptance –; cluster size m̃ 1.00; design effect: cost 1.00, acceptance 1.00
+n per arm: to detect a 25% cost difference – sessions or – tasks; to detect acceptance 100% falling to 0.9×: 74 tasks (power 0.8; not the power of the G2 reading)
+
+| routerVersion | cloud-only | as-used | share cloud-only (95% CI) |
+| --- | --- | --- | --- |
+| 0.3.0 | 1 | 1 | 50% (9% – 91%) |
+
+cloudOnlyShare is not in the log: the owner keeps it fixed during E0 (Q2); blocks are routerVersions
+
+left out of E0: 0 sessions whose lines disagree on localMembers, 0 whose E0 arm contradicts localMembers
+
+### Factors
+
+#### E2 (unit session, profile local-first)
+
+| level | units | sessions | $/unit | $/accepted (95% CI) | acceptance (95% CI) | acceptance, router-checked only (95% CI) | router-checked | $/accepted vs standard (95% CI) | frontier |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| small | 1 | 1 | 2.00 | 2.00 | 50% | 0% | 50% | – | yes |
+
+reference standard has no units
+
+#### E13 (unit child, profile local-first)
+
+| level | units | sessions | $/unit | $/accepted (95% CI) | acceptance (95% CI) | acceptance, router-checked only (95% CI) | router-checked | $/accepted vs unbounded (95% CI) | frontier |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 16k | 1 | 1 | 0.25 | 0.25 | 100% | – | 0% | – | yes |
+| 32k | 1 | 1 | 0.75 | – | 0% | 0% | 100% | – | – |
+
+reference unbounded has no units
+
+### E1 re-prefill (local requests)
+
+no split date (setting e1SplitAt): one period
+
+no local request with a numeric input in the period
+
+### Overlap with pi-economics designs (R24)
+
+no session is in both a router factor and a pi-economics design
