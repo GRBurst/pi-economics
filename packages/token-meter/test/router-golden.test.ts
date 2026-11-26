@@ -281,3 +281,8 @@ test("arms from log lines: child-unit factors from spawn arms, a forced and a ti
   assert.ok(lines.some((l) => l.startsWith("| 32k | 1 | 1 | 0.75 | – | 0% | 0% | 100% |")), "a failed check: not accepted");
   assert.ok(!lines.some((l) => l.includes("local-mode")), "a local-mode session is in no table");
 });
+
+test("the package's analyse module exports every router renderer, renderRouterArms included", async () => {
+  const api: Record<string, unknown> = await import("../core/analyse.ts");
+  for (const f of ["renderE0", "renderE1", "renderFactors", "renderOverlap", "renderRouterArms", "renderRouterQuality"]) assert.equal(typeof api[f], "function", f);
+});
