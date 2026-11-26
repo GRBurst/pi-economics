@@ -17,8 +17,7 @@ n per arm: to detect a 25% cost difference 3 sessions or 43 tasks; to detect acc
 | 0.1 | 1 | 15 | 6% (1% – 28%) |
 | 0.3 | 6 | 6 | 50% (25% – 75%) |
 
-[allocation differs between share blocks (p = 0.021): the pooled ratios mix periods]
-[blocked: per block the ratios of the line above]
+allocation differs between share blocks (p = 0.021): the pooled ratios mix periods
 blocked 0.3: as-used ÷ cloud-only: $/session ×0.70 (0.62 – 0.78); $/accepted ×0.84 (0.72 – 0.99); acceptance ×0.83 (0.72 – 0.94)
 
 left out of E0: 1 sessions whose lines disagree on localMembers, 2 whose E0 arm contradicts localMembers

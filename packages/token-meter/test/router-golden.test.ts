@@ -70,11 +70,21 @@ test("e0: a stratum whose local cost is not in $ prints `$ not measurable` with 
 
 test("e0: the allocation line and the block lines only where the allocation is flagged; without cloudOnlyShare the log says so", () => {
   const a = renderE0(e0(withShare(), snaps())).split("\n"), b = renderE0(e0(noShare(), snaps())).split("\n");
-  assert.ok(a.some((l) => l.startsWith("[allocation differs between share blocks (p = ")));
-  assert.ok(a.includes("[blocked: per block the ratios of the line above]"));
+  assert.ok(a.includes("allocation differs between share blocks (p = 0.021): the pooled ratios mix periods"));
+  assert.ok(a.some((l) => l.startsWith("blocked 0.3: as-used ÷ cloud-only: $/session ×")));
+  assert.ok(!a.some((l) => l.startsWith("[")), "plain text: the spec's brackets mark optional lines");
+  assert.ok(!a.some((l) => l.startsWith("blocked: per block")), "no placeholder line");
   assert.ok(!a.some((l) => l.startsWith("cloudOnlyShare is not in the log")));
   assert.ok(b.includes("cloudOnlyShare is not in the log: the owner keeps it fixed during E0 (Q2); blocks are routerVersions"));
-  assert.ok(!b.some((l) => l.startsWith("[allocation differs")));
+  assert.ok(!b.some((l) => l.includes("allocation differs")));
+});
+
+test("e0: a flagged allocation without a block of 5 sessions per arm prints no blocked line; a p below 0.001 reads p < 0.001", () => {
+  const us = [...e0Sessions("cloud-only", 1, { base: 6, share: 0.1, prefix: "pc" }), ...e0Sessions("as-used", 14, { base: 4, share: 0.1, prefix: "pa" }),
+    ...e0Sessions("cloud-only", 14, { base: 6, share: 0.9, prefix: "qc" }), ...e0Sessions("as-used", 1, { base: 4, share: 0.9, prefix: "qa" })];
+  const t = renderE0(e0(us, snaps())).split("\n");
+  assert.ok(t.includes("allocation differs between share blocks (p < 0.001): the pooled ratios mix periods"), t.join("\n"));
+  assert.ok(!t.some((l) => l.startsWith("blocked")));
 });
 
 test("e0: no E0 session is an empty-state line that does not start with `_no `", () => {

@@ -10,7 +10,7 @@ import { type RouterQuality } from "./router-quality.ts";
 import { ci, f2, pc, table } from "./fmt.ts";
 
 const num = (n: number): string => (Number.isFinite(n) ? String(n) : "–");
-const pvalue = (p: number): string => (p < 0.001 ? "< 0.001" : p.toFixed(3));
+const pvalue = (p: number): string => (p < 0.001 ? "p < 0.001" : `p = ${p.toFixed(3)}`);
 /** `mean (lo – hi)`; the interval is left off below the minimum n (NaN bounds); an unbounded upper bound is ∞. */
 const cell = (c: CI, f: (n: number) => string, withCi = true): string => (withCi && Number.isFinite(c.lo) ? `${f(c.mean)} (${f(c.lo)} – ${c.hi === Infinity ? "∞" : f(c.hi)})` : f(c.mean));
 const dollars = (c: CI): string => cell(c, f2);
@@ -33,7 +33,8 @@ function stratumLines(s: E0Stratum): string {
   const alloc = table([s.blockedBy, "cloud-only", "as-used", "share cloud-only (95% CI)"], s.blocks.map((b) => [b.block, String(b.cloudOnly), String(b.asUsed), share(b.share)]));
   const after: string[] = [];
   if (s.allocationFlag) {
-    after.push(`[allocation differs between ${s.blockedBy} blocks (p = ${pvalue(s.allocationP!)}): the pooled ratios mix periods]`, "[blocked: per block the ratios of the line above]");
+    // Plain text (the spec's brackets mark optional lines); a block line only for a block with ratios (≥ 5 sessions per arm).
+    after.push(`allocation differs between ${s.blockedBy} blocks (${pvalue(s.allocationP!)}): the pooled ratios mix periods`);
     for (const b of s.blocks) if (b.ratios) after.push(`blocked ${b.block}: ${ratios(b.ratios)}`);
   }
   if (s.blockedBy === "routerVersion") after.push("cloudOnlyShare is not in the log: the owner keeps it fixed during E0 (Q2); blocks are routerVersions");
