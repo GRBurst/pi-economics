@@ -12,7 +12,7 @@ import { guards, type GuardsSection } from "./guards.ts";
 import { quality, type QualitySection } from "./quality.ts";
 import { leverStates, levers, type LeversSection } from "./levers.ts";
 import { budget, type BudgetSection } from "./budget.ts";
-import { routerArms, routerQualitySection, type RouterArms } from "./router-section.ts";
+import { routerArms, routerBase, routerQualitySection, type RouterArms } from "./router-section.ts";
 import { type RouterQuality } from "./router-quality.ts";
 import { type Plans } from "../plans.ts";
 
@@ -46,6 +46,7 @@ export function analyse(all: Logs, period: Period = {}): Analysis {
   const bud = budget(meter, all.plans, all.currencyRates);
   const fits = fitsOf(meter, all.plans, bud);
   const designs = experiment(meter, all.assignments, all.expSettings, all.plans, leverStates(all.meter, period), fits, all.currencyRates);
+  const router = routerBase(all); // snapshots and the tree, shared by both router sections
   const flags = Object.fromEntries([...armInfo([...new Set(meter.filter((l) => typeof l?.arm === "string").map((l) => l.arm))], all.assignments)].map(([a, i]) => [a, i.flags]));
   return {
     period,
@@ -56,8 +57,8 @@ export function analyse(all: Logs, period: Period = {}): Analysis {
     delegation: delegation(meter, logs.outcomes, all.routerSettings),
     guards: guards(designs, withSpawnArms(logs.outcomes, all.meter, all.assignments), logs.guards, all.expSettings, rowsBySession(all.assignments)),
     quality: quality(all, logs, period),
-    routerArms: routerArms(all, period),
-    routerQuality: routerQualitySection(all, period),
+    routerArms: routerArms(all, period, router),
+    routerQuality: routerQualitySection(all, period, router),
   };
 }
 

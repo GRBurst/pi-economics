@@ -6,7 +6,7 @@ import { e0, type E0Section } from "./e0.ts";
 import { e1, e1Requests, type E1Section } from "./e1.ts";
 import { overlap, type OverlapRow } from "./overlap.ts";
 import { factorsSection, type FactorsSection } from "./router-arms.ts";
-import { parseArms, snapshots, treeOf } from "./router-sessions.ts";
+import { parseArms, snapshots, treeOf, type Snapshots, type Tree } from "./router-sessions.ts";
 import { sessionUnits } from "./router-units.ts";
 import { revertsOf } from "./reverts.ts";
 import { linksOf } from "./router-links.ts";
@@ -18,9 +18,13 @@ export type RouterArms = {
   e0: E0Section; factors: FactorsSection; e1: E1Section; overlap: OverlapRow[];
 };
 
-export function routerArms(all: Logs, period: Period = {}): RouterArms {
+/** What both router sections read from the whole log: the snapshots and the parent-link tree (a walk of the whole meter; built once by analyse). */
+export type RouterBase = { snaps: Snapshots; tree: Tree };
+export const routerBase = (all: Logs): RouterBase => ({ snaps: snapshots(all.outcomes), tree: treeOf(all.meter, all.outcomes) });
+
+export function routerArms(all: Logs, period: Period = {}, base: RouterBase = routerBase(all)): RouterArms {
   const logs = inPeriod(all, period), plans = all.plans ?? {}, rates = all.currencyRates ?? {};
-  const snaps = snapshots(all.outcomes), tree = treeOf(all.meter, all.outcomes);
+  const { snaps, tree } = base;
   const meter = logs.meter.filter(isRequestLine);
   const units = sessionUnits({ meter, outcomes: logs.outcomes, snaps, tree, plans, rates });
   // A forced spawn is left out of a table only when its session is in one: it lists a factor (its snapshot or a task's spawn line).
@@ -40,7 +44,7 @@ export function routerArms(all: Logs, period: Period = {}): RouterArms {
  * The `## Router quality` data (PA2-8): the period's review and merge lines, a branch with a line in the period whole; snapshots, parent links
  * and ticket spawns from the whole log, reverts from `all.repos` as of `all.asOf`.
  */
-export function routerQualitySection(all: Logs, period: Period = {}): RouterQuality {
-  const logs = inPeriod(all, period), snaps = snapshots(all.outcomes), links = linksOf(all.outcomes, treeOf(all.meter, all.outcomes));
+export function routerQualitySection(all: Logs, period: Period = {}, base: RouterBase = routerBase(all)): RouterQuality {
+  const logs = inPeriod(all, period), { snaps } = base, links = linksOf(all.outcomes, base.tree);
   return routerQuality(logs.outcomes, revertsOf(logs.outcomes, all.repos, all.asOf), snaps, links, all.outcomes);
 }
