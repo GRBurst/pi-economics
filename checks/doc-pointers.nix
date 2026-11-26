@@ -100,7 +100,7 @@
       f = "docs/pi-economics.md";
       ls = economics;
       headings = ["## Removed and moved options" "## Quota waits"];
-      terms = ["quota waiter" "`retry`" "`taskRouter`" "`actorSubagents`"];
+      terms = ["quota waiter" "`retry`" "`taskRouter`" "`actorSubagents`" "`e1SplitAt`" "`--repo`"];
     }
     {
       f = "docs/scope.md";
@@ -114,7 +114,7 @@
       headings = [];
       # The upgrade notes of the current release (the heading names its version).
       headingPrefixes = ["## Upgrading to "];
-      terms = ["quota waiter"];
+      terms = ["quota waiter" "git is needed for reverts"];
     }
     {
       f = "packages/token-meter/LOGS.md";

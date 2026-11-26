@@ -199,6 +199,13 @@ reports over every log pi writes about itself.
 | `plans` | `{}` | per provider name: `billing` (`subscription`, `api`, `free`, `local`; a provider without a plan is `api`), `windows` (`5h`, `7d`), `rate` (`amount`, `currency`, `per = "hour"`; only with `billing = "local"`, else an assertion names every such provider: `pi-economics: tokenMeter.plans: a rate is set but billing is not "local" for <names>`); written to the key `plans` of the same file when non-empty (an unset `rate` is left out); the meter writes `billing` on every line (LOGS.md, *Meter line v2*) |
 | `currencyRates` | `{}` | conversion rates, written to `currency.rates` of `token-meter/settings.json`: the key `"FROM/TO"` (three capitals each; 1 FROM = rate TO), a positive number; the inverse is used when only `"TO/FROM"` is set (both set: the direct one; a pair that disagrees by more than 1 % warns once on stderr). A key of any other shape is an assertion naming it: `pi-economics: tokenMeter.currencyRates key <k> is not "XXX/YYY"`. The Budget's costs by currency (API-eq cash $ in USD, each local rate's currency) are totalled only with one currency or a conversion; the experiment table converts its secondary-currency column the same way |
 
+`pi-analyse` also reads two keys of `settings`: `repos` (absolute paths of git checkouts, default `[]`; a relative entry is dropped
+with a warning) and `e1SplitAt` (an ISO date or time that splits the E1 re-prefill table into before and after; default `""`, an unparsable
+value is one period). `pi-analyse` with `--repo` (an absolute path, repeatable) adds a checkout. The `## Router quality` section finds each merge's
+repository by its `repoId` among these checkouts, reading them with read-only git commands; `git` is a runtime input of the
+`pi-analyse` command, and a path that is no repository root is reported by its index in `repos`, never by its path. LOGS.md
+(*Analysis: router arms (PA-1)*, *Analysis: router quality (PA-2)*) defines both sections.
+
 Without the actor (`extensions.actor-subagents`) there are no children to
 meter and no `parentSessionId`; without `experiments` the lines carry no arm; without
 the task router (pi-task-router) and `experiments` the reports lack their tier
