@@ -7,9 +7,8 @@
 // usage: node --experimental-strip-types contract.ts <workdir>
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { mkdirSync as mkdir, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { install as installMeter } from "../../packages/token-meter/core/shell.ts";
 import { SCHEMA_VERSION as METER_VERSION } from "../../packages/token-meter/core/line.ts";
@@ -361,7 +360,7 @@ async function lfSession(sid: string, e3: number[]) {
   for (const lines of [50, 70]) { // a write in the node's worktree, then the next result: the size stage is read between them (SIZE-5)
     const id = `w${++n}`, input = { path: join(wt, "lib", "form", "a.ts"), content: "x" };
     c.h.f.fire("tool_call", { toolName: "write", toolCallId: id, input }, c.ctx);
-    mkdir(join(wt, "lib", "form"), { recursive: true });
+    mkdirSync(join(wt, "lib", "form"), { recursive: true });
     writeFileSync(join(wt, "lib", "form", "a.ts"), code(lines));
     c.h.f.fire("tool_result", { toolName: "write", toolCallId: id, input, content: [{ type: "text", text: "ok" }], isError: false }, c.ctx);
     await c.h.router.settled();
