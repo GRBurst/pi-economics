@@ -888,10 +888,12 @@ inferred for older logs.
 
 ### Analysis: router quality (PA-2)
 
-The report's `## Router quality` (JSON `routerQuality`) reads the router's `review` and `merge` lines.
+The report's `## Router quality` (JSON `routerQuality`) reads the router's `review` and `merge` lines, and from 0.4.0 its work
+tree's (`node`, `split`, `crossing`).
 
 - **Reviews.** One `review` line is one overseer attempt with its own `rv-…` id. A **review run** is an attempt-1 line; a line with
-  `attempt` ≥ 2 is a fallback attempt. First-attempt approve rate = approve ÷ review runs (Wilson interval); `inconsistent` verdicts
+  `attempt` ≥ 2 is a fallback attempt (in local-first also a retry on the same member: two after a transient error, so `attempt`
+  reaches 3). First-attempt approve rate = approve ÷ review runs (Wilson interval); `inconsistent` verdicts
   are counted. Roles in the router's `ROLES` order, then others (`spot`) by name.
 - **Merges.** A branch is an episode: the lines of one (`repoId`, else `repo`; `taskId` = branch), closed by a `merged` line (a
   reused branch name starts a new one). Reported: requests per outcome and reason, branches, merged branches, merged on the first request, requests per merged branch.
@@ -905,12 +907,16 @@ The report's `## Router quality` (JSON `routerQuality`) reads the router's `revi
   looks revert-like: printed beside the rate), unknown (git failed or timed out in the checkout before a revert was found: never
   counted clean). Rate = reverted ÷ (reverted + clean), Wilson interval.
 - **By arm.** A review or merge line is attributed to the arms of its own `arms` (local-first), else to the arms of its session's
-  snapshot, E0 included. The session is the line's `sessionId` when the router writes it (read when present, not in 0.3.0: link
-  `logged`); else a labelled **heuristic**: a merge takes its review's link (`reviewId`), a review the one session whose ticket
+  snapshot, E0 included. The session is the line's `sessionId`, the main session's, when the router writes it (from 0.4.0, on
+  legacy local mode's lines too: link `logged`); else a labelled **heuristic**: a merge takes its review's link (`reviewId`), a review the one session whose ticket
   spawn of its role and member started inside [`ts` − `durationMs`, `ts`]; two sessions are `ambiguous`, none is `none`. Cells with
   heuristic lines say `(heuristic: n)`; the footer counts lines by source and those that cannot be attributed. A branch counts in an
   arm when its attributable lines agree on the arms (lines without a link say nothing); lines that disagree make it ambiguous, in no
   row. A merge's revert goes to its branch's row.
+- **Work tree** (router 0.4.0, local-first; JSON `routerQuality.workTree`). A node is one (`sessionId`, node id), counted once
+  by its last `outcome` in the period and its `kind`; splits by `reason`; size crossings by `stage`, with those of `kind: plan` (a
+  split plan above `planLines`) apart; the main sessions with such lines. Values in the order of the router's `ENUMS_V2`, others
+  by name after them. Counts only: no rate, no arm.
 
 ## Data contract (`pi-analyse --check`)
 
@@ -952,7 +958,7 @@ every report section has data.
 - **Router arms and quality** (`pi-analyse`): E1 assumes one llama slot (`parallel = 1`: end order is processing order); with parallel
   slots "after another session" is approximate until the router logs its queue. E0 is cloud-first only; the local-first vs cloud-only
   comparison is cross-profile, not randomized, and not defined. Intervals count requests, review runs and merges as independent;
-  they cluster in sessions. Until the router writes `sessionId` on its review and merge lines, their session is a labelled
+  they cluster in sessions. On review and merge lines of routers before 0.4.0 (no `sessionId`), their session is a labelled
   heuristic (or none); until it writes `cloudOnlyShare`, E0 is blocked by `routerVersion` only and the report says so (the share
   stays the owner's commitment, fixed during E0). Only the local target branch is read: pull (update) it before `pi-analyse`; a
   revert that is not on the local branch is not seen, and its merge counts clean. Partial manual undos are not detected as reverts.

@@ -5,6 +5,7 @@ import { type RevertRow, type RevertStatus } from "./reverts.ts";
 import { type linksOf } from "./router-links.ts";
 import { parseArms, type Snapshots } from "./router-sessions.ts";
 import { push } from "./logs.ts";
+import { workTreeOf, type WorkTree } from "./work-tree.ts";
 
 export type ReviewRow = { role: string; attempts: number; runs: number; outcomes: Record<string, number>; firstApprove: Prop; fallback: number };
 export type MergeSection = { byOutcome: Array<{ outcome: string; reason: string; requests: number }>; branches: number; merged: number; firstMerged: Prop; requestsPerMerged: number };
@@ -74,6 +75,7 @@ export type RouterQuality = {
   reviews: ReviewRow[]; inconsistent: number; merges: MergeSection;
   reverts: { byRepo: RevertCounts[]; rate: Prop; notOnTarget: number; notMeasurable: Record<"no base" | "repository not configured" | "commits unknown" | "not on target" | "unknown", number> };
   byArm: ArmQuality[]; attribution: Attribution;
+  /** The work tree's lines of local-first sessions (router 0.4.0, PE-2), counted. */ workTree: WorkTree;
 };
 
 type Attributed = { source: "own" | "logged" | "heuristic"; arms: Record<string, string> } | { source: "ambiguous" | "none" };
@@ -137,7 +139,7 @@ export function routerQuality(outcomes: readonly any[], reverts: RevertRow[], sn
   }
   const clean = reverts.filter((r) => r.status === "clean").length, reverted = reverts.filter((r) => r.status === "reverted").length;
   return {
-    reviews: rows, inconsistent, merges: mergesOf(outcomes, all), attribution,
+    reviews: rows, inconsistent, merges: mergesOf(outcomes, all), attribution, workTree: workTreeOf(outcomes),
     reverts: { byRepo: [...byRepo.values()].sort((a, b) => cmp(a.repo, b.repo) || cmp(a.repoId, b.repoId)), rate: wilson(reverted, reverted + clean), notOnTarget: notMeasurable["not on target"], notMeasurable },
     byArm: [...cells].sort(([a], [b]) => cmp(a, b)).map(([arm, c]) => ({ arm, reviewRuns: c.runs, firstApprove: wilson(c.approved, c.runs), branches: c.branches, mergedFirst: wilson(c.mergedFirst, c.branches), reverted: wilson(c.reverted, c.reverted + c.clean), heuristic: c.h })),
   };

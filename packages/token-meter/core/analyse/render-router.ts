@@ -7,6 +7,7 @@ import { type E1Section } from "./e1.ts";
 import { type OverlapRow } from "./overlap.ts";
 import { type RouterArms } from "./router-section.ts";
 import { type RouterQuality } from "./router-quality.ts";
+import { type WorkTree } from "./work-tree.ts";
 import { ci, f2, pc, table } from "./fmt.ts";
 
 const num = (n: number): string => (Number.isFinite(n) ? String(n) : "–");
@@ -144,7 +145,18 @@ function renderByArm(q: RouterQuality): string {
   return [head, table(cols, rows), foot, "_Intervals count lines as independent; lines cluster in sessions._"].join("\n\n");
 }
 
+const counts = (c: Record<string, number>): string => Object.entries(c).map(([k, n]) => `${k} ${n}`).join(", ") || "–";
+
+/** `### Work tree` (PE-2): local-first's nodes by their last outcome and kind, splits by reason, size stages by stage. */
+export function renderWorkTree(t: WorkTree): string {
+  const head = "### Work tree";
+  if (!t.nodes && !t.splits && !t.crossings) return `${head}\n\nno node, split or crossing lines in the period (local-first, router ≥ 0.4.0)`;
+  const stages = Object.entries(t.byStage).map(([k, n]) => `${k}: ${n}`).join(", ") || "–";
+  return [head, "", `nodes ${t.nodes} in ${t.sessions} session(s) (last outcome: ${counts(t.byOutcome)}; kind: ${counts(t.byKind)})`,
+    `splits ${t.splits} (reason: ${counts(t.byReason)})`, `size crossings ${t.crossings} (stage ${stages}; split plans above planLines: ${t.planSplits})`].join("\n");
+}
+
 /** The body of `## Router quality`. */
 export function renderRouterQuality(q: RouterQuality): string {
-  return [renderReviews(q), renderMerges(q), renderReverts(q), renderByArm(q)].join("\n\n");
+  return [renderReviews(q), renderMerges(q), renderReverts(q), renderByArm(q), renderWorkTree(q.workTree)].join("\n\n");
 }

@@ -217,11 +217,12 @@ test("quality: reviews, merges, reverts and the arms of an attributed line rende
   golden("router-quality", renderRouterQuality(qualityOf(qLines, qReverts)));
 });
 
-test("quality: an empty period is four empty-state lines that do not start with `_no `", () => {
+test("quality: an empty period is five empty-state lines that do not start with `_no `", () => {
   const text = renderRouterQuality(qualityOf([], []));
-  for (const l of ["no reviews in the period", "no merge requests in the period", "no merged lines in the period", "no line with arms in the period"]) assert.ok(text.split("\n").includes(l), l);
+  for (const l of ["no reviews in the period", "no merge requests in the period", "no merged lines in the period", "no line with arms in the period",
+    "no node, split or crossing lines in the period (local-first, router ≥ 0.4.0)"]) assert.ok(text.split("\n").includes(l), l);
   assert.ok(!text.includes("\n_no "));
-  assert.deepEqual(text.split("\n").filter((l) => l.startsWith("### ")), ["### Reviews", "### Merges", "### Reverts within 7 days", "### By arm"]);
+  assert.deepEqual(text.split("\n").filter((l) => l.startsWith("### ")), ["### Reviews", "### Merges", "### Reverts within 7 days", "### By arm", "### Work tree"]);
 });
 
 test("quality: when no line is attributable the footer still says how many were not (0.3.0 logs)", () => {

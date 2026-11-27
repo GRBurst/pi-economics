@@ -44,3 +44,7 @@ attribution: 3 lines by their own arms, 3 by a logged session id, 3 by a heurist
 not attributable to an arm: 3 review lines, 3 merge lines (1 ambiguous links, 5 none)
 
 _Intervals count lines as independent; lines cluster in sessions._
+
+### Work tree
+
+no node, split or crossing lines in the period (local-first, router ≥ 0.4.0)
