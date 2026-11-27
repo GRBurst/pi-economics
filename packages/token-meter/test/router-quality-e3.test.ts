@@ -60,8 +60,11 @@ test("E3: a unit whose lines disagree on the level is in no E3 cell; lines witho
 
 test("E3: the footer names the unit and the filter when a line carries E3; none without", () => {
   const text = renderRouterQuality(quality([rv("rv-1", 1), rv("rv-2", 2, { commit: SHA("c"), class: "elevated" })]));
-  assert.ok(text.split("\n").includes("E3 counts review units (session, branch, commit: attempts and retries are one), class standard at actualTier standard only: 1 units; 1 review lines with E3 outside them; 0 units whose lines disagree on E3"), text);
+  assert.ok(text.split("\n").includes("E3 counts review units (session, branch, commit: attempts and retries are one), class standard at actualTier standard only: 1 unit(s); 1 review lines with E3 outside them; 0 units whose lines disagree on E3"), text);
   assert.ok(!renderRouterQuality(quality([rv("rv-1", 1, { arms: ["E2=small"] })])).includes("E3 counts"));
+  // the by-arm table's count column says that E3's cells hold units, not review runs; without an E3 cell it keeps its plain name
+  assert.ok(text.split("\n").includes("| factor=level | review runs (E3: units) | first-attempt approve | branches | merged first | reverted / measurable |"), text);
+  assert.ok(renderRouterQuality(quality([rv("rv-1", 1, { arms: ["E2=small"] })])).split("\n").includes("| factor=level | review runs | first-attempt approve | branches | merged first | reverted / measurable |"));
 });
 
 test("E3 branches: a unit's merge (merge.reviewId, else the commit) puts its branch episode, merged-first and revert in the unit's E3 cell", () => {

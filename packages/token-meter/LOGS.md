@@ -930,6 +930,7 @@ tree's (`node`, `split`, `crossing`).
   router's unit, whose attempts and retries are one unit (a line without `commit` is its own unit; the key is built in one place,
   `core/analyse/review-unit.ts`), and only reviews of `class`
   `standard` at `actualTier` `standard`, where E3 picks the reviewer. A unit's first attempt decides its first-attempt approve.
+  The count column of an E3 cell holds units (its header reads `review runs (E3: units)`).
   A unit's merge is the `merge` line whose `reviewId` is one of the unit's review ids, else whose `commit` is the unit's (same
   session and branch); the branch episode of that merge (see Merges) counts in the E3 cell: branches, merged on the first request
   and the revert of its merged line. A branch whose units carry different E3 levels is in no E3 cell; a branch that joins no unit

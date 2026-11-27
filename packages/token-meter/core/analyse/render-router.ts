@@ -7,6 +7,7 @@ import { type E1Section } from "./e1.ts";
 import { type OverlapRow } from "./overlap.ts";
 import { type RouterArms } from "./router-section.ts";
 import { type RouterQuality } from "./router-quality.ts";
+import { REVIEW_UNIT_FACTORS } from "./review-unit.ts";
 import { type WorkTree } from "./work-tree.ts";
 import { ci, f2, pc, table } from "./fmt.ts";
 
@@ -137,14 +138,15 @@ function renderByArm(q: RouterQuality): string {
   const head = "### By arm", a = q.attribution;
   const unattributed = `not attributable to an arm: ${a.reviews} review lines, ${a.merges} merge lines (${a.ambiguous} ambiguous links, ${a.none} none)`;
   const e = q.e3, hasE3 = e.units + e.outside + e.disagree + e.branches + e.mixed > 0, e3 = hasE3
-    ? [`E3 counts review units (session, branch, commit: attempts and retries are one), class standard at actualTier standard only: ${e.units} units; ${e.outside} review lines with E3 outside them; ${e.disagree} units whose lines disagree on E3`,
+    ? [`E3 counts review units (session, branch, commit: attempts and retries are one), class standard at actualTier standard only: ${e.units} unit(s); ${e.outside} review lines with E3 outside them; ${e.disagree} units whose lines disagree on E3`,
       `E3 branches: ${e.branches} joined to a unit (merge.reviewId, else commit); ${e.mixed} with units of different E3 levels (in no cell)`]
     : [];
   // On 0.3.0 logs no line may be attributable: the footer still says how many were not.
   if (!q.byArm.length) return [head, "no line with arms in the period", ...(a.reviews + a.merges > 0 ? [unattributed] : []), ...e3].join("\n\n");
   const rows = q.byArm.map((x) => [x.arm, `${x.reviewRuns}${heuristic(x.heuristic.reviews)}`, `${share(x.firstApprove)}${heuristic(x.heuristic.reviews)}`, `${x.branches}${heuristic(x.heuristic.branches)}`,
     `${share(x.mergedFirst)}${heuristic(x.heuristic.branches)}`, `${x.reverted.k} / ${x.reverted.n}${heuristic(x.heuristic.reverts)}`]);
-  const cols = ["factor=level", "review runs", "first-attempt approve", "branches", "merged first", "reverted / measurable"];
+  const unitFactors = Object.keys(REVIEW_UNIT_FACTORS).filter((f) => q.byArm.some((x) => x.arm.startsWith(`${f}=`))); // their cells count units, not runs
+  const cols = ["factor=level", unitFactors.length ? `review runs (${unitFactors.map((f) => `${f}: units`).join(", ")})` : "review runs", "first-attempt approve", "branches", "merged first", "reverted / measurable"];
   const foot = [`attribution: ${a.own} lines by their own arms, ${a.logged} by a logged session id, ${a.heuristic} by a heuristic link (merge → review → ticket spawn, labelled)`,
     unattributed, ...e3].join("\n");
   return [head, table(cols, rows), foot, "_Intervals count lines as independent; lines cluster in sessions._", ...(hasE3 ? ["_E3 intervals count units and branches as independent: no clustering by node or session._"] : [])].join("\n\n");
