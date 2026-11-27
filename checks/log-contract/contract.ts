@@ -300,6 +300,9 @@ const LF = "contract-lf";
   write(LINE.merge!({ outcome: "merged", reason: undefined, class: "inert", tier: "inert", commit: "a".repeat(40), base: "b".repeat(40), target: "main" }));
   write(LINE.crossing!({ stage: 100, kind: "plan", lines: 160, budget: 120 }));
   write(LINE.gatebypass!({}));
+  // E3 (a per-review draw, LF14): a review's own `arms` (log.ts adds them after the builder); E3 picks the reviewer only for class
+  // standard at actualTier standard, the lines here; a merge line carries the session's arms only
+  for (const level of ["opus", "sonnet"]) write({ ...LINE.review!({ class: "standard", actualTier: "standard", reviewer: level }), arms: [`E3=${level}`] });
   clock.t = Math.max(clock.t, lf.clock.t);
 }
 
@@ -372,6 +375,12 @@ else {
   const text = readFileSync(join(reports, md), "utf8");
   const json = readdirSync(reports).some((f) => REPORT.test(f) && f.endsWith(".json"));
   if (!json) failures.push("pi-analyse wrote no <YYYY-MM-DD>-<HHMM>-analysis.json");
+  else {
+    // E3 (router 0.4.0, a per-review draw): review lines carrying their own E3 arm are attributed to its levels in Router quality
+    const out = JSON.parse(readFileSync(join(reports, readdirSync(reports).find((f) => REPORT.test(f) && f.endsWith(".json"))!), "utf8"));
+    const arms = new Set((out.routerQuality?.byArm ?? []).map((r: { arm: string }) => r.arm));
+    for (const a of ["E3=opus", "E3=sonnet"]) if (!arms.has(a)) failures.push(`report: Router quality has no ${a} row (a review line's own arms)`);
+  }
   for (const h of ["## Budget", "## Fleet", "## Cache", "## Levers", "## Experiments", "## Router", "## Guards", "## Data quality"]) {
     const at = text.indexOf(`\n${h}\n`);
     if (at < 0) { failures.push(`report: section "${h}" missing`); continue; }
