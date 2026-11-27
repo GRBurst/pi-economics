@@ -193,9 +193,10 @@ await mainSession("contract-main-2", "contract-child-2", 0.25);
   off.f.fire("session_start", { reason: "startup" }, ectx("contract-routing-off"));
 }
 
-// --- task-router's merge gate (design §3.4, plan D57: this check has no git, so the fake one, with a root commit for the
-// merge line's repoId; the local-first gate, which needs real git, is the block after the plans): a first `bash` result records main, one merged and one refused request_merge (merge lines), main
-// moved by hand, then a `bash` result (a gatebypass line).
+// --- task-router's merge gate (design §3.4, plan D57). Fake git, with a root commit for the merge line's repoId;
+// the local-first gate (the block headed "task-router 0.4.0 (PE-2)") uses real git, tempRepo().
+// A first `bash` result records main, one merged and one refused request_merge (merge lines), main moved by hand,
+// then a `bash` result (a gatebypass line).
 {
   const fg = fakeGit({ repos: [{ root: "/r" }] });
   const gate = harness({ agentDir, settings: { mode: "local" }, apiExt: true,
