@@ -246,6 +246,11 @@
         f = "AGENTS.md";
         t = "plus a `log-contract` line for the new value";
       }
+      # (PE-2 review L3) the lines come from the enumerated lists only; FACTORS' levels are render-package's.
+      {
+        f = "AGENTS.md";
+        t = "writes a line for each value of the router's lists";
+      }
     ]
     ++ lib.concatMap (f: [
       {
