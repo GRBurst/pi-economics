@@ -18,15 +18,19 @@ const int0 = (v: unknown) => Number.isInteger(v) && (v as number) >= 0;
 const int1 = (v: unknown) => Number.isInteger(v) && (v as number) >= 1;
 const bool = (v: unknown) => typeof v === "boolean";
 const sha = (v: unknown) => typeof v === "string" && /^[0-9a-f]{7,64}$/.test(v);
+const num0 = (v: unknown) => numb(v) && (v as number) >= 0;
+const present = (v: unknown) => v !== undefined && v !== null;
+const strs = (v: unknown) => Array.isArray(v) && v.every(str);
 
 /** A factor of the router's registry (its core/strategy/arms.ts `FACTORS`): the unit drawn, the levels (the first is the
  *  default), the first release that runs it. */
 export type RouterFactor = { unit: string; levels: string[]; from: string };
 /** The router's exports a reader takes its lists from (its docs/outcome-log.md, version 2): `EVENTS_V2`, `ENUMS_V2`
- *  (`"<event>.<field>"` → the values of a field v2 added), `FALLBACKS` (`review.fallback`), `ROLES` (overseer roles),
- *  `REASONS` (merge refusal and error codes), `TRIGGERS` (replan triggers), `TRIPS` (tripwires) and `FACTORS`. */
+ *  (`"<event>.<field>"` → the values of a field v2 added), `ARRAY_FIELDS_V2` (the `ENUMS_V2` keys of string[] fields, whose
+ *  values apply per item; from 0.4.0, PE-2), `FALLBACKS` (`review.fallback`), `ROLES` (overseer roles), `REASONS` (merge refusal
+ *  and error codes), `TRIGGERS` (replan triggers), `TRIPS` (tripwires) and `FACTORS`. */
 export type RouterLists = {
-  EVENTS_V2: string[]; ENUMS_V2: Record<string, (string | number)[]>; FALLBACKS: string[]; ROLES: string[]; REASONS: string[];
+  EVENTS_V2: string[]; ENUMS_V2: Record<string, (string | number)[]>; ARRAY_FIELDS_V2: string[]; FALLBACKS: string[]; ROLES: string[]; REASONS: string[];
   TRIGGERS: string[]; TRIPS: string[]; FACTORS: Record<string, RouterFactor>;
 };
 /** PE-1 (task-router plan §15.2): the lists as data, core/router-lists.json, which `nix run .#render` writes from the
@@ -37,6 +41,7 @@ export const { TRIPS, ROLES, REASONS, TRIGGERS } = LISTS;
 /** The events of outcome log v1 (closed: v2 adds events through `EVENTS_V2`). */
 const EVENTS_V1 = ["spawn", "reroute", "check", "corrective", "escalate", "verdict", "spotcheck", "force", "hint", "review", "merge", "gatebypass", "plan"];
 export const EVENTS = [...EVENTS_V1, ...LISTS.EVENTS_V2];
+const ARRAY_FIELDS = new Set(LISTS.ARRAY_FIELDS_V2);
 /** An `arms` value (outcome log v2): `"<factor>=<level>"` of the router's factors, sorted, each factor once. */
 const armsOk = (v: unknown): boolean => {
   if (!Array.isArray(v)) return false;
@@ -118,10 +123,27 @@ const OUTCOMES: Rule[] = [
   ...every({ profile: str, mainModel: (v) => typeof v === "string", startSet: bool, routerVersion: str }, "session (outcome log v2)", (l) => l.event === "session"),
   ...optional({ base: sha, target: str, repo: str, repoId: (v) => typeof v === "string" && /^[0-9a-f]{12}$/.test(v) }, "merge v2: what a revert needs", (l) => l.event === "merge"),
   ...optional({ arms: armsOk }, "outcome log v2: arms, sorted <factor>=<level> of the router's FACTORS"),
-  // The values of the fields v2 added (`ENUMS_V2`, "<event>.<field>"): checked when present; the event's rule requires the field.
+  // task-router 0.4.0 (PE-2): a routing-profile switch (taskId = the session id); a node of the work tree and its split (taskId =
+  // the node id); a size stage reached (taskId = the node). An enumerated field is required here by presence, its values below.
+  ...every({ from: str, to: str, by: str }, "profile (outcome log v2, router 0.4.0)", (l) => l.event === "profile"),
+  ...every({ depth: int0, kind: str, fanout: int0, outcome: str, tier: str, profile: str }, "node (outcome log v2, router 0.4.0)", (l) => l.event === "node"),
+  ...optional({ parent: str, class: str }, "node: the parent node, the class", (l) => l.event === "node"),
+  ...every({ node: str, reason: str, children: int0, depth: int0, planLines: int0 }, "split (outcome log v2, router 0.4.0)", (l) => l.event === "split"),
+  ...every({ node: str, stage: present, lines: num0, budget: num0, estimate: int0, tier: str, class: str, depth: int0, kind: str, turn: num0, call: num0,
+    sinceStartMs: int0 }, "crossing (outcome log v2, router 0.4.0)", (l) => l.event === "crossing"),
+  // The local-first gate's review and merge fields (router 0.4.0, written behind localFirst.experimental); `sessionId` is the main
+  // session's (absent when unknown, owner's decision PA Q1), on the gate's lines and the work tree's.
+  ...optional({ overCap: bool, binding: bool, rereview: bool, of: str, batch: strs }, "review: the local-first gate (router 0.4.0)", (l) => l.event === "review"),
+  ...optional({ node: str }, "merge: the node merged (router 0.4.0)", (l) => l.event === "merge"),
+  ...optional({ sessionId: str }, "the main session's id (router 0.4.0)",
+    (l) => ["review", "merge", "plan", "gatebypass", "node", "split", "crossing"].includes(l.event)),
+  // The values of the fields v2 added (`ENUMS_V2`, "<event>.<field>"): checked when present; the event's rule requires the field. A key
+  // in `ARRAY_FIELDS_V2` is a string[] field: each item is one of the values.
   ...Object.entries(LISTS.ENUMS_V2).flatMap(([key, values]) => {
-    const [event, field] = key.split(".") as [string, string];
-    return optional({ [field]: oneOf(...values) }, `${event}: one of the router's ENUMS_V2 values`, (l) => l.event === event);
+    const [event, field] = key.split(".") as [string, string], one = oneOf(...values);
+    return ARRAY_FIELDS.has(key)
+      ? optional({ [field]: (v) => Array.isArray(v) && v.every(one) }, `${event}: a list of the router's ENUMS_V2 values (ARRAY_FIELDS_V2)`, (l) => l.event === event)
+      : optional({ [field]: one }, `${event}: one of the router's ENUMS_V2 values`, (l) => l.event === event);
   }),
 ];
 /** assignments v2 (the experiments engine of M5b.1, design §5.4); before it the v1 engine's rows (no v, or v 1). */

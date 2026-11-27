@@ -1,6 +1,10 @@
 {
   "EVENTS_V2": [
-    "session"
+    "session",
+    "profile",
+    "node",
+    "split",
+    "crossing"
   ],
   "ENUMS_V2": {
     "session.profile": [
@@ -11,18 +15,148 @@
     "session.localMembers": [
       "on",
       "off"
+    ],
+    "profile.from": [
+      "cloud-first",
+      "local-first",
+      "local-mode"
+    ],
+    "profile.to": [
+      "cloud-first",
+      "local-first"
+    ],
+    "profile.by": [
+      "settings",
+      "command"
+    ],
+    "node.kind": [
+      "leaf",
+      "plan",
+      "integration",
+      "fix"
+    ],
+    "node.outcome": [
+      "started",
+      "split",
+      "merged",
+      "blocked",
+      "abandoned"
+    ],
+    "split.reason": [
+      "estimate",
+      "breaker",
+      "check",
+      "choice",
+      "review"
+    ],
+    "crossing.stage": [
+      80,
+      100
+    ],
+    "crossing.kind": [
+      "code",
+      "plan",
+      "inert"
+    ],
+    "crossing.tier": [
+      "small",
+      "standard",
+      "large",
+      "inert"
+    ],
+    "crossing.class": [
+      "inert",
+      "standard",
+      "elevated"
+    ],
+    "review.class": [
+      "inert",
+      "standard",
+      "elevated"
+    ],
+    "review.tier": [
+      "small",
+      "standard",
+      "large",
+      "inert"
+    ],
+    "review.actualTier": [
+      "small",
+      "standard",
+      "large",
+      "over"
+    ],
+    "review.reviewer": [
+      "haiku",
+      "sonnet",
+      "opus",
+      "qwen"
+    ],
+    "review.sample": [
+      "inert",
+      "ungated",
+      "shadow"
+    ],
+    "review.classBy": [
+      "risk",
+      "ci",
+      "policy-edit",
+      "gate-config",
+      "public-api",
+      "weakened-tests",
+      "coupled",
+      "multi-component-config",
+      "error"
+    ],
+    "merge.class": [
+      "inert",
+      "standard",
+      "elevated"
+    ],
+    "merge.tier": [
+      "small",
+      "standard",
+      "large",
+      "inert"
+    ],
+    "merge.actualTier": [
+      "small",
+      "standard",
+      "large",
+      "over"
+    ],
+    "merge.classBy": [
+      "risk",
+      "ci",
+      "policy-edit",
+      "gate-config",
+      "public-api",
+      "weakened-tests",
+      "coupled",
+      "multi-component-config",
+      "error"
     ]
   },
+  "ARRAY_FIELDS_V2": [
+    "review.classBy",
+    "merge.classBy"
+  ],
   "FALLBACKS": [
     "budget",
-    "error"
+    "error",
+    "local-unavailable",
+    "transient"
   ],
   "ROLES": [
     "merge",
     "plan-author",
     "delta",
     "plan-review",
-    "steer"
+    "steer",
+    "spot",
+    "fit",
+    "corrective",
+    "integration"
   ],
   "REASONS": [
     "main-branch",

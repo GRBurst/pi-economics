@@ -7,6 +7,8 @@
 //
 // Where the lists are in task-router 0.3.0 (its docs/outcome-log.md says they all live in core/outcome.ts; they do not):
 //   EVENTS_V2, ENUMS_V2, FALLBACKS  core/outcome.ts
+//   ARRAY_FIELDS_V2                 core/outcome.ts, from 0.4.0 (PE-2): the ENUMS_V2 keys of string[] fields; an older
+//                                   router has no such field, so its absence renders as []
 //   FACTORS                         core/strategy/arms.ts
 //   ROLES                           core/local/overseer.ts
 //   REASONS                         core/local/merge.ts
@@ -43,6 +45,7 @@ const factors = need(arms, "FACTORS") as Record<string, Factor>;
 const lists = {
   EVENTS_V2: need(outcome, "EVENTS_V2"),
   ENUMS_V2: need(outcome, "ENUMS_V2"),
+  ARRAY_FIELDS_V2: outcome.ARRAY_FIELDS_V2 ?? [],
   FALLBACKS: need(outcome, "FALLBACKS"),
   ROLES: need(overseer, "ROLES"),
   REASONS: need(merge, "REASONS"),

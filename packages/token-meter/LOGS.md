@@ -328,7 +328,7 @@ pi-task-router's `docs/outcome-log.md`. This file keeps what the readers here ne
   `spotcheck` (task events, joined by `taskId` = the subagent's name), the
   events local mode adds: `force`, `hint`, `review`, `merge`, `plan`,
   `gatebypass`, and the events of version 2 (the router's `EVENTS_V2`):
-  `session`.
+  `session`, from 0.4.0 `profile`, `node`, `split`, `crossing`.
 - **Common**: `v` (int), `ts` (ISO), `event`, `taskId` (all required).
 - **Join keys**: `spawn.sessionId` is the child's session id (the `sessionId`
   of the child's lines in `meter/`), `parentSessionId` the spawner's; `arm` on
@@ -340,7 +340,7 @@ pi-task-router's `docs/outcome-log.md`. This file keeps what the readers here ne
   without one stays a task with no arm. `pi-analyse --check` requires none.
 - **Contract copy**: `core/contract.ts` is this package's copy of the
   required fields. Its lists are the router's exports (`EVENTS_V2`,
-  `ENUMS_V2`, `FALLBACKS`, `ROLES`, `REASONS`, `TRIGGERS`, `TRIPS`,
+  `ENUMS_V2`, `ARRAY_FIELDS_V2`, `FALLBACKS`, `ROLES`, `REASONS`, `TRIGGERS`, `TRIPS`,
   `FACTORS`) as data, `core/router-lists.json`: `nix run .#render` writes it
   from the pi-task-router input and the flake check `render-package` compares
   it, since this package ships without the router; a later router value is a
@@ -370,6 +370,31 @@ What v2 adds, all checked by `pi-analyse --check`:
   sha), `target`, `repo` (a directory name), `repoId` (12 hex of the root
   commit): what finding a revert needs.
 
+Task-router 0.4.0 (PE-2; local-first behind `localFirst.experimental`) adds, still at `v: 2`:
+
+- **`profile`**: a session's routing profile switched (`taskId` = its session id): `from`, `to`, `by` (required; values
+  `ENUMS_V2["profile.*"]`). The profile a session starts with is on its `session` line (`profile` now also `local-first`).
+- **`node`**: a node of the work tree started, split or merged (`taskId` = the node id): `depth`, `fanout` (int ≥ 0), `kind`,
+  `outcome` (`ENUMS_V2["node.*"]`), `tier` (the session's drawn tier; `inert` for an inert estimate), `profile` (required);
+  `parent`, `class` optional.
+- **`split`**: a node's split plan committed (`taskId` = `node`): `node`, `reason` (`ENUMS_V2["split.reason"]`), `children`,
+  `depth`, `planLines` (int ≥ 0; all required). No plan text.
+- **`crossing`**: a node reached 80 % or 100 % of its budget (`taskId` = `node`): `node`, `stage` (`80` | `100`), `lines`,
+  `budget`, `estimate`, `tier`, `class`, `depth`, `kind` (`plan` only for a split above `planLines`), `turn`, `call`,
+  `sinceStartMs` (all required; the enumerated ones by `ENUMS_V2["crossing.*"]`).
+- **`review`** of the local-first gate (all optional): `class`, `classBy`, `tier`, `actualTier`, `reviewer`, `sample` (values
+  `ENUMS_V2["review.*"]`), `binding`, `overCap`, `rereview` (bool), `of` (a string), `batch` (string[]). `attempt` reaches 3
+  (two transient retries, on the same member: `fallback` `transient` on the last); roles `spot`, `fit`, `corrective`,
+  `integration`; fallbacks `local-unavailable`, `transient` (the lists `ROLES`, `FALLBACKS`). `sample`, `rereview`, `of`, `batch`
+  and `local-unavailable` are exported but not written yet.
+- **`merge`** of the local-first gate (optional): `class`, `classBy`, `tier`, `actualTier` (`ENUMS_V2["merge.*"]`), `node`.
+  `reviewId` may name an advisory `revise` (`review.binding: false`) or be absent (an inert merge, a failed advisory review).
+- **`classBy`** (on `review` and `merge`) is a string[]: its keys are in the router's `ARRAY_FIELDS_V2`, so each item is one of
+  the `ENUMS_V2` values (`[]` when no proxy fired).
+- **`sessionId`** (optional) on `review`, `merge`, `plan`, `gatebypass`, `node`, `split`, `crossing`: the **main** session's id
+  (absent when unknown), as on `hint`. A package child's `crossing` carries its main's id. *Router quality* links a review or
+  merge to its session by it (link `logged`).
+
 ### Examples: outcome log v2
 
 A cloud-first session drawn into E0's cloud-only arm and its repeat on a resume, one outside E0, a spawn without `arm`,
@@ -381,6 +406,21 @@ and a merge with what a revert needs (`test/logs-examples.test.ts` runs each thr
 {"v":2,"ts":"2026-11-30T09:08:00.000Z","event":"session","taskId":"s-main","profile":"cloud-first","mainModel":"anthropic/claude-opus-5-5","startSet":false,"localMembers":"off","routerVersion":"0.3.0","arms":["E0=cloud-only"]}
 {"v":2,"ts":"2026-11-30T09:10:00.000Z","event":"session","taskId":"s-plain","profile":"cloud-first","mainModel":"anthropic/claude-opus-5-5","startSet":false,"routerVersion":"0.3.0"}
 {"v":2,"ts":"2026-11-30T09:30:00.000Z","event":"merge","taskId":"lm/parser","base":"0123abc","outcome":"merged","commit":"89abcde","nLines":42,"nFiles":2,"reviewId":"rv-9a8b7c6d","repo":"app","target":"main","repoId":"a1b2c3d4e5f6"}
+```
+
+### Examples: outcome log v2, task-router 0.4.0
+
+One line per event 0.4.0 added and a review and a merge of the local-first gate (`test/logs-examples.test.ts` runs each through
+the contract): a switch to local-first by `/profile`, a node started, the main's split of its parent, a size stage at 80 %, a
+binding review with the classifier's proxies, and the merge it approved.
+
+```jsonl
+{"v":2,"ts":"2026-12-01T09:00:00.000Z","event":"profile","taskId":"s-main","from":"cloud-first","to":"local-first","by":"command","arms":[]}
+{"v":2,"ts":"2026-12-01T09:02:00.000Z","event":"split","taskId":"auth","node":"auth","reason":"choice","children":2,"depth":0,"planLines":42,"sessionId":"s-main","arms":["E2=small"]}
+{"v":2,"ts":"2026-12-01T09:03:00.000Z","event":"node","taskId":"auth.login","parent":"auth","depth":1,"kind":"leaf","fanout":0,"outcome":"started","tier":"small","profile":"local-first","sessionId":"s-main","arms":["E2=small"]}
+{"v":2,"ts":"2026-12-01T09:20:00.000Z","event":"crossing","taskId":"auth.login","node":"auth.login","stage":80,"lines":64,"budget":80,"estimate":60,"tier":"small","class":"standard","depth":1,"kind":"code","turn":12,"call":31,"sinceStartMs":960000,"sessionId":"s-main","arms":["E2=small"]}
+{"v":2,"ts":"2026-12-01T09:30:00.000Z","event":"review","taskId":"rv-0a1b2c3d","role":"merge","member":"opus","model":"anthropic/claude-opus-5-5","outcome":"approve","attempt":1,"durationMs":120000,"findings":0,"blocking":0,"commit":"89abcde","branch":"lm/auth.login","class":"elevated","tier":"small","actualTier":"standard","reviewer":"opus","binding":true,"classBy":["public-api"],"sessionId":"s-main","arms":["E2=small"]}
+{"v":2,"ts":"2026-12-01T09:30:05.000Z","event":"merge","taskId":"lm/auth.login","outcome":"merged","commit":"89abcde","nLines":70,"nFiles":3,"reviewId":"rv-0a1b2c3d","base":"0123abc","target":"main","repo":"app","repoId":"a1b2c3d4e5f6","class":"elevated","tier":"small","actualTier":"standard","node":"auth.login","classBy":["public-api"],"sessionId":"s-main","arms":["E2=small"]}
 ```
 
 ### Examples: task-router local mode
@@ -884,7 +924,9 @@ are never required, so lines written before they existed pass; when present thei
 checked (`assigned` `router` or `random`, `unresolved` boolean, `requested` `true`, the rest
 non-empty strings), and `spotcheck` is a known event. Outcome log v2 (*Version 2* above): a
 `session` line requires `profile`, `mainModel`, `startSet` and `routerVersion`; `arms` and the merge fields
-are optional and typed; every enumerated outcome field takes its values from `core/router-lists.json`. The repo check
+are optional and typed; every enumerated outcome field takes its values from `core/router-lists.json`, a field named in its
+`ARRAY_FIELDS_V2` per item of its list. From router 0.4.0 (PE-2) `profile`, `node`, `split` and `crossing` lines require the fields
+*Version 2* lists as required; the local-first gate's fields and `sessionId` are optional and typed. The repo check
 `log-contract` runs every writer's real code path and asserts `--check` passes and
 every report section has data.
 

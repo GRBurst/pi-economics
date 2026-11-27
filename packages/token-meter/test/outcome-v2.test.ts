@@ -32,7 +32,15 @@ const BASE: Record<string, Record<string, unknown>> = {
   hint: { v: 2, ts: iso(T0 + 73 * MIN), event: "hint", taskId: "main", trip: "churn", stage: "hint" },
   plan: { v: 2, ts: iso(T0 + 74 * MIN), event: "plan", taskId: "parser", action: "trigger" },
   spawn: { v: 2, ts: iso(T0 + 75 * MIN), event: "spawn", taskId: "ovs-1", kind: "overseer", workerTier: "T2", workerEffort: "high", sessionId: "o9", parentSessionId: "m4" },
+  // PE-2 (task-router 0.4.0): the events it added, as its builders write them (core/outcome.ts)
+  profile: { v: 2, ts: iso(T0 + 76 * MIN), event: "profile", taskId: "s-main", from: "cloud-first", to: "local-first", by: "command", arms: [] },
+  node: { v: 2, ts: iso(T0 + 77 * MIN), event: "node", taskId: "auth.login", parent: "auth", depth: 1, kind: "leaf", fanout: 0, outcome: "started", tier: "small",
+    class: "standard", profile: "local-first", sessionId: "s-main" },
+  split: { v: 2, ts: iso(T0 + 78 * MIN), event: "split", taskId: "auth", node: "auth", reason: "choice", children: 3, depth: 0, planLines: 42, sessionId: "s-main" },
+  crossing: { v: 2, ts: iso(T0 + 79 * MIN), event: "crossing", taskId: "auth.login", node: "auth.login", stage: 80, lines: 130, budget: 150, estimate: 100,
+    tier: "standard", class: "standard", depth: 1, kind: "code", turn: 4, call: 17, sinceStartMs: 60_000, sessionId: "s-main" },
 };
+const without = (l: Record<string, unknown>, ...keys: string[]) => Object.fromEntries(Object.entries(l).filter(([k]) => !keys.includes(k)));
 
 test("PE-1 the contract's lists are core/router-lists.json's, the router's exports", () => {
   assert.ok((LISTS.EVENTS_V2 as string[]).includes("session"), "the router's v2 lists carry the session event");
@@ -84,11 +92,14 @@ test("PE-1 every value of the router's lists passes; one outside them fails", ()
     ...snapshot.ENUMS_V2, "review.fallback": snapshot.FALLBACKS, "review.role": snapshot.ROLES, "spawn.ticket": [...snapshot.ROLES, "fixer"],
     "merge.reason": snapshot.REASONS, "plan.trigger": snapshot.TRIGGERS, "hint.trip": snapshot.TRIPS,
   };
+  // PE-2: an ARRAY_FIELDS_V2 key's field is a string[]: each value is checked as an item
+  const arrays = new Set<string>(snapshot.ARRAY_FIELDS_V2 ?? []);
   for (const [key, values] of Object.entries(enums)) {
     const [event, field] = key.split(".") as [string, string];
+    const as = (v: unknown) => (arrays.has(key) ? [v] : v);
     assert.ok(BASE[event], `no fixture line for the event ${event} (${key})`);
-    for (const value of values) assert.deepEqual(problemsOf({ ...BASE[event], [field]: value }), [], `${key} = ${value}`);
-    assert.deepEqual(problemsOf({ ...BASE[event], [field]: "x-unknown" }), [`outcomes.${field}`], `${key} = x-unknown`);
+    for (const value of values) assert.deepEqual(problemsOf({ ...BASE[event], [field]: as(value) }), [], `${key} = ${value}`);
+    assert.deepEqual(problemsOf({ ...BASE[event], [field]: as("x-unknown") }), [`outcomes.${field}`], `${key} = x-unknown`);
   }
   for (const e of snapshot.EVENTS_V2 as string[]) assert.ok(BASE[e], `no fixture line for the v2 event ${e}`);
   for (const [id, f] of Object.entries(snapshot.FACTORS as Record<string, { levels: string[] }>))
@@ -97,4 +108,79 @@ test("PE-1 every value of the router's lists passes; one outside them fails", ()
 
 test("PE-1 an event outside v1's and the router's EVENTS_V2 fails", () => {
   assert.deepEqual(problemsOf({ ...SESSION, event: "x-unknown" }), ["outcomes.event"]);
+});
+
+// PE-2 (task-router plan §15.2, router 0.4.0): the events `profile`, `node`, `split`, `crossing`; the local-first gate's review and
+// merge fields; `sessionId` (the main session's) on the gate's and the work tree's lines; `ARRAY_FIELDS_V2`, whose keys' values apply
+// per item of a string[] field; new roles and fallbacks. The values come from core/router-lists.json (the render of router 0.4.0).
+const PE2 = {
+  events: ["profile", "node", "split", "crossing"], arrays: ["review.classBy", "merge.classBy"],
+  roles: ["spot", "fit", "corrective", "integration"], fallbacks: ["local-unavailable", "transient"],
+};
+const lacking = (have: readonly unknown[], want: readonly string[]) => want.filter((v) => !have.includes(v));
+
+test("PE-2 the lists of task-router 0.4.0: its events, ARRAY_FIELDS_V2 (ENUMS_V2 keys), roles, fallbacks, the local-first profile", () => {
+  assert.ok(Array.isArray(snapshot.ARRAY_FIELDS_V2), "router-lists.json has ARRAY_FIELDS_V2");
+  assert.deepEqual(LISTS.ARRAY_FIELDS_V2, snapshot.ARRAY_FIELDS_V2);
+  for (const k of snapshot.ARRAY_FIELDS_V2) assert.ok(Object.hasOwn(snapshot.ENUMS_V2, k), `${k}: an ARRAY_FIELDS_V2 key is an ENUMS_V2 key`);
+  assert.deepEqual([lacking(snapshot.EVENTS_V2, PE2.events), lacking(snapshot.ARRAY_FIELDS_V2, PE2.arrays), lacking(ROLES, PE2.roles),
+    lacking(snapshot.FALLBACKS, PE2.fallbacks), lacking(snapshot.ENUMS_V2["session.profile"], ["local-first"])], [[], [], [], [], []]);
+});
+
+test("PE-2 an ARRAY_FIELDS_V2 field: each item one of its ENUMS_V2 values; [] passes; a bare value, a non-array or an unknown item fails", () => {
+  for (const key of snapshot.ARRAY_FIELDS_V2 as string[]) {
+    const [event, field] = key.split(".") as [string, string], values = snapshot.ENUMS_V2[key] as string[];
+    assert.ok(BASE[event], `no fixture line for the event ${event} (${key})`);
+    assert.deepEqual(problemsOf({ ...BASE[event], [field]: [] }), [], `${key} = []`);
+    assert.deepEqual(problemsOf({ ...BASE[event], [field]: values }), [], `${key} = every value`);
+    for (const bad of [values[0], "x-unknown", [values[0], "x-unknown"], [1], {}, null])
+      assert.deepEqual(problemsOf({ ...BASE[event], [field]: bad }), [`outcomes.${field}`], `${key} = ${JSON.stringify(bad)}`);
+  }
+});
+
+const REQUIRED_PE2: Record<string, string[]> = {
+  profile: ["from", "to", "by"], node: ["depth", "kind", "fanout", "outcome", "tier", "profile"], split: ["node", "reason", "children", "depth", "planLines"],
+  crossing: ["node", "stage", "lines", "budget", "estimate", "tier", "class", "depth", "kind", "turn", "call", "sinceStartMs"],
+};
+
+test("PE-2 profile, node, split, crossing: the router's lines pass; a required field missing, a count not an integer ≥ 0, an empty id fail", () => {
+  for (const e of PE2.events) assert.deepEqual(problemsOf(BASE[e]!), [], e);
+  assert.deepEqual(problemsOf(without(BASE.node!, "parent", "class", "sessionId")), [], "the request node: no parent, no class");
+  assert.deepEqual(problemsOf({ ...BASE.crossing!, stage: 100, kind: "plan", budget: 120, lines: 200 }), [], "a split above planLines");
+  for (const [e, fields] of Object.entries(REQUIRED_PE2))
+    for (const f of fields) assert.deepEqual(problemsOf(without(BASE[e]!, f)), [`outcomes.${f}`], `${e} without ${f}`);
+  // the router's docs/outcome-log.md types depth, fanout, planLines, estimate, sinceStartMs as int ≥ 0; lines, budget, turn, call as numbers
+  for (const [e, f] of [["node", "depth"], ["node", "fanout"], ["split", "children"], ["split", "depth"], ["split", "planLines"], ["crossing", "estimate"],
+    ["crossing", "depth"], ["crossing", "sinceStartMs"], ["crossing", "lines"], ["crossing", "budget"], ["crossing", "turn"], ["crossing", "call"]] as const)
+    for (const bad of [-1, "3", null, ...(["lines", "budget", "turn", "call"].includes(f) ? [] : [1.5])])
+      assert.deepEqual(problemsOf({ ...BASE[e]!, [f]: bad }), [`outcomes.${f}`], `${e}.${f} = ${JSON.stringify(bad)}`);
+  for (const [e, f] of [["node", "tier"], ["node", "profile"], ["node", "parent"], ["node", "class"], ["split", "node"], ["crossing", "node"], ["profile", "taskId"],
+    ["node", "taskId"], ["split", "taskId"], ["crossing", "taskId"]] as const)
+    assert.deepEqual(problemsOf({ ...BASE[e]!, [f]: "" }), [`outcomes.${f}`], `${e}.${f} = ""`);
+});
+
+const GATEBYPASS = { v: 2, ts: iso(T0 + 80 * MIN), event: "gatebypass", taskId: "main", from: "0123abc", to: "4567def", repo: "app" };
+
+test("PE-2 sessionId (the main session's id, absent when unknown) on review, merge, plan, gatebypass, node, split, crossing: a non-empty string", () => {
+  const lines = { review: BASE.review!, merge: MERGED, plan: BASE.plan!, gatebypass: GATEBYPASS, node: BASE.node!, split: BASE.split!, crossing: BASE.crossing! };
+  for (const [e, l] of Object.entries(lines)) {
+    assert.deepEqual(problemsOf({ ...l, sessionId: "s-main" }), [], e);
+    assert.deepEqual(problemsOf(without(l, "sessionId")), [], `${e} without sessionId`);
+    for (const bad of ["", 7]) assert.deepEqual(problemsOf({ ...l, sessionId: bad }), ["outcomes.sessionId"], `${e}.sessionId = ${JSON.stringify(bad)}`);
+  }
+});
+
+const REVIEW_LF = { ...BASE.review!, role: "spot", attempt: 3, fallback: "transient", class: "elevated", classBy: ["risk", "ci"], tier: "standard", actualTier: "over",
+  reviewer: "qwen", binding: false, overCap: true, rereview: true, of: "lm/parser", sample: "shadow", batch: ["rv-1", "rv-2"], sessionId: "s-main" };
+const MERGE_LF = { ...MERGED, class: "standard", classBy: [], tier: "small", actualTier: "standard", node: "auth.login", sessionId: "s-main" };
+
+test("PE-2 the local-first gate's review and merge fields pass; booleans, strings and string[] are typed", () => {
+  assert.deepEqual(problemsOf(REVIEW_LF), []);
+  assert.deepEqual(problemsOf(MERGE_LF), []);
+  assert.deepEqual(problemsOf(without(MERGE_LF, "reviewId")), [], "an inert merge, a failed advisory review: no reviewId");
+  for (const [bad, field] of [[{ overCap: "yes" }, "overCap"], [{ binding: 1 }, "binding"], [{ rereview: "true" }, "rereview"], [{ of: "" }, "of"], [{ of: 3 }, "of"],
+    [{ batch: "rv-1" }, "batch"], [{ batch: [1] }, "batch"], [{ batch: [""] }, "batch"], [{ attempt: 0 }, "attempt"]] as const)
+    assert.deepEqual(problemsOf({ ...REVIEW_LF, ...bad }), [`outcomes.${field}`], JSON.stringify(bad));
+  for (const [bad, field] of [[{ node: "" }, "node"], [{ node: 3 }, "node"]] as const)
+    assert.deepEqual(problemsOf({ ...MERGE_LF, ...bad }), [`outcomes.${field}`], JSON.stringify(bad));
 });

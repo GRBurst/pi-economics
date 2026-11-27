@@ -206,3 +206,16 @@ test("LOGS.md: outcome log v2 examples, v 2 lines the router writes, passing the
   const ps = check({ meter: [], outcomes: lines, assignments: [], guards: [] } as Parameters<typeof check>[0]);
   assert.deepEqual(ps, [], renderProblems(ps));
 });
+
+// PE-2 (router 0.4.0): one line per event 0.4.0 added (`profile`, `node`, `split`, `crossing`) and a review and a merge of the
+// local-first gate with its fields and the main session's `sessionId`; every line at v 2 and passing the contract.
+test("LOGS.md: outcome log v2 examples of task-router 0.4.0, one line per event it added and a local-first review and merge, passing the contract", () => {
+  const lines = parsed("### Examples: outcome log v2, task-router 0.4.0");
+  assert.ok(lines.every((l) => l.v === 2), "every example line is at v 2");
+  assert.deepEqual(lines.map((l) => l.event).sort(), ["crossing", "merge", "node", "profile", "review", "split"]);
+  const review = lines.find((l) => l.event === "review"), merge = lines.find((l) => l.event === "merge");
+  assert.ok(Array.isArray(review.classBy) && Array.isArray(merge.classBy), "classBy is a string[] (ARRAY_FIELDS_V2)");
+  assert.ok(lines.filter((l) => l.event !== "profile").every((l) => typeof l.sessionId === "string"), "the main session's id on every line but profile's");
+  const ps = check({ meter: [], outcomes: lines, assignments: [], guards: [] } as Parameters<typeof check>[0]);
+  assert.deepEqual(ps, [], renderProblems(ps));
+});
