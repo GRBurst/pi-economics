@@ -105,7 +105,9 @@ The Nix derivation names (`pi-<c>-<version>`) follow the manifests; module-eval 
   which token-meter's contract reads as data) is likewise written only by
   `nix run .#render` from the `pi-task-router` input and compared by
   `render-package`: a router release that grows a list is an input bump and a
-  render, plus a `log-contract` line for the new value.
+  render. `log-contract` writes a line for each value of the router's lists by
+  itself; only a new event of those lists needs a line template, an entry of
+  its `LINE` table (`checks/log-contract/contract.ts`).
 - The three `packages/<c>/core/runtime-guard.ts` are identical copies of
   token-meter's (`runtime-guard-copies`; its tests stand for all): change one,
   `cp` it to the others. Its line `const CHANNEL = "pi-economics:claim:v1";`

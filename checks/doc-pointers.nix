@@ -241,6 +241,11 @@
         f = "modules/infinite-context.nix";
         t = "context_unfold";
       }
+      # (PE-2) log-contract writes a line per value of the router's lists by itself: no rule asks for one by hand.
+      {
+        f = "AGENTS.md";
+        t = "plus a `log-contract` line for the new value";
+      }
     ]
     ++ lib.concatMap (f: [
       {
