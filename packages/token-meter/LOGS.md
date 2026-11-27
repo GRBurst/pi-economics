@@ -915,9 +915,9 @@ tree's (`node`, `split`, `crossing`).
   heuristic lines say `(heuristic: n)`; the footer counts lines by source and those that cannot be attributed. A branch counts in an
   arm when its attributable lines agree on the arms (lines without a link say nothing); lines that disagree make it ambiguous, in no
   row. A merge's revert goes to its branch's row.
-- **E3** (router 0.4.0, drawn per review: a review line's own `arms`) counts review **units**, not lines: one (`sessionId`, node
-  (`node`, else `branch`), `commit`), whose attempts and retries are one unit (a line without `commit` is its own unit; the key is
-  built in one place, `core/analyse/review-unit.ts`, until the router names the unit on the line), and only reviews of `class`
+- **E3** (router 0.4.0, drawn per review: a review line's own `arms`) counts review **units**, not lines: one (`sessionId`, `branch`, `commit`), the
+  router's unit, whose attempts and retries are one unit (a line without `commit` is its own unit; the key is built in one place,
+  `core/analyse/review-unit.ts`), and only reviews of `class`
   `standard` at `actualTier` `standard`, where E3 picks the reviewer. A unit's first attempt decides its first-attempt approve.
   The footer counts the units, the E3 lines outside them and the units whose lines disagree on the level. Every other factor of a
   review line counts review runs.

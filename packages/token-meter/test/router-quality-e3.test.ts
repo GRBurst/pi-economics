@@ -1,6 +1,6 @@
 // E3 in `## Router quality` (router 0.4.0, LF14 review H1/M2): E3 is drawn per review and decides the reviewer only for class
 // standard at actualTier standard, so its cells count review UNITS of those reviews: one (session, node, commit), whose attempts and
-// retries are several lines. Every other factor of a review line is counted per review run as before.
+// retries are several lines; the router (22ffb72) names no unit field: the key is the line's (sessionId, branch, commit). Every other factor of a review line is counted per review run as before.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { routerQuality } from "../core/analyse/router-quality.ts";
@@ -19,13 +19,14 @@ const rv = (id: string, m: number, o: Record<string, unknown> = {}) => ({ v: 2, 
 const quality = (ls: any[]) => routerQuality(ls, [], snapshots(ls), linksOf(ls, treeOf([], ls)));
 const cell = (q: ReturnType<typeof quality>, arm: string) => q.byArm.find((a) => a.arm === arm);
 
-test("reviewUnitKey: one key per (session, node, commit); the node is `node`, else the branch; a line without a commit is its own unit", () => {
+test("reviewUnitKey: one key per (sessionId, branch, commit), LF14's unit; a `node` field is no part of it; a line without a commit is its own unit", () => {
   const a1 = rv("rv-1", 1), a2 = rv("rv-2", 2, { attempt: 2 }), a3 = rv("rv-3", 3, { attempt: 3, fallback: "transient" });
   assert.equal(new Set([a1, a2, a3].map(reviewUnitKey)).size, 1, "attempts and retries are one unit");
   assert.notEqual(reviewUnitKey(rv("rv-4", 4, { commit: SHA("b") })), reviewUnitKey(a1), "another commit");
   assert.notEqual(reviewUnitKey(rv("rv-5", 5, { sessionId: "s2" })), reviewUnitKey(a1), "another session");
-  assert.notEqual(reviewUnitKey(rv("rv-6", 6, { branch: "lm/b" })), reviewUnitKey(a1), "another node");
-  assert.equal(reviewUnitKey(rv("rv-7", 7, { node: "a", branch: "lm/x" })), reviewUnitKey(rv("rv-8", 8, { node: "a", branch: "lm/y" })), "node wins over the branch");
+  assert.notEqual(reviewUnitKey(rv("rv-6", 6, { branch: "lm/b" })), reviewUnitKey(a1), "another branch");
+  assert.notEqual(reviewUnitKey(rv("rv-7", 7, { node: "a", branch: "lm/x" })), reviewUnitKey(rv("rv-8", 8, { node: "a", branch: "lm/y" })), "the branch, not a node field");
+  assert.equal(reviewUnitKey(rv("rv-9", 9, { node: "x" })), reviewUnitKey(a1), "a node field changes nothing");
   const bare = (id: string) => (({ commit, ...r }) => r)(rv(id, 9));
   assert.notEqual(reviewUnitKey(bare("rv-9")), reviewUnitKey(bare("rv-10")), "no commit: the review id");
 });
@@ -55,6 +56,6 @@ test("E3: a unit whose lines disagree on the level is in no E3 cell; lines witho
 
 test("E3: the footer names the unit and the filter when a line carries E3; none without", () => {
   const text = renderRouterQuality(quality([rv("rv-1", 1), rv("rv-2", 2, { commit: SHA("c"), class: "elevated" })]));
-  assert.ok(text.split("\n").includes("E3 counts review units (session, node, commit: attempts and retries are one), class standard at actualTier standard only: 1 units; 1 review lines with E3 outside them; 0 units whose lines disagree on E3"), text);
+  assert.ok(text.split("\n").includes("E3 counts review units (session, branch, commit: attempts and retries are one), class standard at actualTier standard only: 1 units; 1 review lines with E3 outside them; 0 units whose lines disagree on E3"), text);
   assert.ok(!renderRouterQuality(quality([rv("rv-1", 1, { arms: ["E2=small"] })])).includes("E3 counts"));
 });

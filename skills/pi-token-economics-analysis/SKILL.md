@@ -126,7 +126,7 @@ State the unit with every number; the report labels them, keep the labels.
   `not measurable` rows name why; a missing repository is a setting `repos` or `--repo` to propose), and quality per arm. A cell marked
   `(heuristic: n)` rests on lines linked to a session by a role-and-time guess (merge → review → ticket spawn), not by a logged session id:
   quote it as a guess (lines of routers before 0.4.0, which log no `sessionId` on review and merge lines). Intervals count lines as independent.
-  E3 rows count review units (session, node, commit) of class standard at actual tier standard only, where E3 picks the reviewer.
+  E3 rows count review units (session, branch, commit) of class standard at actual tier standard only, where E3 picks the reviewer.
   `### Work tree` (router 0.4.0, local-first) counts nodes by their last outcome, splits by reason and size crossings by stage: counts, no rates.
 - **Guards**: per arm peeks-after-mask, corrections, `/rate` mean, acceptance; the arms the
   kill switch would disable.
