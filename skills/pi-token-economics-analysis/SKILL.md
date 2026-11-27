@@ -120,7 +120,8 @@ State the unit with every number; the report labels them, keep the labels.
   say how many sessions or tasks per arm a 25% cost difference or a fall of acceptance to 0.9× needs; the interval on a ratio is a
   cluster bootstrap over sessions. When the allocation line says the share differs between blocks, the pooled ratios mix periods:
   quote the blocked ratios. E1 is before/after, not randomized.
-- **Router quality** (`## Router quality`, *Analysis: router quality (PA-2)*): review runs and the first-attempt approve rate, merge
+- **Router quality** (`## Router quality`, *Analysis: router quality (PA-2)*): review runs and the first-attempt approve rate per role and
+  whether the verdict binds (an advisory review's revise does not stop a merge: do not read its rate as the gate's), merge
   branches, reverts within 7 days per repository (a revert is a commit saying `This reverts commit` or the exact inverse patch;
   `not measurable` rows name why; a missing repository is a setting `repos` or `--repo` to propose), and quality per arm. A cell marked
   `(heuristic: n)` rests on lines linked to a session by a role-and-time guess (merge → review → ticket spawn), not by a logged session id:

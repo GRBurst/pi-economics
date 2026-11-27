@@ -12,10 +12,10 @@ const review = (role: string, outcome: string, o: Record<string, unknown> = {}) 
 const merge = (branch: string, outcome: string, o: Record<string, unknown> = {}) => ({ v: 2, ts: iso(T0 + n++ * MIN), event: "merge", taskId: branch, outcome, ...o });
 const row = (rs: ReturnType<typeof reviewsOf>["rows"], role: string) => rs.find((r) => r.role === role)!;
 
-test("reviews: a retry is one review run and one fallback attempt, each attempt with its own id", () => {
+test("reviews: a retry is one review run and one retry attempt (attempt ≥ 2), each attempt with its own id", () => {
   const { rows } = reviewsOf([review("merge", "error", { attempt: 1 }), review("merge", "approve", { attempt: 2 }), review("merge", "approve")]);
   const m = row(rows, "merge");
-  assert.deepEqual([m.attempts, m.runs, m.fallback], [3, 2, 1]);
+  assert.deepEqual([m.attempts, m.runs, m.retries], [3, 2, 1]);
   assert.deepEqual(m.outcomes, { error: 1, approve: 2 });
   assert.deepEqual([m.firstApprove.k, m.firstApprove.n], [1, 2], "approve ÷ review runs: the first attempt only");
 });
@@ -24,6 +24,15 @@ test("reviews: an absent attempt is attempt 1; roles come in the ROLES order, un
   const { rows } = reviewsOf([review("zeta", "approve"), review("spot", "revise", { attempt: undefined }), review("steer", "approve"), review("merge", "revise"), review("plan-author", "approve")], ["merge", "plan-author", "steer"]);
   assert.deepEqual(rows.map((r) => r.role), ["merge", "plan-author", "steer", "spot", "zeta"]);
   assert.equal(row(rows, "spot").runs, 1);
+});
+
+test("reviews: a role's rows split by whether the verdict binds: binding, advisory (binding false), not logged, in that order", () => {
+  const { rows } = reviewsOf([review("merge", "revise", { binding: false }), review("merge", "approve", { binding: true }), review("merge", "approve"),
+    review("merge", "approve", { binding: false, attempt: 2 }), review("spot", "approve", { binding: false }), review("merge", "approve", { binding: "yes" })], ["merge", "spot"]);
+  assert.deepEqual(rows.map((r) => [r.role, r.binding, r.attempts, r.runs, r.retries]),
+    [["merge", "binding", 1, 1, 0], ["merge", "advisory", 2, 1, 1], ["merge", "–", 2, 2, 0], ["spot", "advisory", 1, 1, 0]]);
+  const advisory = rows[1]!;
+  assert.deepEqual([advisory.firstApprove.k, advisory.firstApprove.n], [0, 1], "an advisory revise is no approve, though the merge goes on");
 });
 
 test("reviews: inconsistent verdicts are counted; other events and non-review lines are ignored", () => {

@@ -892,9 +892,11 @@ The report's `## Router quality` (JSON `routerQuality`) reads the router's `revi
 tree's (`node`, `split`, `crossing`).
 
 - **Reviews.** One `review` line is one overseer attempt with its own `rv-…` id. A **review run** is an attempt-1 line; a line with
-  `attempt` ≥ 2 is a fallback attempt (in local-first also a retry on the same member: two after a transient error, so `attempt`
-  reaches 3). First-attempt approve rate = approve ÷ review runs (Wilson interval); `inconsistent` verdicts
-  are counted. Roles in the router's `ROLES` order, then others (`spot`) by name.
+  `attempt` ≥ 2 is a **retry** (on the fallback member, or in local-first on the same member: two after a transient error, so
+  `attempt` reaches 3). First-attempt approve rate = approve ÷ review runs (Wilson interval); `inconsistent` verdicts
+  are counted. A row per role and `binding` (router 0.4.0): `binding`, `advisory` (`binding: false`: its `revise` does not stop
+  the merge, so its approve rate is no gate's), `–` (not logged: routers before 0.4.0, legacy local mode). Roles in the router's
+  `ROLES` order, then others by name.
 - **Merges.** A branch is an episode: the lines of one (`repoId`, else `repo`; `taskId` = branch), closed by a `merged` line (a
   reused branch name starts a new one). Reported: requests per outcome and reason, branches, merged branches, merged on the first request, requests per merged branch.
   Requests are the period's; a branch with a line in the period is taken whole, its lines before the period included.

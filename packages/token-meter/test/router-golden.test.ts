@@ -217,6 +217,13 @@ test("quality: reviews, merges, reverts and the arms of an attributed line rende
   golden("router-quality", renderRouterQuality(qualityOf(qLines, qReverts)));
 });
 
+test("quality: review rows say whether the verdict binds; attempts ≥ 2 are retries", () => {
+  const lines = renderRouterQuality(qualityOf([rvw("rv-1", 1, { binding: true }), rvw("rv-2", 2, { binding: false, outcome: "revise" }), rvw("rv-3", 3, { binding: false, attempt: 2 })], [])).split("\n");
+  assert.ok(lines.includes("| role | binding | attempts | review runs | approve | revise | invalid | timeout | error | first-attempt approve (95% CI) | retries (attempt ≥ 2) |"), lines.join("\n"));
+  assert.ok(lines.some((l) => l.startsWith("| merge | binding | 1 | 1 | 1 |")));
+  assert.ok(lines.some((l) => l.startsWith("| merge | advisory | 2 | 1 | 1 | 1 |")));
+});
+
 test("quality: an empty period is five empty-state lines that do not start with `_no `", () => {
   const text = renderRouterQuality(qualityOf([], []));
   for (const l of ["no reviews in the period", "no merge requests in the period", "no merged lines in the period", "no line with arms in the period",

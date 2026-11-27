@@ -1,11 +1,11 @@
 ### Reviews
 
-| role | attempts | review runs | approve | revise | invalid | timeout | error | first-attempt approve (95% CI) | fallback attempts |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| merge | 5 | 4 | 2 | 2 | 0 | 0 | 1 | 50% (15% – 85%) | 1 |
-| plan-author | 1 | 1 | 0 | 0 | 0 | 1 | 0 | 0% (0% – 79%) | 0 |
-| steer | 1 | 1 | 0 | 0 | 1 | 0 | 0 | 0% (0% – 79%) | 0 |
-| spot | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 100% (21% – 100%) | 0 |
+| role | binding | attempts | review runs | approve | revise | invalid | timeout | error | first-attempt approve (95% CI) | retries (attempt ≥ 2) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| merge | – | 5 | 4 | 2 | 2 | 0 | 0 | 1 | 50% (15% – 85%) | 1 |
+| plan-author | – | 1 | 1 | 0 | 0 | 0 | 1 | 0 | 0% (0% – 79%) | 0 |
+| steer | – | 1 | 1 | 0 | 0 | 1 | 0 | 0 | 0% (0% – 79%) | 0 |
+| spot | – | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 100% (21% – 100%) | 0 |
 
 inconsistent verdicts: 1
 

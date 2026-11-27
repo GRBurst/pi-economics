@@ -109,8 +109,8 @@ const repoCell = (id: string): string => id || "–";
 function renderReviews(q: RouterQuality): string {
   const head = "### Reviews";
   if (!q.reviews.length) return `${head}\n\nno reviews in the period`;
-  const rows = q.reviews.map((r) => [r.role, String(r.attempts), String(r.runs), ...OUTCOMES.map((o) => String(r.outcomes[o] ?? 0)), share(r.firstApprove), String(r.fallback)]);
-  const cols = ["role", "attempts", "review runs", ...OUTCOMES, "first-attempt approve (95% CI)", "fallback attempts"];
+  const rows = q.reviews.map((r) => [r.role, r.binding, String(r.attempts), String(r.runs), ...OUTCOMES.map((o) => String(r.outcomes[o] ?? 0)), share(r.firstApprove), String(r.retries)]);
+  const cols = ["role", "binding", "attempts", "review runs", ...OUTCOMES, "first-attempt approve (95% CI)", "retries (attempt ≥ 2)"];
   return [head, table(cols, rows), `inconsistent verdicts: ${q.inconsistent}`].join("\n\n");
 }
 

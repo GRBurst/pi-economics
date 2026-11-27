@@ -8,13 +8,20 @@ import { push } from "./logs.ts";
 import { workTreeOf, type WorkTree } from "./work-tree.ts";
 import { e3Decides, reviewUnitKey } from "./review-unit.ts";
 
-export type ReviewRow = { role: string; attempts: number; runs: number; outcomes: Record<string, number>; firstApprove: Prop; fallback: number };
+/** `binding`: the line's `binding` (router 0.4.0, local-first): `binding`, `advisory` (its revise does not stop the merge), `–` not logged.
+ *  `retries`: lines of attempt ≥ 2 (a fallback member, or in local-first a retry on the same member). */
+export type Binding = "binding" | "advisory" | "–";
+export type ReviewRow = { role: string; binding: Binding; attempts: number; runs: number; outcomes: Record<string, number>; firstApprove: Prop; retries: number };
 export type MergeSection = { byOutcome: Array<{ outcome: string; reason: string; requests: number }>; branches: number; merged: number; firstMerged: Prop; requestsPerMerged: number };
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
-/** A review run is an attempt-1 line (attempt absent = 1); a line of attempt ≥ 2 is a fallback attempt. Roles: `roles` order, then the others by name. */
+const BINDINGS: Binding[] = ["binding", "advisory", "–"];
+const bindingOf = (l: any): Binding => (l.binding === true ? "binding" : l.binding === false ? "advisory" : "–");
+
+/** A review run is an attempt-1 line (attempt absent = 1); a line of attempt ≥ 2 is a retry. Rows per role and binding: roles in
+ *  `roles` order, then the others by name; binding, advisory, not logged. */
 export function reviewsOf(outcomes: readonly any[], roles: readonly string[] = ROLES): { rows: ReviewRow[]; inconsistent: number } {
   const by = new Map<string, any[]>();
   let inconsistent = 0;
@@ -24,11 +31,13 @@ export function reviewsOf(outcomes: readonly any[], roles: readonly string[] = R
     push(by, str(l.role), l);
   }
   const order = [...roles.filter((r) => by.has(r)), ...[...by.keys()].filter((r) => !roles.includes(r)).sort(cmp)];
-  const rows = order.map((role): ReviewRow => {
-    const ls = by.get(role)!, firsts = ls.filter((l) => !(l.attempt >= 2)), counts: Record<string, number> = {};
+  const rows = order.flatMap((role) => BINDINGS.map((binding): ReviewRow | undefined => {
+    const ls = by.get(role)!.filter((l) => bindingOf(l) === binding);
+    if (!ls.length) return undefined;
+    const firsts = ls.filter((l) => !(l.attempt >= 2)), counts: Record<string, number> = {};
     for (const l of ls) counts[str(l.outcome)] = (counts[str(l.outcome)] ?? 0) + 1;
-    return { role, attempts: ls.length, runs: firsts.length, outcomes: counts, firstApprove: wilson(firsts.filter((l) => l.outcome === "approve").length, firsts.length), fallback: ls.length - firsts.length };
-  });
+    return { role, binding, attempts: ls.length, runs: firsts.length, outcomes: counts, firstApprove: wilson(firsts.filter((l) => l.outcome === "approve").length, firsts.length), retries: ls.length - firsts.length };
+  }).filter((r): r is ReviewRow => r !== undefined));
   return { rows, inconsistent };
 }
 
