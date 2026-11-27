@@ -106,7 +106,7 @@
       f = "docs/pi-economics.md";
       ls = economics;
       headings = ["## Removed and moved options" "## Quota waits"];
-      terms = ["quota waiter" "`retry`" "`taskRouter`" "`actorSubagents`" "`e1SplitAt`" "`--repo`"];
+      terms = ["quota waiter" "`retry`" "`taskRouter`" "`actorSubagents`" "`e1SplitAt`" "`--repo`" "a whole new key: `render-package`"];
     }
     {
       f = "docs/scope.md";
