@@ -187,6 +187,9 @@ test("router arms: the unit definition, the left-out line, then E0, Factors, E1,
   assert.ok(!text.includes("arms entries malformed"));
   const heads = lines.filter((l) => l.startsWith("### "));
   assert.deepEqual(heads, ["### E0 (cloud-only reference)", "### Factors", "### E1 re-prefill (local requests)", "### Overlap with pi-economics designs (R24)"]);
+  assert.ok(!text.includes("profile switched"));
+  const switched = renderRouterArms({ ...empty, switched: [{ session: "s1", profiles: ["cloud-first", "local-first"] }, { session: "s2", profiles: ["local-first", "cloud-first", "local-first"] }] }).split("\n");
+  assert.ok(switched.includes("routing profile switched in 2 sessions (kept in the profile and arms of their session line; no stratum rule yet): s1 cloud-first → local-first; s2 local-first → cloud-first → local-first"));
   const malformed = (a: number, b: number) => renderRouterArms({ ...empty, leftOut: { armsDisagree: 0, forced: 0, forcedCost: 0, malformedArms: a, malformedSpawnArms: b } }).split("\n");
   assert.ok(malformed(4, 0).includes("arms entries malformed (skipped): 4 on session lines, 0 on spawn lines"));
   assert.ok(malformed(0, 2).includes("arms entries malformed (skipped): 0 on session lines, 2 on spawn lines"));

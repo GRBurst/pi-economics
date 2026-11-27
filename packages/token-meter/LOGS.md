@@ -859,6 +859,11 @@ inferred for older logs.
   that list it; an absent entry is never read as the default level. Sessions whose `session` lines disagree on `arms` are left out.
   A malformed `arms` entry (no `=`, or an empty side) is skipped; the `left out` line counts them on session and on spawn lines.
   Strata (`profile`) are never pooled.
+- **Profile switches** (router 0.4.0: `/profile` writes a `profile` line). A session keeps the profile and the arms of its first
+  `session` line, which stratum and tables read: its later work (E2 arms on later lines, local-first work after a switch from
+  cloud-first) is counted under the start profile. A data-quality line (JSON `routerArms.switched`) lists the sessions of the
+  tables with a `profile` line: their id and the profiles they ran in, in order. No stratum rule is applied yet (a decision of the
+  analysis plan: start profile, or leave such sessions out of the factor tables).
 - **Task** = a routed spawn with a verdict slot (no ticket spawn: a merge overseer or fixer has none; its cost stays in its session).
   Its cost is its child's subtree without the subtrees of routed tasks nested in it: each nested task is its own unit, and no line
   counts in two tasks.

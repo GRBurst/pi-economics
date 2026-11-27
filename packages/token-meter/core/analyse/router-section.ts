@@ -6,7 +6,7 @@ import { e0, type E0Section } from "./e0.ts";
 import { e1, e1Requests, type E1Section } from "./e1.ts";
 import { overlap, type OverlapRow } from "./overlap.ts";
 import { factorsSection, type FactorsSection } from "./router-arms.ts";
-import { parseArms, snapshots, treeOf, type Snapshots, type Tree } from "./router-sessions.ts";
+import { parseArms, snapshots, switchedOf, treeOf, type Snapshots, type Switched, type Tree } from "./router-sessions.ts";
 import { sessionUnits } from "./router-units.ts";
 import { revertsOf } from "./reverts.ts";
 import { linksOf } from "./router-links.ts";
@@ -16,6 +16,8 @@ export type RouterArms = {
   /** Sessions the tables leave out or hold apart: lines that disagree on arms, forced spawns (and their subtrees' cost), `arms` entries skipped as malformed (on the session snapshots, on the period's spawn lines). */
   leftOut: { armsDisagree: number; forced: number; forcedCost: number; malformedArms: number; malformedSpawnArms: number };
   e0: E0Section; factors: FactorsSection; e1: E1Section; overlap: OverlapRow[];
+  /** Sessions of the tables whose routing profile switched (`profile` lines): data quality only, they stay in the stratum and arms of their session line. */
+  switched: Switched[];
 };
 
 /** What both router sections read from the whole log: the snapshots and the parent-link tree (a walk of the whole meter; built once by analyse). */
@@ -33,6 +35,7 @@ export function routerArms(all: Logs, period: Period = {}, base: RouterBase = ro
   return {
     leftOut: { armsDisagree: snaps.armsDisagree.filter((id) => active.has(id)).length, forced: listing.reduce((s, u) => s + u.forced, 0), forcedCost: listing.reduce((s, u) => s + u.forcedCost, 0), malformedArms: snaps.malformed,
       malformedSpawnArms: logs.outcomes.reduce((s, e) => s + (e?.event === "spawn" ? parseArms(e.arms).malformed : 0), 0) },
+    switched: switchedOf(all.outcomes, new Set(units.map((u) => u.snap.id))),
     e0: e0(units, snaps),
     factors: factorsSection(units, logs.outcomes),
     e1: e1(e1Requests(all.meter.filter(isRequestLine), period, plans, tree, snaps, all.e1SplitAt), all.e1SplitAt),

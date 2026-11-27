@@ -82,6 +82,15 @@ test("routerArms: malformed arms entries are counted on session lines (snapshots
   assert.deepEqual([analyse(all, period).routerArms.leftOut.malformedArms, analyse(all, period).routerArms.leftOut.malformedSpawnArms], [0, 2]);
 });
 
+test("routerArms: a session whose routing profile switched (profile lines) is reported with its profiles and stays in the stratum of its session line", () => {
+  const all = logs(), prof = (id: string, m: number, from: string, to: string) => ({ v: 2, ts: at(m), event: "profile", taskId: id, from, to, by: "command" });
+  all.outcomes.push(prof("lf", 21, "local-first", "cloud-first"), prof("au1", 5, "cloud-first", "local-first"), prof("lf", 20, "cloud-first", "local-first"), prof("idle", 22, "cloud-first", "local-first"), { ...prof("au2", 23, "a", "b"), taskId: "" });
+  const r = analyse(all, period).routerArms;
+  assert.deepEqual(r.switched, [{ session: "au1", profiles: ["cloud-first", "local-first"] }, { session: "lf", profiles: ["cloud-first", "local-first", "cloud-first"] }], "the sessions of the tables, by id; a line's from then every to, in ts order");
+  assert.deepEqual(r.e0.strata.map((x) => x.stratum), ["cloud-first"], "au1 stays in its start stratum");
+  assert.deepEqual(analyse(logs(), period).routerArms.switched, []);
+});
+
 test("routerArms: no log is empty sections, not an error", () => {
   const r = analyse({ meter: [], outcomes: [], assignments: [], guards: [] }).routerArms;
   assert.deepEqual([r.e0.strata, r.factors.tables, r.factors.notAnalysed, r.e1.cells, r.overlap], [[], [], [], [], []]);

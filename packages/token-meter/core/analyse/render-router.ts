@@ -97,7 +97,8 @@ const UNITS = "_Units: main sessions with a `session` line (task-router ≥ 0.3.
 export function renderRouterArms(r: RouterArms): string {
   const left = `left out: ${r.leftOut.armsDisagree} sessions whose session lines disagree on arms, ${r.leftOut.forced} forced spawns (${f2(r.leftOut.forcedCost)} $)`
     + (r.leftOut.malformedArms + r.leftOut.malformedSpawnArms > 0 ? `\narms entries malformed (skipped): ${r.leftOut.malformedArms} on session lines, ${r.leftOut.malformedSpawnArms} on spawn lines` : "");
-  return [UNITS, left, renderE0(r.e0), renderFactors(r.factors), renderE1(r.e1), renderOverlap(r.overlap)].join("\n\n");
+  const switched = r.switched.length ? `\nrouting profile switched in ${r.switched.length} sessions (kept in the profile and arms of their session line; no stratum rule yet): ${r.switched.map((s) => `${s.session} ${s.profiles.join(" → ")}`).join("; ")}` : "";
+  return [UNITS, left + switched, renderE0(r.e0), renderFactors(r.factors), renderE1(r.e1), renderOverlap(r.overlap)].join("\n\n");
 }
 
 // --- `## Router quality` (PA2-8, spec §4)

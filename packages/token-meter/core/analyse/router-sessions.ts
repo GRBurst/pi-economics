@@ -54,6 +54,19 @@ export function snapshots(allOutcomes: readonly any[]): Snapshots {
   return { sessions, armsDisagree, lmDisagree: disagree, e0Contradict: e0Contradict.sort(), malformed, versions };
 }
 
+/** A session whose routing profile switched after its `session` line (a `profile` line, router 0.4.0): the profiles it ran in, in order. */
+export type Switched = { session: string; profiles: string[] };
+
+/** The sessions of `ids` with `profile` lines in `outcomes` (the whole log), by id: a line's `from`, then every `to` in ts order. A snapshot keeps its session line's profile and arms. */
+export function switchedOf(outcomes: readonly any[], ids: ReadonlySet<string>): Switched[] {
+  const by = new Map<string, any[]>();
+  for (const e of outcomes) if (e?.event === "profile" && typeof e.taskId === "string" && ids.has(e.taskId) && typeof e.from === "string" && typeof e.to === "string") by.set(e.taskId, [...(by.get(e.taskId) ?? []), e]);
+  return [...by].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([session, ls]) => {
+    const sorted = [...ls].sort((x, y) => Date.parse(x.ts) - Date.parse(y.ts));
+    return { session, profiles: [sorted[0].from, ...sorted.map((l) => l.to)] };
+  });
+}
+
 export type Tree = {
   /** The main session at the top of x's parent chain; x itself when the chain cycles or is deeper than 64. */
   root(x: string): string;
