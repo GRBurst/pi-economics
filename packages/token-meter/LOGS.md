@@ -904,6 +904,9 @@ tree's (`node`, `split`, `crossing`).
   are counted. A row per role and `binding` (router 0.4.0): `binding`, `advisory` (`binding: false`: its `revise` does not stop
   the merge, so its approve rate is no gate's), `–` (not logged: routers before 0.4.0, legacy local mode). Roles in the router's
   `ROLES` order, then others by name.
+  JSON: `routerQuality.reviews[]` has one entry per role and binding, with the table's columns; `routerQuality.reviews[].binding` is `binding`,
+  `advisory` or `–`; `routerQuality.reviews[].retries` counts the lines of attempt ≥ 2 (it replaced `fallback`, which counted the same lines under a
+  name that was wrong for local-first's same-member retries).
 - **Merges.** A branch is an episode: the lines of one `taskId` (the branch) and repository (`repoId`, else `repo`), closed by a
   `merged` line (a reused branch name starts a new one). Only a `merged` line names its repository: a request without one (a refused
   or revised request) joins the branch's newest open episode that no other repository claims. Reported: requests per outcome and reason, branches, merged branches, merged on the first request, requests per merged branch.

@@ -126,8 +126,9 @@
       f = "packages/token-meter/LOGS.md";
       ls = logs;
       headings = ["### Analysis: router arms (PA-1)" "### Analysis: router quality (PA-2)"];
-      # A fetch does not move the local target branch, which is all the revert analysis reads (pa-cd mi8).
-      terms = ["quota waiter" "Only the local target branch is read"];
+      # A fetch does not move the local target branch, which is all the revert analysis reads (pa-cd mi8). (PE-2 review L4) The JSON of the
+      # review rows and E3's units is documented.
+      terms = ["quota waiter" "Only the local target branch is read" "`routerQuality.reviews[].binding`" "`routerQuality.reviews[].retries`" "`routerQuality.e3`"];
     }
   ];
   # What the redesign replaced, said nowhere as present: (document, phrase) pairs.
