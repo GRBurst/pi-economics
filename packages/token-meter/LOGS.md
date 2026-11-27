@@ -884,7 +884,9 @@ inferred for older logs.
   unequal allocation (p < 0.05, ≥ 2 blocks of ≥ 10 sessions); then the ratios per block with ≥ 5 sessions per arm are printed.
 - **Factors.** Per factor, stratum and unit: levels in curve order (numeric levels by value, `unbounded` last), $/unit, $/accepted,
   acceptance, the effect on $/accepted against the first level of the locked `FACTORS` list, and a frontier mark on point estimates.
-  A review-unit factor is listed as not analysed (its events do not exist before router R2).
+  A review-unit factor is not tabled here: E3 (router 0.4.0), which Router quality counts by review unit, is listed with a pointer to
+  *By arm* (JSON `factors.notAnalysed[].analysedIn`); one that nothing analyses yet is listed as not analysed. The factors counted by
+  unit are one list in the code, `REVIEW_UNIT_FACTORS` (`core/analyse/review-unit.ts`).
 - **E1** (re-prefill of local requests). A local request *follows another session* when the previous local request of its provider
   in end order (`ts`, one llama slot) has another session id. Cells: period (setting `e1SplitAt`) × `routerVersion` × follows,
   with the uncached input median and p90 (nearest rank), the share above 20k with a Wilson interval, the prompt time median and

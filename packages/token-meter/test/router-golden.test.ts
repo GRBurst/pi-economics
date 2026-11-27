@@ -124,7 +124,8 @@ test("factors: session and child factors per stratum, an unlisted level, a revie
 test("factors: a table whose reference level has no units says so; a factor not analysed names its unit and lines", () => {
   const t = renderFactors(factorsSection(factorUnits().filter((u) => u.snap.arms.E2 !== "standard"), reviews)).split("\n");
   assert.ok(t.includes("reference standard has no units"));
-  assert.ok(t.includes("E3: unit review not analysed yet (3 lines)"));
+  assert.ok(t.includes("E3: unit review, analysed in Router quality › By arm (3 lines)"));
+  assert.ok(renderFactors({ tables: [], notAnalysed: [{ factor: "E17", unit: "review", lines: 2 }] }).split("\n").includes("E17: unit review not analysed yet (2 lines)"));
   assert.ok(t.some((l) => l.startsWith("| weird (not in the locked FACTORS) |")));
 });
 

@@ -68,7 +68,7 @@ function factorTable(t: FactorTable): string {
 export function renderFactors(s: FactorsSection): string {
   const head = "### Factors";
   if (!s.tables.length && !s.notAnalysed.length) return `${head}\n\nno factor other than E0 in the period`;
-  const na = s.notAnalysed.map((n) => `${n.factor}: unit ${n.unit} not analysed yet (${n.lines} lines)`);
+  const na = s.notAnalysed.map((n) => (n.analysedIn ? `${n.factor}: unit ${n.unit}, analysed in ${n.analysedIn} (${n.lines} lines)` : `${n.factor}: unit ${n.unit} not analysed yet (${n.lines} lines)`));
   return [head, ...s.tables.map(factorTable), ...(na.length ? [na.join("\n")] : [])].join("\n\n");
 }
 

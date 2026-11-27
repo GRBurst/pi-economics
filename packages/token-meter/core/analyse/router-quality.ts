@@ -6,7 +6,7 @@ import { type linksOf } from "./router-links.ts";
 import { parseArms, type Snapshots } from "./router-sessions.ts";
 import { push } from "./logs.ts";
 import { workTreeOf, type WorkTree } from "./work-tree.ts";
-import { e3Decides, mergeUnitKey, reviewUnitKey } from "./review-unit.ts";
+import { mergeUnitKey, REVIEW_UNIT_FACTORS, reviewUnitKey } from "./review-unit.ts";
 
 /** `binding`: the line's `binding` (router 0.4.0, local-first): `binding`, `advisory` (its revise does not stop the merge), `–` not logged.
  *  `retries`: lines of attempt ≥ 2 (a fallback member, or in local-first a retry on the same member). */
@@ -119,7 +119,7 @@ function e3UnitsOf(lines: readonly any[], attribute: (l: any) => Attributed): { 
     if (l?.event !== "review") continue;
     const a = attribute(l), level = "arms" in a ? a.arms.E3 : undefined;
     if (level === undefined) continue;
-    if (!e3Decides(l)) { outside++; continue; }
+    if (!REVIEW_UNIT_FACTORS.E3!(l)) { outside++; continue; }
     const key = reviewUnitKey(l), u = units.get(key) ?? units.set(key, { lines: [], levels: new Set(), heuristic: false }).get(key)!;
     u.lines.push(l); u.levels.add(level); if (a.source === "heuristic") u.heuristic = true;
   }
@@ -146,7 +146,7 @@ export function routerQuality(outcomes: readonly any[], reverts: RevertRow[], sn
   const cell = (arm: string) => cells.get(arm) ?? cells.set(arm, { runs: 0, approved: 0, branches: 0, mergedFirst: 0, clean: 0, reverted: 0, h: { reviews: 0, branches: 0, reverts: 0 } }).get(arm)!;
   const each = (a: Attributed, f: (c: ReturnType<typeof cell>, heuristic: boolean) => void) => { if ("arms" in a) for (const [f0, lvl] of Object.entries(a.arms)) f(cell(`${f0}=${lvl}`), a.source === "heuristic"); };
 
-  // E3 (router 0.4.0) is drawn per review unit and decides the reviewer only where `e3Decides`: its cells count those units (a unit's
+  // E3 (router 0.4.0) is drawn per review unit and decides the reviewer only where `REVIEW_UNIT_FACTORS.E3` says so: its cells count those units (a unit's
   // first attempt decides first-attempt approve), and the branch episodes their merges join (below); every other factor counts review runs.
   const attributeReview = (l: any) => attribute(l, links.review);
   for (const l of outcomes) {
@@ -154,7 +154,7 @@ export function routerQuality(outcomes: readonly any[], reverts: RevertRow[], sn
     const a = attributeReview(l);
     count(a, "reviews");
     if (!("arms" in a)) continue;
-    const { E3: _, ...arms } = a.arms;
+    const arms = Object.fromEntries(Object.entries(a.arms).filter(([f]) => !Object.hasOwn(REVIEW_UNIT_FACTORS, f))); // a unit factor is counted by unit, below
     if (!(l.attempt >= 2)) each({ ...a, arms }, (c, h) => { c.runs++; if (l.outcome === "approve") c.approved++; if (h) c.h.reviews++; });
   }
   const mine = e3UnitsOf(outcomes, attributeReview), whole = outcomes === all ? mine : e3UnitsOf(all, attributeReview);

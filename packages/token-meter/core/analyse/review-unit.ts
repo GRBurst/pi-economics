@@ -17,3 +17,7 @@ export const mergeUnitKey = (m: any): string | undefined => (id(m?.commit) ? rev
 /** E3 decides the reviewer only for a change of class standard whose diff is of actual tier standard (LF14): its other reviews
  *  carry the arm but are no E3 unit. */
 export const e3Decides = (l: any): boolean => l?.class === "standard" && l?.actualTier === "standard";
+
+/** The review-unit factors that Router quality counts by unit, each with the filter on the review lines it decides (the other lines carry the arm
+ *  but are no unit): the one place that says which. E17 (router 0.8.0, per review-run line) joins when its analysis lands. */
+export const REVIEW_UNIT_FACTORS: Readonly<Record<string, (l: any) => boolean>> = { E3: e3Decides };

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { aggregates, armRows, curveOrder, effectOf, factorsSection, factorTable, markFrontier, ratioCI, type Agg, type ArmRow } from "../core/analyse/router-arms.ts";
 import { type SessionUnit } from "../core/analyse/router-units.ts";
+import { REVIEW_UNIT_FACTORS } from "../core/analyse/review-unit.ts";
 import { agg, su, task } from "./router-kit.ts";
 import { renderFactors } from "../core/analyse/render-router.ts";
 
@@ -159,12 +160,15 @@ test("frontier: levels outside the locked list are rows of their own, marked", (
 
 // ---- the section (PA1-6)
 const FACTORS = { E0: { unit: "session", levels: ["as-used", "cloud-only"], from: "0.3.0" }, E2: { unit: "session", levels: ["standard", "small"], from: "x" }, E13: { unit: "child", levels: ["unbounded", "16k"], from: "x" },
-  E3: { unit: "review", levels: ["opus", "sonnet"], from: "x" }, E6: { unit: "request", levels: ["recursive", "flat"], from: "x" } };
+  E3: { unit: "review", levels: ["opus", "sonnet"], from: "x" }, E17: { unit: "review", levels: ["off", "shadow"], from: "x" }, E6: { unit: "request", levels: ["recursive", "flat"], from: "x" } };
 
 test("not analysed: a factor of another unit that some line lists is named with its line count; one no line lists is not", () => {
   const out = [{ event: "spawn", arms: ["E3=opus", "E13=16k"] }, { event: "review", arms: ["E3=sonnet"] }, { event: "session", arms: ["E0=as-used"] }, { event: "merge" }];
   const s = factorsSection([], out, FACTORS);
-  assert.deepEqual(s.notAnalysed, [{ factor: "E3", unit: "review", lines: 2 }]);
+  assert.deepEqual(s.notAnalysed, [{ factor: "E3", unit: "review", lines: 2, analysedIn: "Router quality › By arm" }], "E3 is analysed as review units in Router quality");
+  // a review-unit factor is analysed there only when REVIEW_UNIT_FACTORS lists it (one place: core/analyse/review-unit.ts); E17 (router 0.8.0) is not yet
+  assert.deepEqual(Object.keys(REVIEW_UNIT_FACTORS), ["E3"]);
+  assert.deepEqual(factorsSection([], [{ event: "review", arms: ["E17=shadow"] }], FACTORS).notAnalysed, [{ factor: "E17", unit: "review", lines: 1 }]);
   assert.deepEqual(s.tables, []);
 });
 

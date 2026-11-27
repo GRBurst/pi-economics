@@ -25,4 +25,4 @@ reference standard has no units
 | 32k | 11 | 11 | 5.27 | 5.27 (3.73 – 6.91) | 100% (100% – 100%) | 100% (100% – 100%) | 55% | ×0.81 (0.56 – 1.17) | yes |
 | unbounded | 6 | 6 | 6.50 | 6.50 (5.17 – 7.83) | 100% (100% – 100%) | – | 0% | – | dominated by 32k |
 
-E3: unit review not analysed yet (3 lines)
+E3: unit review, analysed in Router quality › By arm (3 lines)
