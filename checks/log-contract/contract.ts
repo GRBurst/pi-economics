@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { mkdirSync as mkdir, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { install as installMeter } from "../../packages/token-meter/core/shell.ts";
 import { SCHEMA_VERSION as METER_VERSION } from "../../packages/token-meter/core/line.ts";
@@ -25,6 +26,9 @@ import { TRIPS } from "../../packages/task-router/core/local/tripwires.ts";
 import { fakeCtx as meterCtx, fakePi as meterPi } from "../../packages/token-meter/test/fake-pi.ts";
 import { harness, card } from "../../packages/task-router/test/harness.ts";
 import { fakeGit } from "../../packages/task-router/test/fake-git.ts";
+import { tempRepo } from "../../packages/task-router/test/git-repo.ts";
+import { createGit, gitRunner } from "../../packages/task-router/core/local/git.ts";
+import { parseSettings } from "../../packages/task-router/core/settings.ts";
 import { install as installCache } from "../../packages/cache-lifecycle/core/shell.ts";
 import { defaults as cacheDefaults } from "../../packages/cache-lifecycle/core/settings.ts";
 import { fakeCtx as cacheCtx, fakePi as cachePi } from "../../packages/cache-lifecycle/test/fake-pi.ts";
@@ -191,7 +195,7 @@ await mainSession("contract-main-2", "contract-child-2", 0.25);
 }
 
 // --- task-router's merge gate (design §3.4, plan D57: this check has no git, so the fake one, with a root commit for the
-// merge line's repoId): a first `bash` result records main, one merged and one refused request_merge (merge lines), main
+// merge line's repoId; the local-first gate, which needs real git, is the block after the plans): a first `bash` result records main, one merged and one refused request_merge (merge lines), main
 // moved by hand, then a `bash` result (a gatebypass line).
 {
   const fg = fakeGit({ repos: [{ root: "/r" }] });
@@ -245,10 +249,10 @@ await mainSession("contract-main-2", "contract-child-2", 0.25);
 
 // --- task-router 0.4.0 (PE-2): a session switched to local-first by the real `/profile` command (a `profile` line); then one line per
 // value of the router's lists, written by its own builders (core/outcome.ts: the allowlist, the clipping, the field names) into its
-// outcome file. The node, split, crossing lines and the local-first gate's review and merge fields come from paths that need git and
-// the actor's API, which this check has not. The values are the router's exports (outcome.ts, local/*.ts), not core/router-lists.json:
-// a value that the render lacks fails `pi-analyse --check` below (R14), so a later router value is a render, not an edit here. Every
-// node, split, crossing, review, merge, plan and hint line carries the main session's `sessionId` (PA Q1).
+// outcome file. These lines are synthetic: they prove that the reader knows every value, not that the router writes it; the real path
+// (the local-first gate, work tree and size hints) is the block after this one. The values are the router's exports (outcome.ts,
+// local/*.ts), not core/router-lists.json: a value that the render lacks fails `pi-analyse --check` below (R14), so a later router
+// value is a render, not an edit here. Fields the router does not write yet (rereview, of, sample, batch) are covered only here.
 const LF = "contract-lf";
 {
   const lf = harness({ agentDir, settings: { localFirst: { experimental: true } } as never });
@@ -300,15 +304,71 @@ const LF = "contract-lf";
   write(LINE.merge!({ outcome: "merged", reason: undefined, class: "inert", tier: "inert", commit: "a".repeat(40), base: "b".repeat(40), target: "main" }));
   write(LINE.crossing!({ stage: 100, kind: "plan", lines: 160, budget: 120 }));
   write(LINE.gatebypass!({}));
-  // E3 (a per-review draw, LF14): a review's own `arms` (log.ts adds them after the builder); E3 picks the reviewer only for class
-  // standard at actualTier standard, the lines here; its unit is (sessionId, branch, commit): an opus review's two attempts and a
-  // sonnet review of another commit. A merge line carries the session's arms only.
-  const e3 = (level: string, commit: string, o: Record<string, unknown> = {}) => write({ ...LINE.review!({ class: "standard", actualTier: "standard",
-    reviewer: level, branch: "lm/contract.a", commit: commit.repeat(40), ...o }), arms: [`E3=${level}`] });
-  e3("opus", "e", { outcome: "error" });
-  e3("opus", "e", { attempt: 2 });
-  e3("sonnet", "f");
   clock.t = Math.max(clock.t, lf.clock.t);
+}
+
+// --- task-router 0.4.0 (PE-2), the real local-first path: sessions on temporary repositories (the router's test rigs; real git, which
+// reads the policy file at main's tip: the fake one cannot) with E2 (tier small) and E3 enabled, the actor's API answering the reviews.
+// A: E3 opus, one change reviewed twice (REVISE, then the same commit again: two review lines, one unit); B: E3 sonnet, merged at once;
+// C: a plan node split into one package that grows over its 80 % and 100 % size stages. The lines are the router's own writers'.
+const code = (n: number): string => Array.from({ length: n }, (_, k) => `export const v${k} = ${k};\n`).join("");
+const APPROVE = { verdict: "APPROVE", summary: "s", findings: [] };
+const REVISE = { verdict: "REVISE", summary: "s", findings: [{ id: "F1", category: "correctness", target: "src/a.ts:1", defect: "d", evidence: "e", fix: "f", blocking: true }] };
+async function lfSession(sid: string, e3: number[]) {
+  const repo = tempRepo(), raw = { profile: "local-first", localFirst: { experimental: true },
+    experiments: { cloudOnlyShare: 0, factors: { E2: { enabled: true, weights: [0, 1, 0] }, E3: { enabled: true, weights: e3 } } } };
+  const h = harness({ agentDir, settings: raw as never, apiExt: true, extra: { git: createGit(gitRunner("git", repo.env)), settings: parseSettings(raw).settings } as never });
+  const verdicts: unknown[] = [];
+  let answered = 0;
+  h.hooks.onSleep = () => {
+    if (h.a.apiSpawns.length <= answered) return;
+    const sp = h.a.apiSpawns[answered++]!;
+    const submit = (sp.policy as { childTools?: { execute(v: unknown): unknown }[] } | undefined)?.childTools?.[0];
+    if (sp.result.ok && submit) void submit.execute(verdicts.shift() ?? APPROVE);
+  };
+  const ctx = { hasUI: true, ui: { notify: () => {}, setStatus: () => {} }, cwd: repo.dir,
+    sessionManager: { getSessionId: () => sid, getBranch: () => h.f.entries.map((e: any) => ({ type: "custom", customType: e.type, data: e.data })) } };
+  h.clock.t = tick(1);
+  h.f.fire("session_start", { reason: "startup" }, ctx);
+  const call = async (tool: string, params: Record<string, unknown>): Promise<any> => {
+    const r = await h.f.callTool(tool, params, ctx);
+    assert.ok(!r.isError, `${sid}: ${tool}: ${JSON.stringify(r)}`);
+    return r;
+  };
+  /** A node of `slug` with a commit of 100 lines (the standard tier at actual size; estimated 50, the small tier's budget is 60). */
+  const node = async (slug: string) => {
+    const started = await call("start_branch", { slug, goal: "g", check: "true", estimate: { kind: "code", lines: 50 } });
+    repo.commit("src/a.ts", code(100), slug, started.details.worktree);
+    return started.details.branch as string;
+  };
+  return { repo, h, ctx, call, node, verdicts, done: () => { clock.t = Math.max(clock.t, h.clock.t); } };
+}
+{
+  const a = await lfSession("contract-lf-a", [1, 0]);
+  const branch = await a.node("feat-a");
+  a.verdicts.push(REVISE);
+  assert.equal((await a.call("request_merge", { branch })).details.status, "revise");
+  assert.equal((await a.call("request_merge", { branch })).details.status, "merged");
+  a.done();
+  const b = await lfSession("contract-lf-b", [0, 1]);
+  assert.equal((await b.call("request_merge", { branch: await b.node("feat-b") })).details.status, "merged");
+  b.done();
+  const c = await lfSession("contract-lf-c", [0, 1]);
+  await c.call("start_branch", { slug: "auth", goal: "plan", check: "true", estimate: { kind: "plan", lines: 0 } });
+  await c.call("split", { summary: "one package", children: [{ slug: "form", goal: "the form", files: ["lib/form/**"], estimate: { lines: 40, kind: "code" }, check: "true" }] });
+  const wt = (await c.call("start_branch", { parent: "auth", child: "form" })).details.worktree as string;
+  let n = 0;
+  for (const lines of [50, 70]) { // a write in the node's worktree, then the next result: the size stage is read between them (SIZE-5)
+    const id = `w${++n}`, input = { path: join(wt, "lib", "form", "a.ts"), content: "x" };
+    c.h.f.fire("tool_call", { toolName: "write", toolCallId: id, input }, c.ctx);
+    mkdir(join(wt, "lib", "form"), { recursive: true });
+    writeFileSync(join(wt, "lib", "form", "a.ts"), code(lines));
+    c.h.f.fire("tool_result", { toolName: "write", toolCallId: id, input, content: [{ type: "text", text: "ok" }], isError: false }, c.ctx);
+    await c.h.router.settled();
+    c.h.f.fire("tool_call", { toolName: "ls", toolCallId: `l${n}`, input: { path: wt } }, c.ctx);
+    c.h.f.fire("tool_result", { toolName: "ls", toolCallId: `l${n}`, input: { path: wt }, content: [{ type: "text", text: "ok" }], isError: false }, c.ctx);
+  }
+  c.done();
 }
 
 // --- every log exists, every line carries the current schema version
@@ -347,6 +407,20 @@ if (!logs.outcomes.some((l) => l.event === "profile" && l.taskId === LF && l.fro
   failures.push("outcomes: no profile line of /profile local-first");
 for (const [e, sid] of [["review", "contract-gate"], ["merge", "contract-gate"], ["gatebypass", "contract-gate"], ["plan", "contract-plan"]] as const)
   if (!logs.outcomes.some((l) => l.event === e && l.sessionId === sid)) failures.push(`outcomes: no ${e} line of the real path with the main session's sessionId ${sid}`);
+// PE-2, the real local-first path (sessions contract-lf-a, -b, -c on a temporary repository): the lines are the router's writers' own.
+// A review line carries its session's arms and its own E3 draw (class standard at actualTier standard: E3 picks the reviewer); a node
+// line, the merge and every other line of the work tree carry the main session's id.
+const lfOf = (sid: string, e: string): any[] => logs.outcomes.filter((l) => l.event === e && l.sessionId === sid);
+for (const [sid, level, requests] of [["contract-lf-a", "opus", 2], ["contract-lf-b", "sonnet", 1]] as const) {
+  const reviews = lfOf(sid, "review"), merges = lfOf(sid, "merge"), want = JSON.stringify(["E2=small", `E3=${level}`]);
+  if (reviews.length !== requests || !reviews.every((l) => JSON.stringify(l.arms) === want && l.class === "standard" && l.actualTier === "standard" && l.reviewer === level && l.commit === reviews[0].commit && typeof l.branch === "string"))
+    failures.push(`outcomes: ${sid} has ${reviews.length} review line(s) of one unit with arms ${want} (class and actualTier standard, one commit), not ${requests}: ${JSON.stringify(reviews.map((l) => [l.arms, l.class, l.actualTier, l.commit]))}`);
+  if (merges.length !== requests || merges.at(-1)?.outcome !== "merged" || !merges.every((l) => l.node && l.class === "standard" && reviews.some((r) => r.taskId === l.reviewId)))
+    failures.push(`outcomes: ${sid}'s merge lines (${merges.length}) do not end merged, name their node and class, and join a review by reviewId`);
+  if (!["started", "merged"].every((o) => lfOf(sid, "node").some((l) => l.outcome === o))) failures.push(`outcomes: ${sid} has no node line started and merged`);
+}
+if (!lfOf("contract-lf-c", "split").length || !lfOf("contract-lf-c", "node").some((l) => l.outcome === "split")) failures.push("outcomes: contract-lf-c has no split line and node line of its split");
+if (JSON.stringify(lfOf("contract-lf-c", "crossing").map((l) => l.stage)) !== "[80,100]") failures.push("outcomes: contract-lf-c has no crossing lines of stages 80 and 100");
 // M3b: levers lines (before_agent_start), a compaction line (session_compact), systemHash on turn lines (context_with_system)
 for (const k of ["turn", "levers", "compaction"]) if (!logs.meter.some((l) => l.kind === k)) failures.push(`meter: no kind ${k} line`);
 if (!logs.meter.some((l) => typeof l.systemHash === "string")) failures.push("meter: no turn line with a systemHash");
@@ -386,7 +460,11 @@ else {
     const arms = new Set((out.routerQuality?.byArm ?? []).map((r: { arm: string }) => r.arm));
     for (const a of ["E3=opus", "E3=sonnet"]) if (!arms.has(a)) failures.push(`report: Router quality has no ${a} row (a review line's own arms)`);
     // E3's unit is (sessionId, branch, commit): the opus review's two attempts are one unit, the sonnet review another
-    if (out.routerQuality?.e3?.units !== 2) failures.push(`report: Router quality counts ${out.routerQuality?.e3?.units} E3 units, not 2 (two attempts of one unit)`);
+    if (out.routerQuality?.e3?.units !== 2) failures.push(`report: Router quality counts ${out.routerQuality?.e3?.units} E3 units, not 2 (two requests of one unit)`);
+    // E3's merges: each unit's merge (reviewId) is its branch's episode: opus merged on its second request, sonnet on its first
+    const cells = Object.fromEntries((out.routerQuality?.byArm ?? []).map((r: any) => [r.arm, [r.reviewRuns, r.branches, r.mergedFirst?.k]]));
+    if (JSON.stringify([cells["E3=opus"], cells["E3=sonnet"], out.routerQuality?.e3?.branches]) !== JSON.stringify([[1, 1, 0], [1, 1, 1], 2]))
+      failures.push(`report: Router quality's E3 cells [review runs, branches, merged first] are ${JSON.stringify([cells["E3=opus"], cells["E3=sonnet"]])} and ${out.routerQuality?.e3?.branches} branches joined, not [[1,1,0],[1,1,1]] and 2`);
   }
   for (const h of ["## Budget", "## Fleet", "## Cache", "## Levers", "## Experiments", "## Router", "## Guards", "## Data quality"]) {
     const at = text.indexOf(`\n${h}\n`);

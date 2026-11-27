@@ -27,8 +27,8 @@ revisions. To test against an unpublished checkout, add
 `--override-input pi-task-router git+file://<a checkout of it>` (or the same for
 `pi-setup`) and `--no-write-lock-file` to `o` below, and keep any local node out
 of `flake.lock`. A change there (a router's test harness, a registry key) surfaces
-here when the input moves: `log-contract` imports the router's `test/harness.ts`
-and `test/fake-git.ts`.
+here when the input moves: `log-contract` imports the router's `test/harness.ts`,
+`test/fake-git.ts` and `test/git-repo.ts` (real git: the check's build has `git`).
 
 Checks, one capped `nix build` each; never `nix flake check` without a memory cap:
 

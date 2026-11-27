@@ -3,7 +3,8 @@
 # (token-meter, task-router, cache-lifecycle, experiments; each package's own
 # test fakes stand in for pi) into one agent dir, then requires
 # `pi-analyse --check` to pass, every line to carry the current schema version
-# and every report section to have data.
+# and every report section to have data. The local-first gate (PE-2) runs on
+# temporary git repositories: the policy file at main's tip is read through real git.
 #
 # The router is the pi-task-router input's (router-extraction design §7.3,
 # §8.6): its `packages/task-router` is copied next to this repository's
@@ -13,6 +14,7 @@
   lib,
   runCommand,
   nodejs,
+  git,
   # The router's package directory (a store path).
   router,
 }: let
@@ -26,7 +28,7 @@
     ];
   };
 in
-  runCommand "check-log-contract" {nativeBuildInputs = [nodejs];} ''
+  runCommand "check-log-contract" {nativeBuildInputs = [nodejs git];} ''
     set -euo pipefail
     export HOME=$TMPDIR/home
     mkdir -p "$HOME"
