@@ -6,7 +6,7 @@ import { withSpawnArms } from "../guards.ts";
 import { inPeriod, isRequestLine, type Logs, type Period } from "./logs.ts";
 import { armInfo, rowsBySession } from "./designs.ts";
 import { cost, type CostSection } from "./cost.ts";
-import { experiment, fitKey, type DesignResult, type Fits } from "./experiment.ts";
+import { everConfirmed, experiment, fitKey, type DesignResult, type Fits } from "./experiment.ts";
 import { delegation, type DelegationSection } from "./delegation.ts";
 import { guards, type GuardsSection } from "./guards.ts";
 import { quality, type QualitySection } from "./quality.ts";
@@ -45,7 +45,7 @@ export function analyse(all: Logs, period: Period = {}): Analysis {
   const meter = logs.meter.filter(isRequestLine); // levers lines record settings, no request (quality counts them as log lines)
   const bud = budget(meter, all.plans, all.currencyRates);
   const fits = fitsOf(meter, all.plans, bud);
-  const designs = experiment(meter, all.assignments, all.expSettings, all.plans, leverStates(all.meter, period), fits, all.currencyRates);
+  const designs = experiment(meter, all.assignments, all.expSettings, all.plans, leverStates(all.meter, period), fits, all.currencyRates, everConfirmed(logs.meter));
   const router = routerBase(all); // snapshots and the tree, shared by both router sections
   const flags = Object.fromEntries([...armInfo([...new Set(meter.filter((l) => typeof l?.arm === "string").map((l) => l.arm))], all.assignments)].map(([a, i]) => [a, i.flags]));
   return {

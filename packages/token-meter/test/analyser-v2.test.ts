@@ -316,3 +316,67 @@ test("review M8 #4b: the cacheWrite component of the points is the 5-minute and 
   const pts = meter.filter((l) => low.has(String(l.sessionId))).reduce((t, l) => { const x = allocate(l, 600); assert.ok(x.cacheWrite1h > 0 && x.cacheWrite5m > 0); return t + 10 * (x.cacheWrite5m + x.cacheWrite1h); }, 0);
   close(e.ratioA, pts / 4, 1e-9);
 });
+
+// ---- live-fix (dbg-live report): per-protocol reason, sensitivity reason, switched, refusal split ----
+
+test("fix1: a per-protocol row with no unit fully confirmed says so with the count, not 'under 0.05 active h'", () => {
+  const us = base();
+  const lv = us.map((u) => levers(u.id, u.arm, { warmPolicy: "refused" }));
+  const s = stratumOf(logs([...us.flatMap((u) => cloud(u.id, u.arm, u.usd)), ...lv], us.map((u) => row(u.id, u.arm))));
+  assert.equal(s.perProtocol!.units, 0);
+  const e = s.perProtocol!.effects[0]!;
+  assert.ok("notMeasurable" in e);
+  if ("notMeasurable" in e) {
+    assert.ok(e.notMeasurable.includes("confirmed") && e.notMeasurable.includes("0 of 8"), e.notMeasurable);
+    assert.ok(!e.notMeasurable.includes("under 0.05"), e.notMeasurable);
+  }
+});
+
+const NUDGE: Array<[string, string, [string, string]]> = [["nudge", "infinite-context.nudgeAtTokens", ["low", "high"]]];
+const nudgeLine = (id: string, at: number, arm: string, state: Record<string, unknown>) =>
+  ({ v: 2, ts: iso(T0 + at * MIN), sessionId: id, kind: "levers", eligible: true, design: D, stratum: "api", arm, levers: { "infinite-context.nudgeAtTokens": state } });
+const nudgeWorld = (units: Array<[string, string, Array<Record<string, unknown>>]>) =>
+  logs([...units.flatMap(([id, arm]) => cloud(id, arm, 10)), ...units.flatMap(([id, arm, states]) => states.map((s, i) => nudgeLine(id, i * 30, arm, s)))],
+    units.map(([id, arm]) => row(id, arm, "api", D, NUDGE)));
+const confirmed = { v: 175000, s: "pe", a: 175000, rb: "confirmed", tier: "seed" };
+const gate = { v: 400000, s: "fixed", a: 0.75, rb: "refused", tier: "seed" };
+
+test("fix2: a refusal of a seed-tier rule with no range (fixed) is 'rule has no range', not a broken add-on", () => {
+  const r = stratumOf(nudgeWorld([["a", "0", [gate]], ["b", "0", [gate]], ["c", "1", [confirmed]]])).refusal!.find((x) => x.factor === "nudge")!;
+  assert.deepEqual([r.eligible, r.refused, r.noRange, r.broken], [3, 0, 2, false]);
+});
+
+test("fix2: a unit that confirmed the seed and then ran on a rule with no range is counted as such, not as a refusal", () => {
+  const r = stratumOf(nudgeWorld([["a", "0", [confirmed, gate]], ["b", "0", [gate]], ["c", "1", [confirmed]]])).refusal!.find((x) => x.factor === "nudge")!;
+  assert.deepEqual([r.refused, r.noRange, r.noRangeAfter, r.broken], [0, 2, 1, false]);
+});
+
+test("fix2: an adoption failure (the extension redrew the seed, source ext) still flags the add-on", () => {
+  const ext = { v: 123456, s: "ext", a: 175000, rb: "refused", tier: "seed" };
+  const r = stratumOf(nudgeWorld([["a", "0", [ext]], ["b", "0", [confirmed]], ["c", "1", [confirmed]]])).refusal!.find((x) => x.factor === "nudge")!;
+  assert.deepEqual([r.refused, r.noRange, r.broken], [1, 0, true]);
+});
+
+test("fix3: a refusal of a control-tier lever with source fixed (pi clamped it) still flags the add-on", () => {
+  const ctl = { v: "off", s: "fixed", a: "on", rb: "refused", tier: "control" };
+  const r = stratumOf(nudgeWorld([["a", "0", [ctl]], ["b", "0", [confirmed]], ["c", "1", [confirmed]]])).refusal!.find((x) => x.factor === "nudge")!;
+  assert.deepEqual([r.refused, r.noRange, r.broken], [1, 0, true]);
+});
+
+test("fix4: switched counts a unit recorded local whose requests ran on a cloud provider", () => {
+  const us = base();
+  const plans = { llama: { billing: "local" as const, windows: [] as ("5h" | "7d")[] } };
+  const l = logs(us.flatMap((u) => cloud(u.id, u.arm, u.usd)), us.map((u) => row(u.id, u.arm, "local")), plans);
+  assert.equal(stratumOf(l, "local").sensitivity!.switched, 8);
+});
+
+test("fix5: a localCost sensitivity row says the unit has no local request in its start class, not the quota points", () => {
+  const us = base();
+  const l = { ...logs(us.flatMap((u) => cloud(u.id, u.arm, u.usd)), us.map((u) => row(u.id, u.arm, "local"))), expSettings: { strata: { local: { objective: "localCost" } } } };
+  const e = eff(stratumOf(l, "local").sensitivity!.effects, "warmPolicy");
+  assert.ok("notMeasurable" in e);
+  if ("notMeasurable" in e) {
+    assert.ok(e.notMeasurable.includes("start class") && e.notMeasurable.includes("localCost"), e.notMeasurable);
+    assert.ok(!e.notMeasurable.includes("quota points"), e.notMeasurable);
+  }
+});

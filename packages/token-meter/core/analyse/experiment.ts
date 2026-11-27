@@ -28,6 +28,7 @@ export type Unit = { sessionId: string; design: string; stratum: string; arm: st
   /** v2 rows only (M5c): every factor lever of the row read back "confirmed" (per-protocol); the objective over the requests billed as the start class (sensitivity); the root's context overflows; a request of another class than the start's. */
   confirmed?: boolean; sensitivity?: number; switched?: boolean; overflows?: number;
   /** Amounts per currency of the unit's requests that are not in its objective (see `otherOf`): the secondary outcome column. */ other?: Record<string, number>;
+  /** `switched` also holds for a unit recorded `local` whose requests ran on a cloud provider (its start class can read subscription when its local requests errored). */
   /** Request timing behind a wallMs / localCost objective: lines that carry `durationMs` and lines that do not (those add no time). */ timing?: { timed: number; untimed: number } };
 export type Effect =
   | { design: string; stratum: string; factor: string; a: string; b: string; nA: number; nB: number; ratioA: number; ratioB: number;
@@ -49,7 +50,9 @@ export type PerProtocol = { units: number; excluded: number; effects: Effect[] }
  * Refusal rate of a factor's lever: units whose lever state is "refused" ÷ units whose last levers line holds the lever with an assigned value (`eligible`, as the Levers
  * section); `noLevers` = the stratum's units without any levers line (token-meter off, older sessions), left out of the rate. broken = above REFUSAL_LIMIT.
  */
-export type RefusalRow = { factor: string; lever: string; eligible: number; refused: number; noLevers: number; rate: number; broken: boolean };
+export type RefusalRow = { factor: string; lever: string; eligible: number; refused: number;
+  /** A seed-tier rule with no range (`s: "fixed"`, the level is a fraction): not a refusal of the add-on; `noRangeAfter` = of those, units whose levers lines had confirmed the lever earlier. */
+  noRange: number; noRangeAfter: number; noLevers: number; rate: number; broken: boolean };
 export type OverflowRow = { arm: string; units: number; hours: number; overflows: number; perHour: number };
 /** Effects with each unit's objective over the requests billed as its start class; `switched` = units with a request of another class. */
 export type Sensitivity = { switched: number; effects: Effect[] };
@@ -189,17 +192,18 @@ function unitsOf(dl: any[], design: string, info: Map<string, { flags: Record<st
     const factors: Array<{ lever?: string }> = plainObject(row.factors) ? Object.values(row.factors) : [];
     return { ...unit, confirmed: factors.every((f) => typeof f?.lever === "string" && mine?.[f.lever]?.rb === "confirmed"),
       sensitivity: objectiveOf(o, { ...r, cost: same.reduce((s, l) => s + apiUsd(l), 0) }, same.filter((l) => l.kind !== "warming" || o === "apiUsd"), plans, fits).objective,
-      switched: ls.some((l) => isRequest(l) && billingOfLine(l, plans) !== start),
+      // A request of another class than the start's, or (a unit recorded local) a request on a cloud provider: a local unit that ran in the cloud is a switch.
+      switched: ls.some((l) => isRequest(l) && (billingOfLine(l, plans) !== start || (stratum === "local" && billingOfLine(l, plans) !== "local"))),
       overflows: ls.filter((l) => l.errorKind === "context_overflow").length };
   });
   return { units, objectives };
 }
 
-/** Effects of each factor over `included` units with the objective `value` (undefined = not measurable). */
-function effectsOf(design: string, stratum: string, objective: Objective, included: Unit[], factors: string[], levels: (f: string) => [string, string], value: (u: Unit) => number | undefined = (u) => u.objective, why: string = WHY[objective]): Effect[] {
+/** Effects of each factor over `included` units with the objective `value` (undefined = not measurable); `empty` says why no unit is included. */
+function effectsOf(design: string, stratum: string, objective: Objective, included: Unit[], factors: string[], levels: (f: string) => [string, string], value: (u: Unit) => number | undefined = (u) => u.objective, why: string = WHY[objective], empty: string = `every unit is under ${MIN_HOURS} active h`): Effect[] {
   const measured = included.filter((u) => value(u) !== undefined).map((u) => ({ ...u, objective: value(u) }));
   return factors.map((factor): Effect => {
-    if (!included.length) return { design, stratum, factor, notMeasurable: `not measurable: every unit is under ${MIN_HOURS} active h` };
+    if (!included.length) return { design, stratum, factor, notMeasurable: `not measurable: ${empty}` };
     if (!measured.length) return { design, stratum, factor, notMeasurable: `not measurable: ${why}` };
     const [a, b] = levels(factor);
     const A = measured.filter((u) => u.levels[factor] === a), B = measured.filter((u) => u.levels[factor] === b);
@@ -234,9 +238,11 @@ function stratumResult(design: string, stratum: string, objective: Objective, un
   if (!included.some((u) => u.confirmed !== undefined)) return { stratum, objective, balance, effects };
   const proto = included.filter((u) => u.confirmed);
   const switched = included.filter((u) => u.switched).length;
+  const quotaWhy = "the quota points are the account's, not split by a request's billing class";
+  const sensitivityWhy = objective === "points5h" || objective === "points7d" ? quotaWhy : `no unit has a ${objective} over the requests billed as its start class (the billing of its main's first request)`;
   return { stratum, objective, balance, effects,
-    perProtocol: { units: proto.length, excluded: included.length - proto.length, effects: effectsOf(design, stratum, objective, proto, factors, levels) },
-    sensitivity: { switched, effects: effectsOf(design, stratum, objective, included, factors, levels, (u) => (objective === "points5h" || objective === "points7d" ? undefined : u.sensitivity), "the quota points are the account's, not split by a request's billing class") },
+    perProtocol: { units: proto.length, excluded: included.length - proto.length, effects: effectsOf(design, stratum, objective, proto, factors, levels, undefined, undefined, `no unit had every factor lever read back confirmed (0 of ${included.length} units)`) },
+    sensitivity: { switched, effects: effectsOf(design, stratum, objective, included, factors, levels, (u) => (objective === "points5h" || objective === "points7d" ? undefined : u.sensitivity), sensitivityWhy) },
     overflow: arms.map((arm) => { const mine = included.filter((u) => u.arm === arm), hours = mine.reduce((s, u) => s + u.hours, 0), overflows = mine.reduce((s, u) => s + (u.overflows ?? 0), 0);
       return { arm, units: mine.length, hours, overflows, perHour: hours > 0 ? overflows / hours : NaN }; }) };
 }
@@ -248,17 +254,30 @@ function factorLevers(rows: any[], design: string): Map<string, string> {
   return out;
 }
 
-/** Per factor: the units whose lever state is "refused" ÷ those with an assigned state of the lever (see RefusalRow). */
-function refusalOf(units: Unit[], levers: Map<string, string>, states: LeverStates): RefusalRow[] {
+/** Per session: the levers its levers lines ever read back `confirmed` (a session that confirmed and later switched model keeps the lever here). */
+export function everConfirmed(meter: any[]): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  for (const l of meter) if (l?.kind === "levers" && typeof l.sessionId === "string" && l.levers && typeof l.levers === "object") for (const [id, s] of Object.entries(l.levers as Record<string, LeverState>)) if (s?.rb === "confirmed") (out.get(l.sessionId) ?? out.set(l.sessionId, new Set()).get(l.sessionId)!).add(id);
+  return out;
+}
+
+/**
+ * Per factor: the units whose lever state is "refused" ÷ those with an assigned state of the lever (see RefusalRow). A seed-tier refusal with `s: "fixed"`
+ * is a rule with no range (the add-on cannot draw there): counted apart, not a refusal. Any other refusal (an extension's redraw, a control or replace tier) counts.
+ */
+function refusalOf(units: Unit[], levers: Map<string, string>, states: LeverStates, confirmed: Map<string, Set<string>>): RefusalRow[] {
   return [...levers].map(([factor, lever]) => {
     const has = units.filter((u) => states.get(u.sessionId)?.[lever]?.a !== undefined);
-    const refused = has.filter((u) => states.get(u.sessionId)![lever].rb === "refused").length;
+    const refusedHere = has.filter((u) => states.get(u.sessionId)![lever].rb === "refused");
+    const noRange = refusedHere.filter((u) => { const x = states.get(u.sessionId)![lever]; return x.tier === "seed" && x.s === "fixed"; });
+    const refused = refusedHere.length - noRange.length;
     const rate = has.length ? refused / has.length : NaN;
-    return { factor, lever, eligible: has.length, refused, noLevers: units.filter((u) => !states.has(u.sessionId)).length, rate, broken: rate > REFUSAL_LIMIT };
+    return { factor, lever, eligible: has.length, refused, noRange: noRange.length, noRangeAfter: noRange.filter((u) => confirmed.get(u.sessionId)?.has(lever)).length,
+      noLevers: units.filter((u) => !states.has(u.sessionId)).length, rate, broken: rate > REFUSAL_LIMIT };
   });
 }
 
-export function experiment(meter: any[], rows: any[], expSettings: any, plans?: Plans, states: LeverStates = new Map(), fits?: Fits, rates: Readonly<Record<string, number>> = {}): DesignResult[] {
+export function experiment(meter: any[], rows: any[], expSettings: any, plans?: Plans, states: LeverStates = new Map(), fits?: Fits, rates: Readonly<Record<string, number>> = {}, confirmed: Map<string, Set<string>> = new Map()): DesignResult[] {
   const armed = meter.filter((l) => isLine(l) && typeof l.sessionId === "string" && typeof l.arm === "string" && l.arm);
   const quota = quotaAttribution(meter.filter((l) => isLine(l) && typeof l.sessionId === "string")); // account-wide: over every root, armed or not
   const by = rowsBySession(rows);
@@ -281,7 +300,7 @@ export function experiment(meter: any[], rows: any[], expSettings: any, plans?: 
       const mine = units.filter((u) => u.stratum === s), result = stratumResult(design, s, objectives.get(s)!, mine, factors, levels, plans ?? {}, rates);
       if (!isV2) return result;
       const roots = new Set(mine.map((u) => u.sessionId));
-      return { ...result, refusal: refusalOf(mine, factorLevers(rows, design), states),
+      return { ...result, refusal: refusalOf(mine, factorLevers(rows, design), states, confirmed),
         arms: armStats(dl.filter((l) => roots.has(l.parentSessionId ?? l.sessionId)), { flags, quota }) };
     });
     const stats = armStats(dl, { flags, quota });
