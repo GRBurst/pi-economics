@@ -78,3 +78,14 @@ test("levers: many sessions are summarised in linear time (M3b review F4)", () =
   assert.equal(s.levers.find((r) => r.lever === "pi.transport")?.sessions, n);
   assert.ok(Date.now() - t < 5_000, `${Date.now() - t} ms`);
 });
+
+test("levers: a seed-tier rule with no range (fixed, refused) is 'rule has no range', not a refusal; the note says only adoption failures flag a broken add-on", () => {
+  const gate = { v: 400000, s: "fixed", a: 0.75, rb: "refused", tier: "seed" } as LeverState;
+  const meter = [lv("p", T0, { "infinite-context.nudgeAtTokens": gate }, { arm: "+", eligible: true }), turn("p", T0 + MIN, { arm: "+" })];
+  const s = analyse({ meter, outcomes: [], assignments: [], guards: [], files: [] }, PERIOD).levers;
+  assert.deepEqual(s.levers.map((r) => [r.lever, r.assigned, r.refused, r.noRange, r.refusalRate]), [["infinite-context.nudgeAtTokens", 1, 0, 1, 0]]);
+  const text = renderLevers(s);
+  assert.ok(text.includes("| lever | sessions | values (sessions) | sources | assigned | refused | rule has no range | unverified | refusal rate |"), text);
+  assert.ok(text.includes("not a refusal") && text.includes("adoption fails"), text);
+  assert.ok(!text.includes("a factor refused in > 20%"), text);
+});
