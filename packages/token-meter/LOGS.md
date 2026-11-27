@@ -613,8 +613,8 @@ table is; this is what a reader of the raw files needs to reproduce them).
 - **Spot-check agreement.** See *Analysis: router observation*.
 - **Levers** (*Levers lines*). Units = the sessions with a line of the meter log in the period (a request or a levers line), each with its last levers line up to the
   period's end (one written before the period counts: levers lines are written on change only). Per lever: the sessions, the
-  distribution of `v` (the four most frequent values), the sources and the read-backs; refusal rate = refused ÷ assigned (a factor
-  refused in > 20 % of its sessions points at a broken add-on). In a session where infinite-context disables compaction
+  distribution of `v` (the four most frequent values), the sources and the read-backs; refusal rate = refused ÷ assigned; only adoption fails
+  count as refused: a seed-tier rule with no range (`s: "fixed"`) is not a refusal of the add-on and has its own column "rule has no range" (a factor whose add-on fails, refused in > 20 % of its sessions, points at a broken add-on). In a session where infinite-context disables compaction
   (`pi.compaction.enabled` `false`, `ext`) the other `pi.compaction.*` levers are inert and left out.
 
 ### Analysis: cache misses

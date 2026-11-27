@@ -4,8 +4,9 @@
 import { type LeverState } from "../levers.ts";
 import { byTs, countBy, isLine, push, type Period } from "./logs.ts";
 
+/** `refused` leaves out `noRange`: a seed-tier rule with no range (`s: "fixed"`) is not a refusal of the add-on (see experiment.ts refusalOf). */
 export type LeverRow = { lever: string; sessions: number; values: Record<string, number>; sources: Record<string, number>;
-  assigned: number; refused: number; unverified: number; refusalRate: number };
+  assigned: number; refused: number; noRange: number; unverified: number; refusalRate: number };
 export type LeversSection = { sessions: number; withLevers: number; eligible: number; children: number; inert: number; levers: LeverRow[] };
 
 const isLevers = (l: any): boolean => l?.kind === "levers" && typeof l.sessionId === "string" && !!l.levers && typeof l.levers === "object";
@@ -34,11 +35,12 @@ export function levers(all: any[], period: any[], p: Period = {}): LeversSection
     levers: [...states.keys()].sort().map((lever) => {
       const xs = states.get(lever)!;
       const assigned = xs.filter((s) => s.a !== undefined).length;
-      const refused = xs.filter((s) => s.rb === "refused").length;
+      const noRange = xs.filter((s) => s.rb === "refused" && s.tier === "seed" && s.s === "fixed").length;
+      const refused = xs.filter((s) => s.rb === "refused").length - noRange;
       const sources = countBy(xs, (s) => String(s.s));
       return { lever, sessions: xs.length, values: countBy(xs, (s) => String(s.v)),
         sources: Object.fromEntries(Object.entries(sources).sort(([a], [b]) => SOURCE_ORDER.indexOf(a) - SOURCE_ORDER.indexOf(b))),
-        assigned, refused, unverified: xs.filter((s) => s.rb === "unverified").length, refusalRate: assigned ? refused / assigned : NaN };
+        assigned, refused, noRange, unverified: xs.filter((s) => s.rb === "unverified").length, refusalRate: assigned ? refused / assigned : NaN };
     }),
   };
 }

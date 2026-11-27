@@ -39,7 +39,7 @@ test("levers: per session its last levers line up to the period's end; values, s
   const s = analyse(all, PERIOD).levers;
   assert.deepEqual({ ...s, levers: [] }, { sessions: 6, withLevers: 4, eligible: 2, children: 1, inert: 0, levers: [] });
   assert.deepEqual(s.levers, [{ lever: "pi.defaultThinkingLevel", sessions: 4, values: { high: 1, medium: 3 }, sources: { pe: 1, ext: 1, fixed: 2 },
-    assigned: 2, refused: 1, unverified: 0, refusalRate: 0.5 }]);
+    assigned: 2, refused: 1, noRange: 0, unverified: 0, refusalRate: 0.5 }]);
 });
 
 test("levers: with infinite-context loaded (pi.compaction.enabled false, source ext) the other pi.compaction.* levers are inert, left out", () => {
@@ -56,8 +56,8 @@ test("levers: render a row per lever, values by count; the report places the sec
   const a = analyse(world(), PERIOD);
   const text = renderLevers(a.levers);
   const lines = text.split("\n");
-  assert.ok(lines.includes("| lever | sessions | values (sessions) | sources | assigned | refused | unverified | refusal rate |"), text);
-  assert.ok(lines.includes("| `pi.defaultThinkingLevel` | 4 | `medium` 3, `high` 1 | pe 1, ext 1, fixed 2 | 2 | 1 | 0 | 50% |"), text);
+  assert.ok(lines.includes("| lever | sessions | values (sessions) | sources | assigned | refused | rule has no range | unverified | refusal rate |"), text);
+  assert.ok(lines.includes("| `pi.defaultThinkingLevel` | 4 | `medium` 3, `high` 1 | pe 1, ext 1, fixed 2 | 2 | 1 | 0 | 0 | 50% |"), text);
   const report = renderAnalysis(a, new Date(T0)).split("\n");
   const at = (h: string) => report.indexOf(h);
   assert.ok(at("## Cache") < at("## Levers") && at("## Levers") < at("## Experiments"), "Levers between Cache and Experiments (design §6.1 order)");

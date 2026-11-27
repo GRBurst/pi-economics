@@ -293,9 +293,9 @@ export function renderLevers(s: LeversSection): string {
   };
   return [
     `${s.sessions} sessions in the period, ${s.withLevers} with a levers line (eligible ${s.eligible}, children ${s.children}), ${s.sessions - s.withLevers} without one; per session its last levers line up to the period's end. Sources: pe = pi-economics assigned it, ext = an extension chose it, fixed = configuration or pi default.${s.inert ? ` Infinite-context disables compaction (\`pi.compaction.enabled\` false, ext) in ${s.inert} of them: their other \`pi.compaction.*\` levers are inert, left out.` : ""}\n`,
-    table(["lever", "sessions", "values (sessions)", "sources", "assigned", "refused", "unverified", "refusal rate"], s.levers.map((r) =>
-      [`\`${r.lever}\``, String(r.sessions), values(r.values), Object.entries(r.sources).map(([k, n]) => `${k} ${n}`).join(", "), String(r.assigned), String(r.refused), String(r.unverified), pc(r.refusalRate)])),
-    "\nRefusal rate = refused ÷ assigned (read-back, design §7.4); a factor refused in > 20% of its sessions points at a broken add-on.",
+    table(["lever", "sessions", "values (sessions)", "sources", "assigned", "refused", "rule has no range", "unverified", "refusal rate"], s.levers.map((r) =>
+      [`\`${r.lever}\``, String(r.sessions), values(r.values), Object.entries(r.sources).map(([k, n]) => `${k} ${n}`).join(", "), String(r.assigned), String(r.refused), String(r.noRange), String(r.unverified), pc(r.refusalRate)])),
+    "\nRefusal rate = refused ÷ assigned (read-back, design §7.4). Only adoption fails count as refused: a seed-tier rule with no range (`s: \"fixed\"`) is not a refusal of the add-on and has its own column. A factor whose add-on fails (refused in > 20% of its sessions) points at a broken add-on.",
   ].join("\n");
 }
 
