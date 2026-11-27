@@ -87,7 +87,7 @@ export type ArmQuality = { arm: string; reviewRuns: number; firstApprove: Prop; 
 /** Lines by how they were attributed to an arm; `reviews` and `merges` count the lines that could not be (`ambiguous` + `none`). */
 export type Attribution = { own: number; logged: number; heuristic: number; ambiguous: number; none: number; reviews: number; merges: number };
 /** E3's review units (router 0.4.0): counted in its cells; review lines with an E3 arm where E3 does not decide; units whose lines disagree on the level;
- *  branch episodes joined to a unit of one level (in its cell), and those whose units carry different levels (in none). */
+ *  branch episodes joined to a unit, in the cell of their first unit's level; `mixed` counts those whose later units drew another level. */
 export type E3Units = { units: number; outside: number; disagree: number; branches: number; mixed: number };
 export type RevertCounts = { repo: string; repoId: string } & Record<RevertStatus | "merged", number>;
 export type RouterQuality = {
@@ -172,7 +172,7 @@ export function routerQuality(outcomes: readonly any[], reverts: RevertRow[], sn
     e3n.units++; c.runs++; if (u.first.outcome === "approve") c.approved++; if (u.heuristic) c.h.reviews++;
   }
   // A merge line joins its unit by `reviewId` (a review line of the unit), else by its commit (the unit's session, branch and commit); the unit's
-  // lines come from the whole log, like the branches. A branch is in the cell of its units' level when they agree on one.
+  // lines come from the whole log, like the branches. A branch is in the cell of its first unit's level (intention-to-treat).
   const unitOfReview = new Map<string, E3Unit>();
   for (const u of whole.units.values()) for (const l of u.lines) if (str(l.taskId)) unitOfReview.set(str(l.taskId), u);
   const unitOf = (m: any): E3Unit | undefined => unitOfReview.get(str(m.reviewId)) ?? whole.units.get(mergeUnitKey(m) ?? "");
@@ -184,10 +184,10 @@ export function routerQuality(outcomes: readonly any[], reverts: RevertRow[], sn
     each(a, (c, h) => { c.branches++; if (e.firstMerged) c.mergedFirst++; if (h) c.h.branches++; });
     const last = e.lines[e.lines.length - 1], id = `${str(last.taskId)}@${last.ts}`;
     if (e.merged) ofMerged.set(id, a);
-    const us = new Set(e.lines.map(unitOf).filter((u): u is E3Unit => u !== undefined && u.levels.size === 1)), levels = new Set([...us].map((u) => [...u.levels][0]));
-    if (levels.size > 1) e3n.mixed++;
-    if (levels.size !== 1) continue;
-    const level = [...levels][0], heuristic = [...us].some((u) => u.heuristic), c3 = cell(`E3=${level}`);
+    const us = [...new Set(e.lines.map(unitOf).filter((u): u is E3Unit => u !== undefined))].sort((x, y) => x.at - y.at);
+    if (!us.length) continue;
+    const level = us[0]!.level, heuristic = us.some((u) => u.heuristic), c3 = cell(`E3=${level}`);
+    if (us.some((u) => u.level !== level)) e3n.mixed++;
     e3n.branches++; c3.branches++; if (e.firstMerged) c3.mergedFirst++; if (heuristic) c3.h.branches++;
     if (e.merged) e3OfMerged.set(id, { level, heuristic });
   }

@@ -83,15 +83,15 @@ test("E3 branches: a unit's merge (merge.reviewId, else the commit) puts its bra
   assert.equal(cell(q, "E2=small")!.branches, 4, "the other factors count every branch");
 });
 
-test("E3 branches: units of different levels on one branch make it ambiguous: in no E3 cell, counted; a unit outside E3's filter joins nothing", () => {
+test("E3 branches: a branch takes the level of its first unit (intention-to-treat); a later unit of another level is counted in `mixed`; a unit outside E3's filter joins nothing", () => {
   const ls = [
     rv("rv-1", 1, { branch: "lm/a", outcome: "revise" }), mg("lm/a", 2, "revise", { reviewId: "rv-1", commit: SHA("a") }),
     rv("rv-2", 3, { branch: "lm/a", commit: SHA("b"), reviewer: "opus", arms: ["E2=small", "E3=opus"] }), mg("lm/a", 4, "merged", { reviewId: "rv-2", commit: SHA("b") }),
     rv("rv-3", 5, { branch: "lm/e", commit: SHA("e"), class: "elevated" }), mg("lm/e", 6, "merged", { reviewId: "rv-3", commit: SHA("e") }),
   ];
   const q = quality(ls);
-  assert.deepEqual([cell(q, "E3=sonnet")!.branches, cell(q, "E3=opus")!.branches], [0, 0]);
-  assert.deepEqual(q.e3, { units: 2, outside: 1, disagree: 0, branches: 0, mixed: 1 });
+  assert.deepEqual([cell(q, "E3=sonnet")!.branches, cell(q, "E3=opus")!.branches], [1, 0], "lm/a is in its first unit's (sonnet) cell");
+  assert.deepEqual(q.e3, { units: 2, outside: 1, disagree: 0, branches: 1, mixed: 1 });
 });
 
 test("E3 branches: the unit's review comes from the whole log; the cell counts the period's branches", () => {
@@ -106,6 +106,6 @@ test("E3 branches: the by-arm table prints the E3 merge columns from the join, t
   const text = renderRouterQuality(quality(ls));
   const row = text.split("\n").find((l) => l.startsWith("| E3=sonnet |"))!;
   assert.equal(row.split("|")[4]!.trim(), "1", row);
-  assert.ok(text.split("\n").includes("E3 branches: 1 joined to a unit (merge.reviewId, else commit); 0 with units of different E3 levels (in no cell)"), text);
+  assert.ok(text.split("\n").includes("E3 branches: 1 joined to a unit (merge.reviewId, else commit), in its first unit's cell; 0 with later units of another E3 level"), text);
   assert.ok(text.split("\n").includes("_E3 intervals count units and branches as independent: no clustering by node or session._"), text);
 });

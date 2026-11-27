@@ -139,7 +139,7 @@ function renderByArm(q: RouterQuality): string {
   const unattributed = `not attributable to an arm: ${a.reviews} review lines, ${a.merges} merge lines (${a.ambiguous} ambiguous links, ${a.none} none)`;
   const e = q.e3, hasE3 = e.units + e.outside + e.disagree + e.branches + e.mixed > 0, e3 = hasE3
     ? [`E3 counts review units (session, branch, commit: attempts and retries are one), class standard at actualTier standard only: ${e.units} unit(s); ${e.outside} review lines with E3 outside them; ${e.disagree} units whose lines disagree on E3`,
-      `E3 branches: ${e.branches} joined to a unit (merge.reviewId, else commit); ${e.mixed} with units of different E3 levels (in no cell)`]
+      `E3 branches: ${e.branches} joined to a unit (merge.reviewId, else commit), in its first unit's cell; ${e.mixed} with later units of another E3 level`]
     : [];
   // On 0.3.0 logs no line may be attributable: the footer still says how many were not.
   if (!q.byArm.length) return [head, "no line with arms in the period", ...(a.reviews + a.merges > 0 ? [unattributed] : []), ...e3].join("\n\n");
