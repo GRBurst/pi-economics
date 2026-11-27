@@ -8,6 +8,7 @@ import { reviewUnitKey } from "../core/analyse/review-unit.ts";
 import { renderRouterQuality } from "../core/analyse/render-router.ts";
 import { linksOf } from "../core/analyse/router-links.ts";
 import { snapshots, treeOf } from "../core/analyse/router-sessions.ts";
+import { type RevertRow } from "../core/analyse/reverts.ts";
 import { iso, MIN, T0 } from "./world.ts";
 
 const at = (m: number) => iso(T0 + m * MIN);
@@ -16,7 +17,10 @@ const SHA = (c: string) => c.repeat(7);
 const rv = (id: string, m: number, o: Record<string, unknown> = {}) => ({ v: 2, ts: at(m), event: "review", taskId: id, role: "merge", member: "qwen", model: "local/qwen",
   outcome: "approve", attempt: 1, durationMs: MIN, class: "standard", tier: "standard", actualTier: "standard", reviewer: "sonnet", binding: true,
   classBy: [], commit: SHA("a"), branch: "lm/a", sessionId: "s1", arms: ["E2=small", "E3=sonnet"], ...o });
-const quality = (ls: any[]) => routerQuality(ls, [], snapshots(ls), linksOf(ls, treeOf([], ls)));
+const quality = (ls: any[], reverts: RevertRow[] = [], all: any[] = ls, period: any[] = ls) => routerQuality(period, reverts, snapshots(all), linksOf(all, treeOf([], all)), all);
+/** A merge line of the branch (`taskId`) in session s1. */
+const mg = (branch: string, m: number, outcome: string, o: Record<string, unknown> = {}) => ({ v: 2, ts: at(m), event: "merge", taskId: branch, outcome, sessionId: "s1", arms: ["E2=small"], class: "standard", ...o });
+const revert = (branch: string, m: number, status: RevertRow["status"]): RevertRow => ({ id: `${branch}@${at(m)}`, branch, repo: "r", repoId: "x", ts: at(m), status });
 const cell = (q: ReturnType<typeof quality>, arm: string) => q.byArm.find((a) => a.arm === arm);
 
 test("reviewUnitKey: one key per (sessionId, branch, commit), LF14's unit; a `node` field is no part of it; a line without a commit is its own unit", () => {
@@ -41,7 +45,7 @@ test("E3 cells count units of class standard at actualTier standard; a unit's fi
   const q = quality(ls), sonnet = cell(q, "E3=sonnet")!, opus = cell(q, "E3=opus")!;
   assert.deepEqual([sonnet.reviewRuns, sonnet.firstApprove.k, sonnet.firstApprove.n], [1, 0, 1]);
   assert.deepEqual([opus.reviewRuns, opus.firstApprove.k, opus.firstApprove.n], [1, 1, 1]);
-  assert.deepEqual(q.e3, { units: 2, outside: 2, disagree: 0 });
+  assert.deepEqual(q.e3, { units: 2, outside: 2, disagree: 0, branches: 0, mixed: 0 });
   const e2 = cell(q, "E2=small")!;
   assert.deepEqual([e2.reviewRuns, e2.firstApprove.k], [4, 3], "another factor counts review runs (attempt-1 lines), every class");
 });
@@ -51,11 +55,54 @@ test("E3: a unit whose lines disagree on the level is in no E3 cell; lines witho
   const q = quality(ls);
   assert.equal(cell(q, "E3=opus"), undefined);
   assert.equal(cell(q, "E3=sonnet"), undefined);
-  assert.deepEqual(q.e3, { units: 0, outside: 0, disagree: 1 });
+  assert.deepEqual(q.e3, { units: 0, outside: 0, disagree: 1, branches: 0, mixed: 0 });
 });
 
 test("E3: the footer names the unit and the filter when a line carries E3; none without", () => {
   const text = renderRouterQuality(quality([rv("rv-1", 1), rv("rv-2", 2, { commit: SHA("c"), class: "elevated" })]));
   assert.ok(text.split("\n").includes("E3 counts review units (session, branch, commit: attempts and retries are one), class standard at actualTier standard only: 1 units; 1 review lines with E3 outside them; 0 units whose lines disagree on E3"), text);
   assert.ok(!renderRouterQuality(quality([rv("rv-1", 1, { arms: ["E2=small"] })])).includes("E3 counts"));
+});
+
+test("E3 branches: a unit's merge (merge.reviewId, else the commit) puts its branch episode, merged-first and revert in the unit's E3 cell", () => {
+  const ls = [
+    rv("rv-1", 1, { branch: "lm/a" }), mg("lm/a", 2, "merged", { reviewId: "rv-1", commit: SHA("a") }), // sonnet, merged on the first request, reverted
+    rv("rv-2", 3, { branch: "lm/b", commit: SHA("b"), outcome: "revise", reviewer: "opus", arms: ["E2=small", "E3=opus"] }), mg("lm/b", 4, "revise", { reviewId: "rv-2", commit: SHA("b") }),
+    rv("rv-3", 5, { branch: "lm/b", commit: SHA("c"), reviewer: "opus", arms: ["E2=small", "E3=opus"] }), mg("lm/b", 6, "merged", { reviewId: "rv-3", commit: SHA("c") }), // opus: second request, clean
+    rv("rv-4", 7, { branch: "lm/c", commit: SHA("d") }), mg("lm/c", 8, "merged", { commit: SHA("d") }), // no reviewId: joined by the commit (and session, branch)
+    mg("lm/z", 9, "merged", { reviewId: "rv-none", commit: SHA("f") }), // joins no unit
+  ];
+  const q = quality(ls, [revert("lm/a", 2, "reverted"), revert("lm/b", 6, "clean"), revert("lm/c", 8, "clean")]);
+  const sonnet = cell(q, "E3=sonnet")!, opus = cell(q, "E3=opus")!;
+  assert.deepEqual([sonnet.branches, sonnet.mergedFirst.k, sonnet.mergedFirst.n, sonnet.reverted.k, sonnet.reverted.n], [2, 2, 2, 1, 2], "lm/a and lm/c");
+  assert.deepEqual([opus.branches, opus.mergedFirst.k, opus.mergedFirst.n, opus.reverted.k, opus.reverted.n], [1, 0, 1, 0, 1], "lm/b: revised first, merged on the second request");
+  assert.deepEqual(q.e3, { units: 4, outside: 0, disagree: 0, branches: 3, mixed: 0 });
+  assert.equal(cell(q, "E2=small")!.branches, 4, "the other factors count every branch");
+});
+
+test("E3 branches: units of different levels on one branch make it ambiguous: in no E3 cell, counted; a unit outside E3's filter joins nothing", () => {
+  const ls = [
+    rv("rv-1", 1, { branch: "lm/a", outcome: "revise" }), mg("lm/a", 2, "revise", { reviewId: "rv-1", commit: SHA("a") }),
+    rv("rv-2", 3, { branch: "lm/a", commit: SHA("b"), reviewer: "opus", arms: ["E2=small", "E3=opus"] }), mg("lm/a", 4, "merged", { reviewId: "rv-2", commit: SHA("b") }),
+    rv("rv-3", 5, { branch: "lm/e", commit: SHA("e"), class: "elevated" }), mg("lm/e", 6, "merged", { reviewId: "rv-3", commit: SHA("e") }),
+  ];
+  const q = quality(ls);
+  assert.deepEqual([cell(q, "E3=sonnet")!.branches, cell(q, "E3=opus")!.branches], [0, 0]);
+  assert.deepEqual(q.e3, { units: 2, outside: 1, disagree: 0, branches: 0, mixed: 1 });
+});
+
+test("E3 branches: the unit's review comes from the whole log; the cell counts the period's branches", () => {
+  const review = rv("rv-1", 1), merged = mg("lm/a", 2 * 24 * 60, "merged", { reviewId: "rv-1", commit: SHA("a") });
+  const q = quality([], [], [review, merged], [merged]);
+  const sonnet = cell(q, "E3=sonnet");
+  assert.deepEqual([sonnet?.branches, sonnet?.mergedFirst.k, sonnet?.reviewRuns], [1, 1, 0], "a branch of the period; its unit is before the period, so no unit is counted");
+});
+
+test("E3 branches: the by-arm table prints the E3 merge columns from the join, the join's counts and that intervals are not clustered", () => {
+  const ls = [rv("rv-1", 1), mg("lm/a", 2, "merged", { reviewId: "rv-1", commit: SHA("a") })];
+  const text = renderRouterQuality(quality(ls));
+  const row = text.split("\n").find((l) => l.startsWith("| E3=sonnet |"))!;
+  assert.equal(row.split("|")[4]!.trim(), "1", row);
+  assert.ok(text.split("\n").includes("E3 branches: 1 joined to a unit (merge.reviewId, else commit); 0 with units of different E3 levels (in no cell)"), text);
+  assert.ok(text.split("\n").includes("_E3 intervals count units and branches as independent: no clustering by node or session._"), text);
 });

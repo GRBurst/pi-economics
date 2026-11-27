@@ -6,7 +6,7 @@ import { type linksOf } from "./router-links.ts";
 import { parseArms, type Snapshots } from "./router-sessions.ts";
 import { push } from "./logs.ts";
 import { workTreeOf, type WorkTree } from "./work-tree.ts";
-import { e3Decides, reviewUnitKey } from "./review-unit.ts";
+import { e3Decides, mergeUnitKey, reviewUnitKey } from "./review-unit.ts";
 
 /** `binding`: the line's `binding` (router 0.4.0, local-first): `binding`, `advisory` (its revise does not stop the merge), `–` not logged.
  *  `retries`: lines of attempt ≥ 2 (a fallback member, or in local-first a retry on the same member). */
@@ -80,8 +80,9 @@ export function mergesOf(outcomes: readonly any[], all: readonly any[] = outcome
 export type ArmQuality = { arm: string; reviewRuns: number; firstApprove: Prop; branches: number; mergedFirst: Prop; reverted: Prop; /** Heuristic-attributed units per cell. */ heuristic: { reviews: number; branches: number; reverts: number } };
 /** Lines by how they were attributed to an arm; `reviews` and `merges` count the lines that could not be (`ambiguous` + `none`). */
 export type Attribution = { own: number; logged: number; heuristic: number; ambiguous: number; none: number; reviews: number; merges: number };
-/** E3's review units (router 0.4.0): counted in its cells; review lines with an E3 arm where E3 does not decide; units whose lines disagree on the level. */
-export type E3Units = { units: number; outside: number; disagree: number };
+/** E3's review units (router 0.4.0): counted in its cells; review lines with an E3 arm where E3 does not decide; units whose lines disagree on the level;
+ *  branch episodes joined to a unit of one level (in its cell), and those whose units carry different levels (in none). */
+export type E3Units = { units: number; outside: number; disagree: number; branches: number; mixed: number };
 export type RevertCounts = { repo: string; repoId: string } & Record<RevertStatus | "merged", number>;
 export type RouterQuality = {
   reviews: ReviewRow[]; inconsistent: number; merges: MergeSection;
@@ -91,6 +92,7 @@ export type RouterQuality = {
   e3: E3Units;
 };
 
+type E3Unit = { lines: any[]; levels: Set<string>; heuristic: boolean };
 type Attributed = { source: "own" | "logged" | "heuristic"; arms: Record<string, string> } | { source: "ambiguous" | "none" };
 
 const armsKey = (arms: Record<string, string>): string => JSON.stringify(Object.entries(arms).sort(([a], [b]) => cmp(a, b)));
@@ -101,6 +103,21 @@ function ofEpisode(as: Attributed[]): Attributed {
   if (!withArms.length) return { source: as.some((a) => a.source === "ambiguous") ? "ambiguous" : "none" };
   const source = withArms.some((a) => a.source === "heuristic") ? "heuristic" : withArms.some((a) => a.source === "logged") ? "logged" : "own";
   return { source, arms: withArms[0].arms };
+}
+
+/** The E3 units of the review lines among `lines` (class standard at actualTier standard) by their key, and the E3 lines outside them. */
+function e3UnitsOf(lines: readonly any[], attribute: (l: any) => Attributed): { units: Map<string, E3Unit>; outside: number } {
+  const units = new Map<string, E3Unit>();
+  let outside = 0;
+  for (const l of lines) {
+    if (l?.event !== "review") continue;
+    const a = attribute(l), level = "arms" in a ? a.arms.E3 : undefined;
+    if (level === undefined) continue;
+    if (!e3Decides(l)) { outside++; continue; }
+    const key = reviewUnitKey(l), u = units.get(key) ?? units.set(key, { lines: [], levels: new Set(), heuristic: false }).get(key)!;
+    u.lines.push(l); u.levels.add(level); if (a.source === "heuristic") u.heuristic = true;
+  }
+  return { units, outside };
 }
 
 /**
@@ -124,39 +141,55 @@ export function routerQuality(outcomes: readonly any[], reverts: RevertRow[], sn
   const each = (a: Attributed, f: (c: ReturnType<typeof cell>, heuristic: boolean) => void) => { if ("arms" in a) for (const [f0, lvl] of Object.entries(a.arms)) f(cell(`${f0}=${lvl}`), a.source === "heuristic"); };
 
   // E3 (router 0.4.0) is drawn per review unit and decides the reviewer only where `e3Decides`: its cells count those units (a unit's
-  // first attempt decides first-attempt approve); every other factor counts review runs (attempt-1 lines).
-  const e3 = new Map<string, { lines: any[]; levels: Set<string>; heuristic: boolean }>(), e3n: E3Units = { units: 0, outside: 0, disagree: 0 };
+  // first attempt decides first-attempt approve), and the branch episodes their merges join (below); every other factor counts review runs.
+  const attributeReview = (l: any) => attribute(l, links.review);
   for (const l of outcomes) {
     if (l?.event !== "review") continue;
-    const a = attribute(l, links.review);
+    const a = attributeReview(l);
     count(a, "reviews");
     if (!("arms" in a)) continue;
-    const { E3: level, ...arms } = a.arms;
+    const { E3: _, ...arms } = a.arms;
     if (!(l.attempt >= 2)) each({ ...a, arms }, (c, h) => { c.runs++; if (l.outcome === "approve") c.approved++; if (h) c.h.reviews++; });
-    if (level === undefined) continue;
-    if (!e3Decides(l)) { e3n.outside++; continue; }
-    const key = reviewUnitKey(l), u = e3.get(key) ?? e3.set(key, { lines: [], levels: new Set(), heuristic: false }).get(key)!;
-    u.lines.push(l); u.levels.add(level); if (a.source === "heuristic") u.heuristic = true;
   }
+  const mine = e3UnitsOf(outcomes, attributeReview), whole = outcomes === all ? mine : e3UnitsOf(all, attributeReview);
+  const e3n: E3Units = { units: 0, outside: mine.outside, disagree: 0, branches: 0, mixed: 0 };
   const attemptOf = (l: any): number => (Number.isInteger(l.attempt) && l.attempt >= 1 ? l.attempt : 1);
-  for (const u of e3.values()) {
+  for (const u of mine.units.values()) {
     if (u.levels.size > 1) { e3n.disagree++; continue; }
     const first = [...u.lines].sort((x, y) => attemptOf(x) - attemptOf(y) || Date.parse(x.ts) - Date.parse(y.ts))[0];
     const c = cell(`E3=${[...u.levels][0]}`);
     e3n.units++; c.runs++; if (first.outcome === "approve") c.approved++; if (u.heuristic) c.h.reviews++;
   }
+  // A merge line joins its unit by `reviewId` (a review line of the unit), else by its commit (the unit's session, branch and commit); the unit's
+  // lines come from the whole log, like the branches. A branch is in the cell of its units' level when they agree on one.
+  const unitOfReview = new Map<string, E3Unit>();
+  for (const u of whole.units.values()) for (const l of u.lines) if (str(l.taskId)) unitOfReview.set(str(l.taskId), u);
+  const unitOf = (m: any): E3Unit | undefined => unitOfReview.get(str(m.reviewId)) ?? whole.units.get(mergeUnitKey(m) ?? "");
+  const e3OfMerged = new Map<string, { level: string; heuristic: boolean }>();
   for (const l of mergeLines(outcomes)) count(attribute(l, links.merge), "merges");
   const ofMerged = new Map<string, Attributed>(); // a merged line's id → its branch's attribution
   for (const e of periodEpisodes(outcomes, all)) {
     const a = ofEpisode(e.lines.map((l) => attribute(l, links.merge)));
     each(a, (c, h) => { c.branches++; if (e.firstMerged) c.mergedFirst++; if (h) c.h.branches++; });
-    const last = e.lines[e.lines.length - 1];
-    if (e.merged) ofMerged.set(`${str(last.taskId)}@${last.ts}`, a);
+    const last = e.lines[e.lines.length - 1], id = `${str(last.taskId)}@${last.ts}`;
+    if (e.merged) ofMerged.set(id, a);
+    const us = new Set(e.lines.map(unitOf).filter((u): u is E3Unit => u !== undefined && u.levels.size === 1)), levels = new Set([...us].map((u) => [...u.levels][0]));
+    if (levels.size > 1) e3n.mixed++;
+    if (levels.size !== 1) continue;
+    const level = [...levels][0], heuristic = [...us].some((u) => u.heuristic), c3 = cell(`E3=${level}`);
+    e3n.branches++; c3.branches++; if (e.firstMerged) c3.mergedFirst++; if (heuristic) c3.h.branches++;
+    if (e.merged) e3OfMerged.set(id, { level, heuristic });
   }
   for (const r of reverts) {
     const a = ofMerged.get(r.id);
     if (!a || (r.status !== "clean" && r.status !== "reverted")) continue;
     each(a, (c, h) => { c[r.status === "clean" ? "clean" : "reverted"]++; if (h) c.h.reverts++; });
+  }
+  for (const r of reverts) {
+    const e = e3OfMerged.get(r.id);
+    if (!e || (r.status !== "clean" && r.status !== "reverted")) continue;
+    const c = cell(`E3=${e.level}`);
+    c[r.status === "clean" ? "clean" : "reverted"]++; if (e.heuristic) c.h.reverts++;
   }
 
   const byRepo = new Map<string, RevertCounts>(), notMeasurable = { "no base": 0, "repository not configured": 0, "commits unknown": 0, "not on target": 0, unknown: 0 };

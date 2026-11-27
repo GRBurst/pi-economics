@@ -919,8 +919,14 @@ tree's (`node`, `split`, `crossing`).
   router's unit, whose attempts and retries are one unit (a line without `commit` is its own unit; the key is built in one place,
   `core/analyse/review-unit.ts`), and only reviews of `class`
   `standard` at `actualTier` `standard`, where E3 picks the reviewer. A unit's first attempt decides its first-attempt approve.
-  The footer counts the units, the E3 lines outside them and the units whose lines disagree on the level. Every other factor of a
-  review line counts review runs.
+  A unit's merge is the `merge` line whose `reviewId` is one of the unit's review ids, else whose `commit` is the unit's (same
+  session and branch); the branch episode of that merge (see Merges) counts in the E3 cell: branches, merged on the first request
+  and the revert of its merged line. A branch whose units carry different E3 levels is in no E3 cell; a branch that joins no unit
+  (no review, or a review outside E3's filter) is in none. Units come from the whole log, like branches. The footer counts the
+  units, the E3 lines outside them, the units whose lines disagree on the level, and the branches joined or ambiguous (JSON
+  `routerQuality.e3`: `units`, `outside`, `disagree`, `branches`, `mixed`). Every other factor of a review line counts review runs.
+  **E3's intervals are not clustered:** they count units and branches as independent, though the units of one node or session
+  share a draw's context (a TODO of PE-2: cluster by node and session, as the router's outcome log asks).
 - **Work tree** (router 0.4.0, local-first; JSON `routerQuality.workTree`). A node is one (`sessionId`, node id), counted once
   by its last `outcome` in the period and its `kind`; splits by `reason`; size crossings by `stage`, with those of `kind: plan` (a
   split plan above `planLines`) apart; the main sessions with such lines. Values in the order of the router's `ENUMS_V2`, others

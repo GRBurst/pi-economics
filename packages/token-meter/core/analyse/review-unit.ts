@@ -11,6 +11,9 @@ export function reviewUnitKey(l: any): string {
   return `unit\0${id(l.sessionId) ?? ""}\0${id(l.branch) ?? ""}\0${commit}`;
 }
 
+/** The unit a `merge` line names by its commit: the merge's session, its branch (`taskId`) and commit, as a review line's key; none without a commit. */
+export const mergeUnitKey = (m: any): string | undefined => (id(m?.commit) ? reviewUnitKey({ sessionId: m.sessionId, branch: m.taskId, commit: m.commit }) : undefined);
+
 /** E3 decides the reviewer only for a change of class standard whose diff is of actual tier standard (LF14): its other reviews
  *  carry the arm but are no E3 unit. */
 export const e3Decides = (l: any): boolean => l?.class === "standard" && l?.actualTier === "standard";

@@ -135,8 +135,9 @@ function renderReverts(q: RouterQuality): string {
 function renderByArm(q: RouterQuality): string {
   const head = "### By arm", a = q.attribution;
   const unattributed = `not attributable to an arm: ${a.reviews} review lines, ${a.merges} merge lines (${a.ambiguous} ambiguous links, ${a.none} none)`;
-  const e = q.e3, e3 = e.units + e.outside + e.disagree > 0
-    ? [`E3 counts review units (session, branch, commit: attempts and retries are one), class standard at actualTier standard only: ${e.units} units; ${e.outside} review lines with E3 outside them; ${e.disagree} units whose lines disagree on E3`]
+  const e = q.e3, hasE3 = e.units + e.outside + e.disagree + e.branches + e.mixed > 0, e3 = hasE3
+    ? [`E3 counts review units (session, branch, commit: attempts and retries are one), class standard at actualTier standard only: ${e.units} units; ${e.outside} review lines with E3 outside them; ${e.disagree} units whose lines disagree on E3`,
+      `E3 branches: ${e.branches} joined to a unit (merge.reviewId, else commit); ${e.mixed} with units of different E3 levels (in no cell)`]
     : [];
   // On 0.3.0 logs no line may be attributable: the footer still says how many were not.
   if (!q.byArm.length) return [head, "no line with arms in the period", ...(a.reviews + a.merges > 0 ? [unattributed] : []), ...e3].join("\n\n");
@@ -145,7 +146,7 @@ function renderByArm(q: RouterQuality): string {
   const cols = ["factor=level", "review runs", "first-attempt approve", "branches", "merged first", "reverted / measurable"];
   const foot = [`attribution: ${a.own} lines by their own arms, ${a.logged} by a logged session id, ${a.heuristic} by a heuristic link (merge → review → ticket spawn, labelled)`,
     unattributed, ...e3].join("\n");
-  return [head, table(cols, rows), foot, "_Intervals count lines as independent; lines cluster in sessions._"].join("\n\n");
+  return [head, table(cols, rows), foot, "_Intervals count lines as independent; lines cluster in sessions._", ...(hasE3 ? ["_E3 intervals count units and branches as independent: no clustering by node or session._"] : [])].join("\n\n");
 }
 
 const counts = (c: Record<string, number>): string => Object.entries(c).map(([k, n]) => `${k} ${n}`).join(", ") || "–";
