@@ -50,12 +50,12 @@ test("E3 cells count units of class standard at actualTier standard; a unit's fi
   assert.deepEqual([e2.reviewRuns, e2.firstApprove.k], [4, 3], "another factor counts review runs (attempt-1 lines), every class");
 });
 
-test("E3: a unit whose lines disagree on the level is in no E3 cell; lines without an E3 arm add no E3 unit", () => {
+test("E3: a unit whose lines disagree on the level counts at its first line's level (intention-to-treat) and in `disagree`; lines without an E3 arm add no E3 unit", () => {
   const ls = [rv("rv-1", 1, { outcome: "error" }), rv("rv-2", 2, { attempt: 2, arms: ["E2=small", "E3=opus"] }), rv("rv-3", 3, { commit: SHA("b"), arms: ["E2=small"] })];
-  const q = quality(ls);
+  const q = quality(ls), sonnet = cell(q, "E3=sonnet")!;
+  assert.deepEqual([sonnet.reviewRuns, sonnet.firstApprove.k, sonnet.firstApprove.n], [1, 0, 1], "the unit's first line decides its level and its first attempt");
   assert.equal(cell(q, "E3=opus"), undefined);
-  assert.equal(cell(q, "E3=sonnet"), undefined);
-  assert.deepEqual(q.e3, { units: 0, outside: 0, disagree: 1, branches: 0, mixed: 0 });
+  assert.deepEqual(q.e3, { units: 1, outside: 0, disagree: 1, branches: 0, mixed: 0 });
 });
 
 test("E3: the footer names the unit and the filter when a line carries E3; none without", () => {

@@ -98,7 +98,10 @@ export type RouterQuality = {
   e3: E3Units;
 };
 
-type E3Unit = { lines: any[]; levels: Set<string>; heuristic: boolean };
+/** `first` is the unit's first line (its first attempt, then its time), `level` that line's E3 level, `at` its earliest line's time. */
+type E3Unit = { lines: any[]; levels: Set<string>; heuristic: boolean; first: any; level: string; at: number };
+const attemptOf = (l: any): number => (Number.isInteger(l.attempt) && l.attempt >= 1 ? l.attempt : 1);
+const lineOrder = (x: any, y: any): number => attemptOf(x) - attemptOf(y) || Date.parse(x.ts) - Date.parse(y.ts);
 type Attributed = { source: "own" | "logged" | "heuristic"; arms: Record<string, string> } | { source: "ambiguous" | "none" };
 
 const armsKey = (arms: Record<string, string>): string => JSON.stringify(Object.entries(arms).sort(([a], [b]) => cmp(a, b)));
@@ -120,8 +123,12 @@ function e3UnitsOf(lines: readonly any[], attribute: (l: any) => Attributed): { 
     const a = attribute(l), level = "arms" in a ? a.arms.E3 : undefined;
     if (level === undefined) continue;
     if (!REVIEW_UNIT_FACTORS.E3!(l)) { outside++; continue; }
-    const key = reviewUnitKey(l), u = units.get(key) ?? units.set(key, { lines: [], levels: new Set(), heuristic: false }).get(key)!;
+    const key = reviewUnitKey(l);
+    let u = units.get(key);
+    if (!u) units.set(key, u = { lines: [], levels: new Set(), heuristic: false, first: l, level, at: Date.parse(l.ts) });
     u.lines.push(l); u.levels.add(level); if (a.source === "heuristic") u.heuristic = true;
+    if (lineOrder(l, u.first) < 0) { u.first = l; u.level = level; }
+    u.at = Math.min(u.at, Date.parse(l.ts));
   }
   return { units, outside };
 }
@@ -159,12 +166,10 @@ export function routerQuality(outcomes: readonly any[], reverts: RevertRow[], sn
   }
   const mine = e3UnitsOf(outcomes, attributeReview), whole = outcomes === all ? mine : e3UnitsOf(all, attributeReview);
   const e3n: E3Units = { units: 0, outside: mine.outside, disagree: 0, branches: 0, mixed: 0 };
-  const attemptOf = (l: any): number => (Number.isInteger(l.attempt) && l.attempt >= 1 ? l.attempt : 1);
   for (const u of mine.units.values()) {
-    if (u.levels.size > 1) { e3n.disagree++; continue; }
-    const first = [...u.lines].sort((x, y) => attemptOf(x) - attemptOf(y) || Date.parse(x.ts) - Date.parse(y.ts))[0];
-    const c = cell(`E3=${[...u.levels][0]}`);
-    e3n.units++; c.runs++; if (first.outcome === "approve") c.approved++; if (u.heuristic) c.h.reviews++;
+    if (u.levels.size > 1) e3n.disagree++; // counted at its first line's level, as a branch's unit (intention-to-treat)
+    const c = cell(`E3=${u.level}`);
+    e3n.units++; c.runs++; if (u.first.outcome === "approve") c.approved++; if (u.heuristic) c.h.reviews++;
   }
   // A merge line joins its unit by `reviewId` (a review line of the unit), else by its commit (the unit's session, branch and commit); the unit's
   // lines come from the whole log, like the branches. A branch is in the cell of its units' level when they agree on one.
