@@ -94,6 +94,17 @@ pi-setup that does not forward a moved `agentDir` leaves the components out of
 it). The components see the actor when `programs.piEconomics.extensions` has an entry
 `actor-subagents`; without one, `cacheLifecycle` and `experiments` warn.
 
+## Upgrading to 0.5.0
+
+Nothing to change; pair it with pi-task-router 0.4.0 or later (the contract reads its
+`ARRAY_FIELDS_V2` export). The readers take the router's 0.4.0 lines: the events `profile`,
+`node`, `split` and `crossing`, the local-first gate's `review` and `merge` fields, and the
+optional `sessionId` on the gate's and the work tree's lines. Router quality gains a work-tree
+section, splits review rows into binding and advisory, counts E3 by review unit (a branch
+takes its first unit's level), and lists sessions switched by `/profile` as data-quality items.
+In the report's JSON, `routerQuality.reviews[].fallback` is renamed `retries` (attempts ≥ 2), beside the new
+`binding`; older routers' lines are read as before.
+
 ## Upgrading to 0.4.0
 
 Nothing to change; pair it with pi-task-router 0.3.0 or later. The readers take the
@@ -203,7 +214,7 @@ The task router is a package of its own,
 [pi-task-router](https://github.com/GRBurst/pi-task-router).
 
 ```sh
-pi install git:github.com/GRBurst/pi-economics@v0.4.0
+pi install git:github.com/GRBurst/pi-economics@v0.5.0
 ```
 
 Nix only: `bench`, the `piSettings` migration, the Home Manager options and
@@ -240,7 +251,7 @@ Use pi's object form of a `packages` entry in `~/.pi/agent/settings.json`, or
 <!-- checked: checks/pi-package/subset.json -->
 ```json
 {
-  "source": "git:github.com/GRBurst/pi-economics@v0.4.0",
+  "source": "git:github.com/GRBurst/pi-economics@v0.5.0",
   "extensions": [
     "packages/token-meter/index.ts",
     "packages/cache-lifecycle/index.ts"
