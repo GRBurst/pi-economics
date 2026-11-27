@@ -41,19 +41,25 @@ export function reviewsOf(outcomes: readonly any[], roles: readonly string[] = R
   return { rows, inconsistent };
 }
 
-type Episode = { /** The episode's request lines, in ts order. */ lines: any[]; firstMerged: boolean; merged: boolean };
+type Episode = { /** The episode's request lines, in ts order. */ lines: any[]; firstMerged: boolean; merged: boolean; /** The repository (`repoId`, else `repo`) of the first line that names one. */ repo: string };
 
-/** A branch name can be reused after a `merged` line, so a merged line closes an episode (keyed by repoId, else repo, and the branch). */
+/**
+ * A branch name can be reused after a `merged` line, so a merged line closes an episode. Only a `merged` line names its repository (`repoId`,
+ * `repo`): a request without one joins the branch's newest open episode that no other repository claims, a request with one the newest open
+ * episode of that repository or of none yet (a refused or revised request before the merge is the same branch).
+ */
 function episodesOf(lines: readonly any[]): Episode[] {
-  const open = new Map<string, Episode>(), episodes: Episode[] = [];
+  const open = new Map<string, Episode[]>(), episodes: Episode[] = [];
   for (const l of lines) {
     if (!str(l.taskId)) continue;
-    const key = `${str(l.repoId) || str(l.repo)}\0${l.taskId}`, e = open.get(key) ?? { lines: [], firstMerged: l.outcome === "merged", merged: false };
+    const repo = str(l.repoId) || str(l.repo), list = open.get(l.taskId) ?? open.set(l.taskId, []).get(l.taskId)!;
+    let e = [...list].reverse().find((x) => !repo || !x.repo || x.repo === repo);
+    if (!e) list.push(e = { lines: [], firstMerged: l.outcome === "merged", merged: false, repo: "" });
     e.lines.push(l);
-    if (l.outcome === "merged") { open.delete(key); episodes.push({ ...e, merged: true }); }
-    else open.set(key, e);
+    if (repo && !e.repo) e.repo = repo;
+    if (l.outcome === "merged") { list.splice(list.indexOf(e), 1); episodes.push({ ...e, merged: true }); }
   }
-  return [...episodes, ...open.values()];
+  return [...episodes, ...[...open.values()].flat()];
 }
 const mergeLines = (outcomes: readonly any[]) => outcomes.filter((l) => l?.event === "merge").sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
 /** The episodes of all merge lines that have a line in the period, kept whole: one that began before the period is not cut at its start. */

@@ -178,3 +178,14 @@ test("by arm (PA2-7): the same lines with and without sessionId give the same ce
   assert.deepEqual(logged.q.byArm[0].heuristic, { reviews: 0, branches: 0, reverts: 0 });
   assert.deepEqual([heur.q.attribution.heuristic, logged.q.attribution.logged], [4, 4]);
 });
+
+test("merges: only a merged line names its repository: a refused or revised request before it is the same branch (one episode, requests counted)", () => {
+  const m = mergesOf([merge("a", "revise"), merge("a", "refused", { reason: "dirty" }), merge("a", "merged", { repoId: "x", repo: "app" }), merge("b", "revise"), merge("b", "merged", { repoId: "y" })]);
+  assert.deepEqual([m.branches, m.merged, m.firstMerged.k, m.requestsPerMerged], [2, 2, 0, 2.5]);
+  // another repository's request of the same branch name is none of it: a request with a repository of its own opens its own episode
+  const two = mergesOf([merge("a", "revise", { repoId: "x" }), merge("a", "revise", { repoId: "y" }), merge("a", "merged", { repoId: "x" }), merge("a", "merged", { repoId: "y" })]);
+  assert.deepEqual([two.branches, two.merged, two.firstMerged.k, two.requestsPerMerged], [2, 2, 0, 2]);
+  // a request without a repository, then a merge in one repository, then the branch name again in another: two episodes
+  const reuse = mergesOf([merge("a", "revise"), merge("a", "merged", { repoId: "x" }), merge("a", "revise"), merge("a", "merged", { repoId: "y" })]);
+  assert.deepEqual([reuse.branches, reuse.merged, reuse.firstMerged.k, reuse.requestsPerMerged], [2, 2, 0, 2]);
+});

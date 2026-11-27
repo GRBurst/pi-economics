@@ -902,8 +902,9 @@ tree's (`node`, `split`, `crossing`).
   are counted. A row per role and `binding` (router 0.4.0): `binding`, `advisory` (`binding: false`: its `revise` does not stop
   the merge, so its approve rate is no gate's), `–` (not logged: routers before 0.4.0, legacy local mode). Roles in the router's
   `ROLES` order, then others by name.
-- **Merges.** A branch is an episode: the lines of one (`repoId`, else `repo`; `taskId` = branch), closed by a `merged` line (a
-  reused branch name starts a new one). Reported: requests per outcome and reason, branches, merged branches, merged on the first request, requests per merged branch.
+- **Merges.** A branch is an episode: the lines of one `taskId` (the branch) and repository (`repoId`, else `repo`), closed by a
+  `merged` line (a reused branch name starts a new one). Only a `merged` line names its repository: a request without one (a refused
+  or revised request) joins the branch's newest open episode that no other repository claims. Reported: requests per outcome and reason, branches, merged branches, merged on the first request, requests per merged branch.
   Requests are the period's; a branch with a line in the period is taken whole, its lines before the period included.
 - **Reverts within 7 days.** A `merged` line with `base`, `commit`, `target` and `repoId` is looked up by `repoId` in the checkouts
   named by the setting `repos` and `pi-analyse --repo` (read-only git: `rev-list`, `log`, `merge-base`, `diff-tree`, `patch-id`,
