@@ -301,8 +301,13 @@ const LF = "contract-lf";
   write(LINE.crossing!({ stage: 100, kind: "plan", lines: 160, budget: 120 }));
   write(LINE.gatebypass!({}));
   // E3 (a per-review draw, LF14): a review's own `arms` (log.ts adds them after the builder); E3 picks the reviewer only for class
-  // standard at actualTier standard, the lines here; a merge line carries the session's arms only
-  for (const level of ["opus", "sonnet"]) write({ ...LINE.review!({ class: "standard", actualTier: "standard", reviewer: level }), arms: [`E3=${level}`] });
+  // standard at actualTier standard, the lines here; its unit is (sessionId, branch, commit): an opus review's two attempts and a
+  // sonnet review of another commit. A merge line carries the session's arms only.
+  const e3 = (level: string, commit: string, o: Record<string, unknown> = {}) => write({ ...LINE.review!({ class: "standard", actualTier: "standard",
+    reviewer: level, branch: "lm/contract.a", commit: commit.repeat(40), ...o }), arms: [`E3=${level}`] });
+  e3("opus", "e", { outcome: "error" });
+  e3("opus", "e", { attempt: 2 });
+  e3("sonnet", "f");
   clock.t = Math.max(clock.t, lf.clock.t);
 }
 
@@ -380,6 +385,8 @@ else {
     const out = JSON.parse(readFileSync(join(reports, readdirSync(reports).find((f) => REPORT.test(f) && f.endsWith(".json"))!), "utf8"));
     const arms = new Set((out.routerQuality?.byArm ?? []).map((r: { arm: string }) => r.arm));
     for (const a of ["E3=opus", "E3=sonnet"]) if (!arms.has(a)) failures.push(`report: Router quality has no ${a} row (a review line's own arms)`);
+    // E3's unit is (sessionId, branch, commit): the opus review's two attempts are one unit, the sonnet review another
+    if (out.routerQuality?.e3?.units !== 2) failures.push(`report: Router quality counts ${out.routerQuality?.e3?.units} E3 units, not 2 (two attempts of one unit)`);
   }
   for (const h of ["## Budget", "## Fleet", "## Cache", "## Levers", "## Experiments", "## Router", "## Guards", "## Data quality"]) {
     const at = text.indexOf(`\n${h}\n`);
