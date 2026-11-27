@@ -60,6 +60,8 @@ export function taskUnits(meter: readonly any[], outcomes: readonly any[], tree:
     const e = r.spawn, checks = (checksOf.get(r.taskId) ?? []).filter((x) => since(x, e.ts)).sort(byTs);
     const spots = (spotsOf.get(r.taskId) ?? []).filter((x) => since(x, e.ts));
     const judged = r.verdict !== undefined && JUDGED.includes(r.verdict);
+    // Any spot `revise` fails the task, an advisory one (`binding: false`) too: `binding` says whether a verdict stops a merge, and a spot review of an
+    // accepted task is a quality signal, not a gate. Whether an advisory spot `revise` should count is the analysis plan's call (open); `of` is not written yet (0.4.0).
     const failed = (checks.length > 0 && checks[checks.length - 1].exit !== 0) || spots.some((x) => x.outcome === "revise");
     const c = costOf(typeof e.sessionId === "string" ? lines.get(e.sessionId) ?? [] : [], plans, rates);
     return { taskId: r.taskId, session: tree.root(String(e.parentSessionId)), arms: parseArms(e.arms).arms, cost: c.cost, exact: c.exact, untimedLocal: c.untimedLocal,
