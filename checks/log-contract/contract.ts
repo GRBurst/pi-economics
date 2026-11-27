@@ -7,14 +7,21 @@
 // usage: node --experimental-strip-types contract.ts <workdir>
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { install as installMeter } from "../../packages/token-meter/core/shell.ts";
 import { SCHEMA_VERSION as METER_VERSION } from "../../packages/token-meter/core/line.ts";
 import { BRANCH_TYPE } from "../../packages/task-router/core/local/branches.ts";
 import { PLAN_TYPE } from "../../packages/task-router/core/local/plans.ts";
-import { EVENTS_V2, SCHEMA_VERSION as OUTCOME_VERSION } from "../../packages/task-router/core/outcome.ts";
+import {
+  ARRAY_FIELDS_V2, crossingEvent, ENUMS_V2, EVENTS_V2, FALLBACKS, gatebypassEvent, hintEvent, mergeEvent, nodeEvent, outcomeFile, planEvent, profileEvent, reviewEvent,
+  SCHEMA_VERSION as OUTCOME_VERSION, serializeEvent, sessionEvent, splitEvent,
+} from "../../packages/task-router/core/outcome.ts";
+import { ROLES } from "../../packages/task-router/core/local/overseer.ts";
+import { REASONS } from "../../packages/task-router/core/local/merge.ts";
+import { TRIGGERS } from "../../packages/task-router/core/local/plan.ts";
+import { TRIPS } from "../../packages/task-router/core/local/tripwires.ts";
 import { fakeCtx as meterCtx, fakePi as meterPi } from "../../packages/token-meter/test/fake-pi.ts";
 import { harness, card } from "../../packages/task-router/test/harness.ts";
 import { fakeGit } from "../../packages/task-router/test/fake-git.ts";
@@ -236,6 +243,66 @@ await mainSession("contract-main-2", "contract-child-2", 0.25);
   assert.ok(blocked.some((b) => (b as { block?: boolean } | undefined)?.block), "the whitelist guard blocks");
 }
 
+// --- task-router 0.4.0 (PE-2): a session switched to local-first by the real `/profile` command (a `profile` line); then one line per
+// value of the router's lists, written by its own builders (core/outcome.ts: the allowlist, the clipping, the field names) into its
+// outcome file. The node, split, crossing lines and the local-first gate's review and merge fields come from paths that need git and
+// the actor's API, which this check has not. The values are the router's exports (outcome.ts, local/*.ts), not core/router-lists.json:
+// a value that the render lacks fails `pi-analyse --check` below (R14), so a later router value is a render, not an edit here. Every
+// node, split, crossing, review, merge, plan and hint line carries the main session's `sessionId` (PA Q1).
+const LF = "contract-lf";
+{
+  const lf = harness({ agentDir, settings: { localFirst: { experimental: true } } as never });
+  const pctx = { hasUI: true, ui: { notify: () => {}, setStatus: () => {} },
+    sessionManager: { getSessionId: () => LF, getBranch: () => lf.f.entries.map((e: any) => ({ type: "custom", customType: e.type, data: e.data })) } };
+  lf.clock.t = tick(1);
+  lf.f.fire("session_start", { reason: "startup" }, pctx);
+  await lf.f.commands.get("profile")!.handler("local-first", pctx);
+  await settle();
+
+  let n = 0;
+  const now = () => new Date(clock.t);
+  const write = (e: Record<string, unknown>): void => {
+    const file = outcomeFile(agentDir, now());
+    mkdirSync(dirname(file), { recursive: true });
+    appendFileSync(file, serializeEvent(e as never));
+  };
+  /** A line of each event an enumerated field of the router's lists belongs to; `o` sets the field under test. */
+  const LINE: Record<string, (o: Record<string, unknown>) => Record<string, unknown>> = {
+    session: (o) => sessionEvent({ now: now(), sessionId: `${LF}-${n++}`, profile: "local-first", mainModel: "local/qwen", startSet: true, routerVersion: "0.4.0", ...o } as never),
+    profile: (o) => profileEvent({ now: now(), sessionId: LF, from: "cloud-first", to: "local-first", by: "command", ...o } as never),
+    node: (o) => nodeEvent({ now: now(), node: "contract.a", parent: "contract", depth: 1, kind: "leaf", fanout: 0, outcome: "started", tier: "standard",
+      class: "standard", profile: "local-first", sessionId: LF, ...o } as never),
+    split: (o) => splitEvent({ now: now(), node: "contract", reason: "choice", children: 2, depth: 0, planLines: 42, sessionId: LF, ...o } as never),
+    crossing: (o) => crossingEvent({ now: now(), node: "contract.a", stage: 80, lines: 120, budget: 150, estimate: 100, tier: "standard", class: "standard",
+      depth: 1, kind: "code", turn: 4, call: 17, sinceStartMs: 60_000, sessionId: LF, ...o } as never),
+    review: (o) => reviewEvent({ now: now(), reviewId: `rv-pe2-${n++}`, role: "merge", member: "opus", model: "anthropic/claude-opus-5-5", outcome: "approve",
+      attempt: 1, durationMs: 1000, class: "standard", classBy: [], tier: "standard", actualTier: "standard", reviewer: "opus", binding: true, sessionId: LF, ...o } as never),
+    merge: (o) => mergeEvent({ now: now(), branch: "lm/contract.a", outcome: "refused", reason: "dirty", class: "standard", classBy: [], tier: "standard",
+      actualTier: "standard", node: "contract.a", sessionId: LF, ...o } as never),
+    plan: (o) => planEvent({ now: now(), slug: "contract", action: "trigger", trigger: "regression", sessionId: LF, ...o } as never),
+    hint: (o) => hintEvent({ now: now(), taskId: "main", trip: "churn", stage: "hint", sessionId: LF, ...o } as never),
+    gatebypass: (o) => gatebypassEvent({ now: now(), branch: "main", from: "c".repeat(40), to: "d".repeat(40), repo: "/r", sessionId: LF, ...o } as never),
+  };
+  const lists: Record<string, readonly (string | number)[]> = {
+    ...ENUMS_V2, "review.fallback": FALLBACKS, "review.role": ROLES, "merge.reason": REASONS, "plan.trigger": TRIGGERS, "hint.trip": TRIPS,
+  };
+  const arrays = new Set<string>(ARRAY_FIELDS_V2);
+  for (const [key, values] of Object.entries(lists)) {
+    const [event, field] = key.split(".") as [string, string];
+    assert.ok(LINE[event], `log-contract: no line for the event ${event} of the router's list ${key}: add one to LINE (a PE task)`);
+    for (const v of values) write(LINE[event]!({ [field]: arrays.has(key) ? [v] : v }));
+  }
+  for (const e of EVENTS_V2) assert.ok(LINE[e], `log-contract: no line for the router's v2 event ${e}: add one to LINE (a PE task)`);
+  // what a 0.4.0 line may also be: a local-first review on its third attempt, over the cap, advisory; the request node; an inert merge
+  write(LINE.review!({ attempt: 3, fallback: "transient", overCap: true, actualTier: "over", binding: false, outcome: "revise", reviewer: "qwen",
+    classBy: [...ENUMS_V2["review.classBy"]!], rereview: true, of: "lm/contract.a", sample: "shadow", batch: ["rv-a", "rv-b"] }));
+  write(LINE.node!({ node: "contract", parent: undefined, depth: 0, kind: "plan", fanout: 2, outcome: "split", class: undefined }));
+  write(LINE.merge!({ outcome: "merged", reason: undefined, class: "inert", tier: "inert", commit: "a".repeat(40), base: "b".repeat(40), target: "main" }));
+  write(LINE.crossing!({ stage: 100, kind: "plan", lines: 160, budget: 120 }));
+  write(LINE.gatebypass!({}));
+  clock.t = Math.max(clock.t, lf.clock.t);
+}
+
 // --- every log exists, every line carries the current schema version
 const jsonl = (file: string): any[] => readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
 const dirLines = (dir: string): any[] => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".jsonl")).flatMap((f) => jsonl(join(dir, f))) : []);
@@ -267,6 +334,11 @@ if (sessions.filter((l) => l.taskId === "contract-e0").length !== 2) failures.pu
 if (!logs.outcomes.some((l) => l.event === "merge" && l.outcome === "merged" && ["base", "target", "repo", "repoId"].every((k) => k in l)))
   failures.push("outcomes: no merged line with base, target, repo and repoId");
 if (logs.outcomes.some((l) => l.event === "spawn" && "arm" in l)) failures.push("outcomes: a v2 spawn line carries arm");
+// PE-2 (router 0.4.0): `/profile local-first` writes a profile line; the real gate's and plan's lines carry the main session's id (PA Q1)
+if (!logs.outcomes.some((l) => l.event === "profile" && l.taskId === LF && l.from === "cloud-first" && l.to === "local-first" && l.by === "command"))
+  failures.push("outcomes: no profile line of /profile local-first");
+for (const [e, sid] of [["review", "contract-gate"], ["merge", "contract-gate"], ["gatebypass", "contract-gate"], ["plan", "contract-plan"]] as const)
+  if (!logs.outcomes.some((l) => l.event === e && l.sessionId === sid)) failures.push(`outcomes: no ${e} line of the real path with the main session's sessionId ${sid}`);
 // M3b: levers lines (before_agent_start), a compaction line (session_compact), systemHash on turn lines (context_with_system)
 for (const k of ["turn", "levers", "compaction"]) if (!logs.meter.some((l) => l.kind === k)) failures.push(`meter: no kind ${k} line`);
 if (!logs.meter.some((l) => typeof l.systemHash === "string")) failures.push("meter: no turn line with a systemHash");
