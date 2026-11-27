@@ -380,3 +380,30 @@ test("fix5: a localCost sensitivity row says the unit has no local request in it
     assert.ok(!e.notMeasurable.includes("quota points"), e.notMeasurable);
   }
 });
+
+// ---- review fixes: the confirmed history reads the whole log up to the period's end; the narrow rule; switched needs a plan ----
+
+const PERIOD_DAY = { since: "2026-10-05", until: "2026-10-05" };
+const refusalNudge = (l: Logs, period = {}) => analyse(l, period).experiment.designs.find((x) => x.design === D)!.strata.find((x) => x.stratum === "api")!.refusal!.find((x) => x.factor === "nudge")!;
+
+test("fix6: a unit that confirmed the seed before the period and is gated in it reads 'after a confirmation' (the period alone is not the history)", () => {
+  const before = nudgeLine("a", -2 * 24 * 60, "0", confirmed);
+  const l = logs([...["a", "b", "c"].flatMap((id) => cloud(id, id === "c" ? "1" : "0", 10)), before, nudgeLine("a", 0, "0", gate), nudgeLine("b", 0, "0", gate), nudgeLine("c", 0, "1", confirmed)],
+    ["a", "b", "c"].map((id) => row(id, id === "c" ? "1" : "0", "api", D, NUDGE)));
+  const r = refusalNudge(l, PERIOD_DAY);
+  assert.deepEqual([r.noRange, r.noRangeAfter, r.refused], [2, 1, 0]);
+});
+
+test("fix7: a factor's seed rule with source fixed counts as 'rule has no range' only for infinite-context's nudge; another lever's seed refusal flags the add-on", () => {
+  const other = { v: 0.5, s: "fixed", a: 0.25, rb: "refused", tier: "seed" };
+  const l = logs([...["a", "b", "c"].flatMap((id) => cloud(id, "0", 10)), ...["a", "b", "c"].map((id) => ({ ...nudgeLine(id, 0, "0", other), levers: { "pi.seed-thing": other } }))],
+    ["a", "b", "c"].map((id) => row(id, "0", "api", D, [["nudge", "pi.seed-thing", ["low", "high"]]])));
+  const r = stratumOf(l).refusal!.find((x) => x.factor === "nudge")!;
+  assert.deepEqual([r.refused, r.noRange, r.broken], [3, 0, true]);
+});
+
+test("fix8: switched needs a known billing class: a unit recorded local with no plans is not switched by the default 'api' guess", () => {
+  const us = base();
+  const l = logs(us.flatMap((u) => cloud(u.id, u.arm, u.usd)), us.map((u) => row(u.id, u.arm, "local")));
+  assert.equal(stratumOf(l, "local").sensitivity!.switched, 0);
+});
