@@ -135,13 +135,16 @@ function renderReverts(q: RouterQuality): string {
 function renderByArm(q: RouterQuality): string {
   const head = "### By arm", a = q.attribution;
   const unattributed = `not attributable to an arm: ${a.reviews} review lines, ${a.merges} merge lines (${a.ambiguous} ambiguous links, ${a.none} none)`;
+  const e = q.e3, e3 = e.units + e.outside + e.disagree > 0
+    ? [`E3 counts review units (session, node, commit: attempts and retries are one), class standard at actualTier standard only: ${e.units} units; ${e.outside} review lines with E3 outside them; ${e.disagree} units whose lines disagree on E3`]
+    : [];
   // On 0.3.0 logs no line may be attributable: the footer still says how many were not.
-  if (!q.byArm.length) return [head, "no line with arms in the period", ...(a.reviews + a.merges > 0 ? [unattributed] : [])].join("\n\n");
+  if (!q.byArm.length) return [head, "no line with arms in the period", ...(a.reviews + a.merges > 0 ? [unattributed] : []), ...e3].join("\n\n");
   const rows = q.byArm.map((x) => [x.arm, `${x.reviewRuns}${heuristic(x.heuristic.reviews)}`, `${share(x.firstApprove)}${heuristic(x.heuristic.reviews)}`, `${x.branches}${heuristic(x.heuristic.branches)}`,
     `${share(x.mergedFirst)}${heuristic(x.heuristic.branches)}`, `${x.reverted.k} / ${x.reverted.n}${heuristic(x.heuristic.reverts)}`]);
   const cols = ["factor=level", "review runs", "first-attempt approve", "branches", "merged first", "reverted / measurable"];
   const foot = [`attribution: ${a.own} lines by their own arms, ${a.logged} by a logged session id, ${a.heuristic} by a heuristic link (merge → review → ticket spawn, labelled)`,
-    unattributed].join("\n");
+    unattributed, ...e3].join("\n");
   return [head, table(cols, rows), foot, "_Intervals count lines as independent; lines cluster in sessions._"].join("\n\n");
 }
 

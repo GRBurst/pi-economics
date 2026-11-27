@@ -6,6 +6,7 @@ import { type linksOf } from "./router-links.ts";
 import { parseArms, type Snapshots } from "./router-sessions.ts";
 import { push } from "./logs.ts";
 import { workTreeOf, type WorkTree } from "./work-tree.ts";
+import { e3Decides, reviewUnitKey } from "./review-unit.ts";
 
 export type ReviewRow = { role: string; attempts: number; runs: number; outcomes: Record<string, number>; firstApprove: Prop; fallback: number };
 export type MergeSection = { byOutcome: Array<{ outcome: string; reason: string; requests: number }>; branches: number; merged: number; firstMerged: Prop; requestsPerMerged: number };
@@ -70,12 +71,15 @@ export function mergesOf(outcomes: readonly any[], all: readonly any[] = outcome
 export type ArmQuality = { arm: string; reviewRuns: number; firstApprove: Prop; branches: number; mergedFirst: Prop; reverted: Prop; /** Heuristic-attributed units per cell. */ heuristic: { reviews: number; branches: number; reverts: number } };
 /** Lines by how they were attributed to an arm; `reviews` and `merges` count the lines that could not be (`ambiguous` + `none`). */
 export type Attribution = { own: number; logged: number; heuristic: number; ambiguous: number; none: number; reviews: number; merges: number };
+/** E3's review units (router 0.4.0): counted in its cells; review lines with an E3 arm where E3 does not decide; units whose lines disagree on the level. */
+export type E3Units = { units: number; outside: number; disagree: number };
 export type RevertCounts = { repo: string; repoId: string } & Record<RevertStatus | "merged", number>;
 export type RouterQuality = {
   reviews: ReviewRow[]; inconsistent: number; merges: MergeSection;
   reverts: { byRepo: RevertCounts[]; rate: Prop; notOnTarget: number; notMeasurable: Record<"no base" | "repository not configured" | "commits unknown" | "not on target" | "unknown", number> };
   byArm: ArmQuality[]; attribution: Attribution;
   /** The work tree's lines of local-first sessions (router 0.4.0, PE-2), counted. */ workTree: WorkTree;
+  e3: E3Units;
 };
 
 type Attributed = { source: "own" | "logged" | "heuristic"; arms: Record<string, string> } | { source: "ambiguous" | "none" };
@@ -110,11 +114,27 @@ export function routerQuality(outcomes: readonly any[], reverts: RevertRow[], sn
   const cell = (arm: string) => cells.get(arm) ?? cells.set(arm, { runs: 0, approved: 0, branches: 0, mergedFirst: 0, clean: 0, reverted: 0, h: { reviews: 0, branches: 0, reverts: 0 } }).get(arm)!;
   const each = (a: Attributed, f: (c: ReturnType<typeof cell>, heuristic: boolean) => void) => { if ("arms" in a) for (const [f0, lvl] of Object.entries(a.arms)) f(cell(`${f0}=${lvl}`), a.source === "heuristic"); };
 
+  // E3 (router 0.4.0) is drawn per review unit and decides the reviewer only where `e3Decides`: its cells count those units (a unit's
+  // first attempt decides first-attempt approve); every other factor counts review runs (attempt-1 lines).
+  const e3 = new Map<string, { lines: any[]; levels: Set<string>; heuristic: boolean }>(), e3n: E3Units = { units: 0, outside: 0, disagree: 0 };
   for (const l of outcomes) {
     if (l?.event !== "review") continue;
     const a = attribute(l, links.review);
     count(a, "reviews");
-    if (!(l.attempt >= 2)) each(a, (c, h) => { c.runs++; if (l.outcome === "approve") c.approved++; if (h) c.h.reviews++; });
+    if (!("arms" in a)) continue;
+    const { E3: level, ...arms } = a.arms;
+    if (!(l.attempt >= 2)) each({ ...a, arms }, (c, h) => { c.runs++; if (l.outcome === "approve") c.approved++; if (h) c.h.reviews++; });
+    if (level === undefined) continue;
+    if (!e3Decides(l)) { e3n.outside++; continue; }
+    const key = reviewUnitKey(l), u = e3.get(key) ?? e3.set(key, { lines: [], levels: new Set(), heuristic: false }).get(key)!;
+    u.lines.push(l); u.levels.add(level); if (a.source === "heuristic") u.heuristic = true;
+  }
+  const attemptOf = (l: any): number => (Number.isInteger(l.attempt) && l.attempt >= 1 ? l.attempt : 1);
+  for (const u of e3.values()) {
+    if (u.levels.size > 1) { e3n.disagree++; continue; }
+    const first = [...u.lines].sort((x, y) => attemptOf(x) - attemptOf(y) || Date.parse(x.ts) - Date.parse(y.ts))[0];
+    const c = cell(`E3=${[...u.levels][0]}`);
+    e3n.units++; c.runs++; if (first.outcome === "approve") c.approved++; if (u.heuristic) c.h.reviews++;
   }
   for (const l of mergeLines(outcomes)) count(attribute(l, links.merge), "merges");
   const ofMerged = new Map<string, Attributed>(); // a merged line's id → its branch's attribution
@@ -139,7 +159,7 @@ export function routerQuality(outcomes: readonly any[], reverts: RevertRow[], sn
   }
   const clean = reverts.filter((r) => r.status === "clean").length, reverted = reverts.filter((r) => r.status === "reverted").length;
   return {
-    reviews: rows, inconsistent, merges: mergesOf(outcomes, all), attribution, workTree: workTreeOf(outcomes),
+    reviews: rows, inconsistent, merges: mergesOf(outcomes, all), attribution, workTree: workTreeOf(outcomes), e3: e3n,
     reverts: { byRepo: [...byRepo.values()].sort((a, b) => cmp(a.repo, b.repo) || cmp(a.repoId, b.repoId)), rate: wilson(reverted, reverted + clean), notOnTarget: notMeasurable["not on target"], notMeasurable },
     byArm: [...cells].sort(([a], [b]) => cmp(a, b)).map(([arm, c]) => ({ arm, reviewRuns: c.runs, firstApprove: wilson(c.approved, c.runs), branches: c.branches, mergedFirst: wilson(c.mergedFirst, c.branches), reverted: wilson(c.reverted, c.reverted + c.clean), heuristic: c.h })),
   };
