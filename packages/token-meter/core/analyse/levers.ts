@@ -1,7 +1,7 @@
 // Levers (design §6.1 item 4, §5.3, §7.4): per lever the observed value distribution, its sources and the refusal rate.
 // Unit = a session of the period (a meter line in it); its state = its last levers line up to the period's end, so a
 // session that began before the period keeps the line written at its start (levers lines are written on change only).
-import { type LeverState } from "../levers.ts";
+import { noRangeRule, type LeverState } from "../levers.ts";
 import { byTs, countBy, isLine, push, type Period } from "./logs.ts";
 
 /** `refused` leaves out `noRange`: a seed-tier rule with no range (`s: "fixed"`) is not a refusal of the add-on (see experiment.ts refusalOf). */
@@ -35,7 +35,7 @@ export function levers(all: any[], period: any[], p: Period = {}): LeversSection
     levers: [...states.keys()].sort().map((lever) => {
       const xs = states.get(lever)!;
       const assigned = xs.filter((s) => s.a !== undefined).length;
-      const noRange = xs.filter((s) => s.rb === "refused" && s.tier === "seed" && s.s === "fixed").length;
+      const noRange = xs.filter((s) => noRangeRule(lever, s)).length;
       const refused = xs.filter((s) => s.rb === "refused").length - noRange;
       const sources = countBy(xs, (s) => String(s.s));
       return { lever, sessions: xs.length, values: countBy(xs, (s) => String(s.v)),

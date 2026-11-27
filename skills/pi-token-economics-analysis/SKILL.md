@@ -72,7 +72,7 @@ State the unit with every number; the report labels them, keep the labels.
   (net of what an ordinary request misses).
 - **Levers**: per lever (a pi setting, an extension's or pi-economics' control) the values the period's sessions ran with,
   their sources (pe = pi-economics assigned it, ext = an extension, fixed = configuration or pi default) and the refusal rate
-  of assigned values (a factor refused in > 20% of its sessions points at a broken add-on). A read-back is `confirmed`
+  of assigned values (a factor whose add-on fails, refused in > 20% of its sessions, points at a broken add-on; a seed-tier rule with no range, `s: "fixed"`, is not a refusal and has its own column). A read-back is `confirmed`
   (the effective value is the assigned one), `refused` (another value, with who decided) or `unverified` (nothing can tell:
   never read it as applied). Sessions from before levers lines existed count as without one.
 - **Experiments** (per design, and per **stratum**: the setup a main belongs to, by billing class or model; each stratum has
@@ -81,7 +81,7 @@ State the unit with every number; the report labels them, keep the labels.
   **Intention-to-treat** one: every unit by its assignment, the marginal per-factor effect ratio(high) ÷ ratio(low) − 1 (a
   ratio of sums) with a bootstrap CI, a minimum detectable effect, a balance table (units, hours, excluded) and a power
   line; no interaction model. **Per-protocol** keeps the units whose every factor was read back `confirmed` in the last levers
-  line: a non-randomized comparison (the units that kept the assignment are self-selected), never the headline. **Refusal rate** per factor: above 20% the add-on is broken and the factor's effect is not to be trusted. **Sensitivity** repeats the
+  line: a non-randomized comparison (the units that kept the assignment are self-selected), never the headline. **Refusal rate** per factor (adoption failures only; "rule has no range" is apart): above 20% the add-on is broken and the factor's effect is not to be trusted. **Sensitivity** repeats the
   effect over the requests of the root's first billing class (a model switch moves cost between classes); **context
   overflows** count failed turns per arm. A secondary column shows the requests in the other currency (an arm that moves
   work to another kind of provider looks cheaper in the objective alone). An ineligible session (`eligible: false`: no matching stratum, mode off, no arm left, or a gating

@@ -45,7 +45,7 @@ export function analyse(all: Logs, period: Period = {}): Analysis {
   const meter = logs.meter.filter(isRequestLine); // levers lines record settings, no request (quality counts them as log lines)
   const bud = budget(meter, all.plans, all.currencyRates);
   const fits = fitsOf(meter, all.plans, bud);
-  const designs = experiment(meter, all.assignments, all.expSettings, all.plans, leverStates(all.meter, period), fits, all.currencyRates, everConfirmed(logs.meter));
+  const designs = experiment(meter, all.assignments, all.expSettings, all.plans, leverStates(all.meter, period), fits, all.currencyRates, everConfirmed(all.meter.filter((l) => period.until === undefined || l.ts.slice(0, 10) <= period.until)));
   const router = routerBase(all); // snapshots and the tree, shared by both router sections
   const flags = Object.fromEntries([...armInfo([...new Set(meter.filter((l) => typeof l?.arm === "string").map((l) => l.arm))], all.assignments)].map(([a, i]) => [a, i.flags]));
   return {

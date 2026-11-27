@@ -73,3 +73,7 @@ export function leversLine(base: Omit<LeversLine, "v" | "kind">): LeversLine {
   if (bytes > MAX_BYTES) throw new Error(`levers: line of ${bytes} bytes exceeds ${MAX_BYTES}`);
   return l;
 }
+
+/** The seed-tier rule with no range: infinite-context's nudge level, when its model's rule is a fixed number (`s: "fixed"`, LOGS.md). Not a refusal of the add-on. */
+const NO_RANGE_LEVERS: ReadonlySet<string> = new Set(["infinite-context.nudgeAtTokens"]);
+export const noRangeRule = (lever: string, x: LeverState): boolean => NO_RANGE_LEVERS.has(lever) && x.rb === "refused" && x.tier === "seed" && x.s === "fixed";

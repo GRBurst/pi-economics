@@ -4,7 +4,7 @@ import { armStats, isAborted, isRequest, MIN_HOURS, quotaAttribution, rootUnits,
 import { bootstrapRatio, mulberry32, normal, ratio } from "../stats.ts";
 import { billingOfLine, plansAbsent, type Plans } from "../plans.ts";
 import { byTs, isLine } from "./logs.ts";
-import { type LeverState } from "../levers.ts";
+import { noRangeRule, type LeverState } from "../levers.ts";
 import { MATERIAL, type Fit } from "./calibration.ts";
 import { convert } from "./local.ts";
 import { allocate, apiUsd, cacheWrite1hOf } from "./units.ts";
@@ -193,7 +193,7 @@ function unitsOf(dl: any[], design: string, info: Map<string, { flags: Record<st
     return { ...unit, confirmed: factors.every((f) => typeof f?.lever === "string" && mine?.[f.lever]?.rb === "confirmed"),
       sensitivity: objectiveOf(o, { ...r, cost: same.reduce((s, l) => s + apiUsd(l), 0) }, same.filter((l) => l.kind !== "warming" || o === "apiUsd"), plans, fits).objective,
       // A request of another class than the start's, or (a unit recorded local) a request on a cloud provider: a local unit that ran in the cloud is a switch.
-      switched: ls.some((l) => isRequest(l) && (billingOfLine(l, plans) !== start || (stratum === "local" && billingOfLine(l, plans) !== "local"))),
+      switched: ls.some((l) => isRequest(l) && (billingOfLine(l, plans) !== start || (stratum === "local" && !plansAbsent(plans) && billingOfLine(l, plans) !== "local"))),
       overflows: ls.filter((l) => l.errorKind === "context_overflow").length };
   });
   return { units, objectives };
@@ -269,7 +269,7 @@ function refusalOf(units: Unit[], levers: Map<string, string>, states: LeverStat
   return [...levers].map(([factor, lever]) => {
     const has = units.filter((u) => states.get(u.sessionId)?.[lever]?.a !== undefined);
     const refusedHere = has.filter((u) => states.get(u.sessionId)![lever].rb === "refused");
-    const noRange = refusedHere.filter((u) => { const x = states.get(u.sessionId)![lever]; return x.tier === "seed" && x.s === "fixed"; });
+    const noRange = refusedHere.filter((u) => { const x = states.get(u.sessionId)![lever]; return noRangeRule(lever, x); });
     const refused = refusedHere.length - noRange.length;
     const rate = has.length ? refused / has.length : NaN;
     return { factor, lever, eligible: has.length, refused, noRange: noRange.length, noRangeAfter: noRange.filter((u) => confirmed.get(u.sessionId)?.has(lever)).length,
