@@ -334,7 +334,7 @@ pi-infinite-context (upstream input `pi-infinite-context`), built unpatched
 since 0.3.2 (up to 0.3.1 a local patch added provider-wide rules; upstream
 now reads limits per model itself). The input must be upstream 9c08a04 or
 later, the revision that brought `modelOverrides` and the re-resolution at
-`model_select` (the locked one is 0c7f021): an assertion fails when
+`model_select` (the locked one is 9ece149): an assertion fails when
 `<src>/extensions/infinite-context/settings.ts` does not mention
 `modelOverrides`, as an older extension would drop the overrides silently. It folds ranges of the agent's own
 conversation by message id and reads the folded originals back on demand

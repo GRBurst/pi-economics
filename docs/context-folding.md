@@ -11,7 +11,7 @@ the extension is, this file says how to drive it.
 Observed behaviours below were seen in that session (pi 1.4.0,
 infinite-context at upstream 494df9d with pi-economics 0.3.1's reminders
 patch); where a cause is guessed it is marked **inference**. Since 0.3.2 the
-extension is upstream 0c7f021, unpatched; where its tools changed since the
+extension is upstream 9ece149, unpatched; where its tools changed since the
 session, the text says so.
 
 ## The tools
@@ -21,7 +21,7 @@ session, the text says so.
 | `context_map` | List the ordered roots (no id, or an empty one), or one fold's direct children, a tool call with its results as one line: `<id> <role> <tokens> <preview>` per message, `<id> call <tokens> <preview>` per tool call with its results, `<id> fold <tokens> <summary preview>` per fold; `not live` instead of tokens when pi keeps the item out of context. The running tool call is not listed; previews shrink to fit. (Until upstream f7d598d the map had one line per message, with `[#…]` ids.) |
 | `context_peek` | Read one original message's text (a call id reads the call with its results) or one fold's summary without changing context; assistant thinking is left out. 1-based line window (default 100, max 2000); the result reports total lines, so you can page. |
 | `context_search` | Case-insensitive JavaScript regex over every original message and every fold summary, without assistant thinking and the running call. At most 5 matching lines per item and 50 per pattern. |
-| `context_fold` | Wrap one or more contiguous root ranges in new folds. Each item: `{from, to, summary}`, `to` required (`from = to` for one root, also to revise a fold's summary). All-or-nothing per call. Tool calls and their results are indivisible. An id that exists nowhere is reported as unknown, one inside a fold as already folded, with a pointer to the map. |
+| `context_fold` | Wrap one or more contiguous root ranges in new folds. Each item: `{from, to, summary}`, `to` required (`from = to` for one root, also to revise a fold's summary). A summary is at most 20,000 characters. All-or-nothing per call. Tool calls and their results are indivisible. An id that exists nowhere is reported as unknown, one inside a fold as already folded, with a pointer to the map. |
 
 ## What a fold is
 
