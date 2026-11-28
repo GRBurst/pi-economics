@@ -3,7 +3,7 @@
 # directory (no settings files), the settings entry and `pi list` checked,
 # then `pi -p x` run up to the missing model key, without a load error.
 # PI_TIMING=1 makes pi print `<path> factory: <n>ms` for every extension whose
-# factory returned (pi 1.4's startup timings, not a documented interface; a
+# factory returned (pi 1.6's startup timings, not a documented interface; a
 # pi update that drops them fails `loaded`, it never passes silently).
 {
   pkgs,
@@ -28,8 +28,8 @@
         if [ -f run.all ]; then cat run.all >&2; fi
         exit 1
       }
-      # pi 1.4 prints its startup timings (PI_TIMING=1) as a block; without it every `loaded` would misreport "did not load"
-      timings() { grep -qF "Startup Timings: extensions" run.all || fail "pi printed no PI_TIMING block: the factory-line marker is pi 1.4's (did pkgs.pi-coding-agent move?)"; }
+      # pi 1.6 prints its startup timings (PI_TIMING=1) as a block; without it every `loaded` would misreport "did not load"
+      timings() { grep -qF "Startup Timings: extensions" run.all || fail "pi printed no PI_TIMING block: the factory-line marker is pi 1.6's (did pkgs.pi-coding-agent move?)"; }
       loaded() { grep -F "$1" run.all | grep -qF ' factory: '; }
       cp -r ${self} pkg
       chmod -R u+w pkg

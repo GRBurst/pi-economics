@@ -262,7 +262,7 @@ the package route, where infinite-context starts after pi-economics, masks after
 `pi -e` ones go (the check does not cover them). With `piSettings.enable = false` nothing lists them: put
 `programs.piEconomics.loadOrder` at the front of `extensions` yourself (a warning says so). The
 package route (`pi install`) cannot reorder: move its entry first in `packages`. The check `load-order`
-runs real pi 1.4 offline over the home-file layout, two installed packages and a listed entry, a child
+runs real pi 1.6 offline over the home-file layout, two installed packages and a listed entry, a child
 and a model switch.
 
 ## Quota waits

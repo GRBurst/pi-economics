@@ -1,4 +1,4 @@
-# Load order (redesign §7.6, G6) under real pi 1.4, offline: pi-economics'
+# Load order (redesign §7.6, G6) under real pi 1.6, offline: pi-economics'
 # components start before every other extension that is not built in, and
 # (0.3.3) infinite-context before cache-lifecycle, whose masks apply to the
 # folded request (checks/context-chain). The
@@ -9,7 +9,7 @@
 # installed packages, and as an entry the owner listed in settings.json's
 # `extensions` before the activation entry ran (after `-builtin:mcp`). Then
 # the settings script, as the activation entry runs it, and `pi -p x`.
-# Asserted from pi's PI_TIMING=1 factory lines (pi 1.4's startup timings, as
+# Asserted from pi's PI_TIMING=1 factory lines (pi 1.6's startup timings, as
 # checks/pi-package reads them: the extensions in load order) and from the
 # probes, each of which records which guarded component had started before it.
 # The packages load in the order of `packages` (README's "Load order"):
@@ -115,7 +115,7 @@ in
     [ "$rc" = 1 ] || fail "pi -p exited $rc, expected 1"
     if grep -qF 'Failed to load extension' run.all; then fail "an extension failed to load"; fi
     if grep -qF 'Extension error' run.all; then fail "an extension's session_start threw"; fi
-    grep -qF "Startup Timings: extensions" run.all || fail "pi printed no PI_TIMING block: the factory-line marker is pi 1.4's (did pkgs.pi-coding-agent move?)"
+    grep -qF "Startup Timings: extensions" run.all || fail "pi printed no PI_TIMING block: the factory-line marker is pi 1.6's (did pkgs.pi-coding-agent move?)"
 
     # The factory lines in load order, built-ins left out.
     grep -F ' factory: ' run.all | sed 's/^ *//; s/ factory: .*//' | grep -v '^builtin:' >order.txt

@@ -315,7 +315,7 @@ twice, and nothing is said. Remove one of them.
 
 Home Manager on Linux (the checks run on `x86_64-linux`) and the pi coding
 agent: the checks type-check against pi 1.3.0's packages (`checks/npm`) and
-load pi 1.4 offline, the components declare `>=1.0.0`, and pi-setup's patched
+load pi 1.6 offline, the components declare `>=1.0.0`, and pi-setup's patched
 actor-subagents assumes pi 1.2.0 or later. Nothing is installed or patched globally: each component is linked
 into `<agentDir>/pi-economics/extensions`, a directory pi does not discover,
 and the `piSettings` entry puts the links at the front of `<agentDir>/settings.json`'s

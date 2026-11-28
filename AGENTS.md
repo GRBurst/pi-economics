@@ -123,7 +123,7 @@ The Nix derivation names (`pi-<c>-<version>`) follow the manifests; module-eval 
   outside the guarded body.
   The body must not register flags or providers (pi reads them before
   `session_start`); it is also never run in a host that does not bind extensions.
-- The package checks (`checks/pi-package/`) run pi 1.4 offline and find loaded
+- The package checks (`checks/pi-package/`) run pi 1.6 offline and find loaded
   extensions by its `PI_TIMING=1` factory lines (undocumented, pinned to the
   locked pi); `pi -p` fires no `message_end`, so it writes no meter line.
 - README's "Without Nix" is checked by the module-eval case `readme-package`

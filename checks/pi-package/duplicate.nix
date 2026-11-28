@@ -30,7 +30,8 @@ installed {
     for c in ${lib.escapeShellArgs own}; do
       [ "$(grep -cF "pi-economics: $c is loaded twice" run.all)" = 1 ] || fail "$c: not exactly one 'loaded twice' line"
       # settings.json's entries start before any package's: the listed link is the bound copy
-      grep -qF "pi-economics: $c is loaded twice ($PI_CODING_AGENT_DIR/pi-economics/extensions/$c/index.ts and " run.all \
+      # (pi 1.6 loads a linked entry under its real path, which the guard reports: the link's target)
+      grep -qF "pi-economics: $c is loaded twice ($(readlink -f "$PI_CODING_AGENT_DIR/pi-economics/extensions/$c")/index.ts and " run.all \
         || fail "$c: the listed link is not the bound copy"
     done
     # the winner is bound, not only a loser that said so: its actor warning (one per process) prints from a bound copy alone

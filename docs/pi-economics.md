@@ -467,7 +467,7 @@ router keeps a copy of its own that claims on the same channel):
   settings file; N5 the sources of the three packages (N1, `task_verdict` at `session_start`, left with the router).
 
 Without the actor the package prints the warnings and keeps working; with pi-setup's patched actor next to it none appears
-(`pi-install-actor`). The package checks load pi 1.4 offline (`pi -p`); they find the loaded extensions by pi's
+(`pi-install-actor`). The package checks load pi 1.6 offline (`pi -p`); they find the loaded extensions by pi's
 `PI_TIMING=1` factory lines, an undocumented output pinned to the locked `pkgs.pi-coding-agent`: a pi that no longer
 prints the block fails them with one message ("pi printed no PI_TIMING block").
 
@@ -524,7 +524,7 @@ Since 0.3.2 pi-infinite-context is built unpatched (`packages/infinite-context/p
 | `runtime-guard-copies`, `iface-subagents-runtime-guard` | the three `runtime-guard.ts` copies equal token-meter's (AC8), whose claim channel line stands verbatim in the `pi-task-router` input's copy too; `SubagentsApiV1` satisfies their `SubagentsApiShape` |
 | `nix-route-smoke` | the Home Manager route's agent directory under real pi: every extension loads, no duplicate or missing-actor warning, `task_verdict` active (pi-setup's actor and the router as registry entries from the `pi-setup` and `pi-task-router` inputs' packages; the router's claim and the three copies' share one channel), experiments' settings file (AC15) |
 | `identity-shim-probe` | the pinned pi still needs cache-lifecycle's `identityShim`: one offline session (pi-ai's faux provider) without the shim loses its warming run with "conversation context changed" once pi rebuilds a context that held a custom message, one with the shim keeps it; fails when a pi update fixes that (the shim may then go) |
-| `load-order` | pi-economics' components start before every other extension that is not built in, infinite-context before cache-lifecycle, under real pi 1.4 offline: the Home Manager route's links (main and child), an auto-discovered probe, two installed packages in `packages` order, an entry the owner listed before the activation ran, and a model switch before the seed (redesign §7.6) |
+| `load-order` | pi-economics' components start before every other extension that is not built in, infinite-context before cache-lifecycle, under real pi 1.6 offline: the Home Manager route's links (main and child), an auto-discovered probe, two installed packages in `packages` order, an entry the owner listed before the activation ran, and a model switch before the seed (redesign §7.6) |
 | `iface-objective-experiments-token-meter`, `iface-objective-token-meter-experiments` | the analyser's copy of the experiments `Objective` literal set equals the setting's, both ways |
 | `doc-pointers` | the documents point at what exists (every code span naming a file or directory of this repository, every relative link, each against its owner's sources) and say what the redesign changed: a row here for every check, the headings and terms the token-economics document must carry, what it replaced said nowhere; the moved router specification, the moved actor and the router's rules are in no document |
 
