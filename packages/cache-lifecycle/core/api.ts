@@ -8,7 +8,9 @@ export type AgentInfo = {
 export type ApiEvent =
   | { type: "route"; from: string; to: string; buffered: boolean }
   | { type: "kill"; name: string }
-  | { type: "spawn" | "turn" | "pause" | "resume" | "error" };
+  | { type: "spawn" | "turn" | "pause" | "resume" | "error" }
+  // policyApi 3's API-only events (listed only to keep the union closed)
+  | { type: "tool_result" | "usage" | "hook"; name: string; requestId: string };
 export interface SubagentsApiV1 {
   list(): AgentInfo[];
   subscribe(l: (e: ApiEvent) => void): () => void;
