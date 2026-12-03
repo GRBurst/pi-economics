@@ -23,7 +23,7 @@ import { REASONS } from "../../packages/task-router/core/local/merge.ts";
 import { TRIGGERS } from "../../packages/task-router/core/local/plan.ts";
 import { TRIPS } from "../../packages/task-router/core/local/tripwires.ts";
 import { fakeCtx as meterCtx, fakePi as meterPi } from "../../packages/token-meter/test/fake-pi.ts";
-import { harness, card } from "../../packages/task-router/test/harness.ts";
+import { harness, card, provideSkills } from "../../packages/task-router/test/harness.ts";
 import { fakeGit } from "../../packages/task-router/test/fake-git.ts";
 import { tempRepo } from "../../packages/task-router/test/git-repo.ts";
 import { createGit, gitRunner } from "../../packages/task-router/core/local/git.ts";
@@ -230,6 +230,28 @@ const afterDecisions = otherLines();
   const off = harness({ agentDir, routerVersion: "0.4.0", settings: { routing: false, experiments: { cloudOnlyShare: 1 } } as never });
   off.clock.t = tick(1);
   off.f.fire("session_start", { reason: "startup" }, ectx("contract-routing-off"));
+}
+
+// --- task-router 0.5.0 (PE-3), E0 v2 at s = 1 under router version 0.5.0, in two sessions as the router's lf-e0v2 MEAS-7 and MEAS-11:
+// in contract-e0v2 a routed spawn that the as-used plan puts on the local member (up: the harness's health) is triggered and drawn
+// cloud-only: its spawn line carries planned, localUp, triggered, estTokens and arms ["E0b=cloud-only"]; in contract-e0v2-r every
+// cloud member is capped (dailyCap 0, an install-time setting: a second harness), so the same spawn is refused after its level
+// applied and writes a refuse line in its arm, and no spawn line.
+{
+  const CAPPED = { models: { haiku: { dailyCap: 0 }, sonnet: { dailyCap: 0 }, opus: { dailyCap: 0 } } };
+  for (const [sid, more] of [["contract-e0v2", {}], ["contract-e0v2-r", CAPPED]] as const) {
+    const h = harness({ agentDir, routerVersion: "0.5.0", settings: { experiments: { cloudOnlyShare: 1 }, ...more } as never });
+    provideSkills(h, ["tdd-implementation-planner", "systematic-debugging", "code-reviewer"]); // the skills the default card names (lf-e0v2 SKILLS)
+    h.clock.t = tick(1);
+    h.f.fire("session_start", { reason: "startup" }, { hasUI: true, ui: { notify: () => {}, setStatus: () => {} },
+      model: { provider: "anthropic", id: "claude-opus-5-5" }, sessionManager: { getSessionId: () => sid, getBranch: () => [] } });
+    const name = `${sid}-t1`, r = (await h.a.spawn({ name, task: card() }, { sessionId: sid })) as Record<string, unknown>; // the caller: the main session
+    if (sid === "contract-e0v2") {
+      assert.ok(!("reject" in r), `${name}: ${JSON.stringify(r)}`);
+      h.a.emit({ type: "spawn", name, by: "main", parent: "main", childSessionId: `s-${name}`, ts: h.clock.t }); // the actor's event writes the spawn line
+    } else assert.ok("reject" in r, `${name}: not refused: ${JSON.stringify(r)}`);
+    clock.t = Math.max(clock.t, h.clock.t);
+  }
 }
 
 // --- task-router's merge gate (design §3.4, plan D57). Fake git, with a root commit for the merge line's repoId;
@@ -481,6 +503,15 @@ for (const [sid, level, requests] of [["contract-lf-a", "opus", 2], ["contract-l
 }
 if (!lfOf("contract-lf-c", "split").length || !lfOf("contract-lf-c", "node").some((l) => l.outcome === "split")) failures.push("outcomes: contract-lf-c has no split line and node line of its split");
 if (JSON.stringify(lfOf("contract-lf-c", "crossing").map((l) => l.stage)) !== "[80,100]") failures.push("outcomes: contract-lf-c has no crossing lines of stages 80 and 100");
+// PE-3 (router 0.5.0), E0 v2's real path: an E0 v2 session line, a triggered spawn and a refuse line of one E0b arm
+const E0B = "contract-e0v2", E0BR = "contract-e0v2-r";
+const isCO = (l: any) => JSON.stringify(l.arms) === JSON.stringify(["E0b=cloud-only"]);
+for (const sid of [E0B, E0BR]) if (!logs.outcomes.some((l) => l.event === "session" && l.taskId === sid && l.cloudOnlyShare === 1 && !("localMembers" in l) && !("arms" in l)))
+  failures.push(`outcomes: no E0 v2 session line (cloudOnlyShare, no localMembers, no arms) of ${sid}`);
+if (!logs.outcomes.some((l) => l.event === "spawn" && l.parentSessionId === E0B && l.triggered === true && typeof l.planned === "string" && l.localUp === true && Number.isInteger(l.estTokens) && isCO(l)))
+  failures.push("outcomes: no triggered spawn line");
+if (!logs.outcomes.some((l) => l.event === "refuse" && l.sessionId === E0BR && l.triggered === true && isCO(l)) || logs.outcomes.some((l) => l.event === "spawn" && l.taskId === `${E0BR}-t1`))
+  failures.push("outcomes: no refuse line of an E0b unit (or a spawn line for the refused spawn)");
 // M3b: levers lines (before_agent_start), a compaction line (session_compact), systemHash on turn lines (context_with_system);
 // CW: warming-decision lines (cache_warming_decision)
 for (const k of ["turn", "levers", "compaction", "warming-decision"]) if (!logs.meter.some((l) => l.kind === k)) failures.push(`meter: no kind ${k} line`);
