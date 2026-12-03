@@ -289,3 +289,24 @@ test("PE-3 contact, ladder: required fields, round ≥ 1, sessionId the main's; 
     ["ladder", { step: "x" }, "step"]] as const)
     assert.deepEqual(problemsOf({ ...BASE[e]!, ...bad }), [`outcomes.${field}`], `${e} ${JSON.stringify(bad)}`);
 });
+
+REQUIRED_PE3.quota = ["provider", "source", "kind"];
+
+test("PE-3 quota (the router's, not the meter's quota-wait line): a threshold needs its reading, a fallback its decision; an end needs no waitedMs", () => {
+  assert.deepEqual(problemsOf(BASE.quota!), []);
+  assert.deepEqual(problemsOf(without(BASE.quota!, "sessionId")), [], "quota without sessionId");
+  requiredHold("quota");
+  const qw = { ...without(BASE.quota!, "window", "utilization", "outcome"), taskId: "s-qw", source: "quota-wait" };
+  for (const [l, why] of [
+    [{ ...qw, kind: "start", window: "5h", resetAt: "2026-12-03T14:00:00.000Z" }, "a quota-wait start"],
+    [{ ...qw, kind: "end", waitedMs: 5000 }, "a quota-wait end"],
+    [{ ...qw, kind: "end" }, "a quota-wait end without waitedMs (core/quota.ts:121 adds it only when quota-wait gave a number)"],
+    [{ ...qw, kind: "skip" }, "a skip without a window"],
+    [{ ...without(BASE.quota!, "outcome"), kind: "threshold", resetAt: "2026-12-03T14:00:00.000Z" }, "a threshold reading"],
+    [{ ...without(BASE.quota!, "window", "utilization"), outcome: "queue" }, "a queue fallback: no deciding reading"],
+  ] as const) assert.deepEqual(problemsOf(l), [], why);
+  for (const [bad, field] of [[{ kind: "threshold", utilization: undefined, outcome: undefined }, "utilization"], [{ outcome: undefined }, "outcome"],
+    [{ resetAt: "x" }, "resetAt"], [{ utilization: -0.1 }, "utilization"], [{ waitedMs: -1 }, "waitedMs"], [{ waitedMs: 1.5 }, "waitedMs"], [{ provider: "" }, "provider"],
+    [{ sessionId: "" }, "sessionId"], [{ window: "1d" }, "window"], [{ outcome: "go" }, "outcome"]] as const)
+    assert.deepEqual(problemsOf({ ...BASE.quota!, ...bad }), [`outcomes.${field}`], JSON.stringify(bad));
+});

@@ -164,8 +164,8 @@ const OUTCOMES: Rule[] = [
   // session's (absent when unknown, owner's decision PA Q1), on the gate's lines and the work tree's.
   ...optional({ overCap: bool, binding: bool, rereview: bool, of: str, batch: strs }, "review: the local-first gate (router 0.4.0)", (l) => l.event === "review"),
   ...optional({ node: str }, "merge: the node merged (router 0.4.0)", (l) => l.event === "merge"),
-  ...optional({ sessionId: str }, "the main session's id (router 0.4.0)",
-    (l) => ["review", "merge", "plan", "gatebypass", "node", "split", "crossing", "lqueue", "mqueue", "contact", "ladder"].includes(l.event)),
+  ...optional({ sessionId: str }, "the main session's id (router 0.4.0; the queues', contacts', ladder's and quota lines from 0.5.0)",
+    (l) => ["review", "merge", "plan", "gatebypass", "node", "split", "crossing", "lqueue", "mqueue", "contact", "ladder", "quota"].includes(l.event)),
   // task-router 0.5.0 (PE-3). E0 v2 (outcome-log ¤): the counterfactual and the estimate on a routed spawn, the share on a session
   // line; a spawn refused after its E0b level applied (taskId = the task, sessionId = the main session's, "" when unknown; no child).
   ...optional({ planned: str, localUp: bool, triggered: bool, estTokens: int0 }, "spawn: E0 v2's counterfactual and estimate (router 0.5.0)", (l) => l.event === "spawn"),
@@ -184,6 +184,12 @@ const OUTCOMES: Rule[] = [
     "contact (router 0.5.0)", (l) => l.event === "contact"),
   ...optional({ reviewId: str }, "contact: the ticket's review id", (l) => l.event === "contact"),
   ...every({ node: str, step: present, reason: present, outcome: present }, "ladder (router 0.5.0)", (l) => l.event === "ladder"),
+  // the router's quota line (not the meter's quota-wait line): a reading, a fallback decision, or a quota-wait wait as the router saw
+  // it (an `end` carries waitedMs only when quota-wait gave a number)
+  ...every({ provider: str, source: present, kind: present }, "quota (router 0.5.0)", (l) => l.event === "quota"),
+  ...optional({ utilization: num0, waitedMs: int0, resetAt: time }, "quota", (l) => l.event === "quota"),
+  ...every({ utilization: num0 }, "quota threshold: the reading", (l) => l.event === "quota" && l.kind === "threshold"),
+  ...every({ outcome: present }, "quota fallback: the decision", (l) => l.event === "quota" && l.kind === "fallback"),
   // The values of the fields v2 added (`ENUMS_V2`, "<event>.<field>"): checked when present; the event's rule requires the field. A key
   // in `ARRAY_FIELDS_V2` is a string[] field: each item is one of the values.
   ...Object.entries(LISTS.ENUMS_V2).flatMap(([key, values]) => {
