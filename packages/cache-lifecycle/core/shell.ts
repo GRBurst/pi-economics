@@ -127,6 +127,8 @@ export function install(pi: PiLike, deps: Deps) {
       runningChildren: children.filter((x) => x.state === "running").length,
       awaitingReply: self !== undefined && awaiting.has(self.name),
       finished: self?.state === "paused",
+      retention: "5m", // today's rule until the shell observes the retention (CW.T6)
+      phase: "streaming",
     });
     return d.action && { action: d.action };
   });

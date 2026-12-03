@@ -1,7 +1,11 @@
 // Idle prompt-cache warming policy: pure decision table.
 
 export type Role = "main" | "child";
-export type Reason = "quota-wait" | "native-policy" | "no-actor" | "finished" | "running-children" | "awaiting-reply" | "none";
+/** idle: no agent run (ctx.isIdle()); streaming: a turn or tool call still runs. */
+export type Phase = "idle" | "streaming";
+/** The cache lifetime the session's requests carry (observed, CW R1). */
+export type Retention = "5m" | "1h";
+export type Reason = "quota-wait" | "retention-1h-idle" | "native-policy" | "no-actor" | "finished" | "running-children" | "awaiting-reply" | "none";
 
 export type WarmInput = {
   policy: "native" | "orchestrator-aware";
@@ -15,6 +19,8 @@ export type WarmInput = {
   awaitingReply: boolean;
   /** Paused or killed child: nothing will use its cache. */
   finished: boolean;
+  retention: Retention;
+  phase: Phase;
 };
 
 /** action "warm" / "stop" overrides pi's native rule; undefined defers to it. The reason names the rule that decided. */
@@ -28,6 +34,9 @@ export function decideWarm(w: WarmInput): WarmDecision {
   const d = (action: WarmDecision["action"], reason: Reason): WarmDecision => ({ action, reason });
   // R32: a ping would only meet the exhausted quota.
   if (w.quotaWait) return d(undefined, "quota-wait");
+  // R3b: pi times its pings by the 5m tier. With the 1 h tier its first ping (54 min) lies past its 30-min idle limit, so
+  // pi stops: an idle 1 h session gets exactly that outcome, for every role, state and policy. Streaming stays as is.
+  if (w.retention === "1h" && w.phase === "idle") return d("stop", "retention-1h-idle");
   if (w.policy === "native") return d(undefined, "native-policy");
   // spec D5: without the patched actor only the warming of sessions that wait on children is off.
   if (!w.actor) return d(undefined, "no-actor");
