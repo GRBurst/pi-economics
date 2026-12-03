@@ -414,11 +414,19 @@ the three copies here (`runtime-guard-copies`).
 ## Quota waits
 
 Waiting out a quota window (a session that pauses until the 5-hour window reopens and then resumes) is not
-pi-economics' job (`docs/scope.md`): the quota waiter is an extension of its own, in its own repository,
-provided through pi-setup. It is not part of 0.3.0, and neither is the meter's reading of its events (wait time
-as a row of the Budget, `kind: "quota-wait"` lines): both ship after 0.3.0. Until then the meter sees a wait only
-as the `429` error lines that precede it, and the reports say "not observable" where a wait would show. No option
-here refers to the waiter.
+pi-economics' job (`docs/scope.md`): the quota waiter is an extension of its own, in its own repository
+(pi-quota-wait), provided through pi-setup. pi-economics observes it and never drives it:
+
+- token-meter writes each event of the waiter's session bus `quota-wait:v1` as a `kind: "quota-wait"` line
+  (`packages/token-meter/LOGS.md`, *Quota-wait lines*); every request reader skips these lines.
+- `pi-analyse` shows the waits in the Budget (*Quota waits*: wall and session time per provider, window and
+  reset, resumed, cancelled and interrupted waits, skips); without such lines it says "not observable".
+- cache-lifecycle leaves the warming decision to pi in every session of a provider the waiter's registry
+  (`globalThis.__quotaWait_v1`) lists a wait for: a warming ping would only meet the exhausted quota.
+- The bench turns the waiter off in its runs (`quota-wait/settings.json` in each factor arm's agent dir).
+
+No option here refers to the waiter. The checks read its events and registry type from the `pi-quota-wait`
+input (check-only, like `pi-task-router`).
 
 ## The pi package
 
@@ -509,6 +517,8 @@ Since 0.3.2 pi-infinite-context is built unpatched (`packages/infinite-context/p
 | `dependency-direction` | no file of `patches/`, the built infinite-context or the patched actor mentions a `pi-economics:` channel or the removed `__piExperimentsApi_v1`: extensions never depend on pi-economics (the router stays out: it shares the claim channel; its dead read of the global is gone from task-router 0.3.0) |
 | `state-contract` | `experiments/state.json` between the analyser and the engine: token-meter's writer (`nextState`) writes each v2 design's `disabled` and `posterior` under `designs.<id>.<stratum>`, and experiments' `designState` reads them back from that place (another stratum or design reads nothing; the flat keys are never read for a v2 design). Both sources side by side: packages import no other. |
 | `log-contract` | every log writer through `pi-analyse --check` and a full report; the router's writer is the `pi-task-router` input's, at its outcome log version (v2 from 0.3.0: an E0 session and its resume, a session outside E0, a merge with what a revert needs, no spawn `arm`; from 0.4.0: a `/profile` switch, the main session's `sessionId` on the real gate's and plan's lines; local-first sessions on temporary git repositories through the router's real gate, work tree and size hints (node, split, size crossing, review lines with the session's arms and their own E3 draw, merge lines joined by `reviewId`), whose E3 units and branches the report must count; and one line per value of the router's exported lists, written by its own builders (synthetic: they prove the reader knows the value), so a value the render lacks fails (a whole new key: `render-package`)) |
+| `iface-quota-wait-meter`, `iface-quota-wait-cache-lifecycle` | token-meter's copy of the quota waiter's `QuotaWaitEvent` and cache-lifecycle's of its `QuotaWaitRegistryV1` are satisfied by the `pi-quota-wait` input's types |
+| `quota-wait-contract` | the `pi-quota-wait` input's real event builders (every source, both outcomes, every cancel and skip reason) through token-meter's shell: each written line is the event with `phase` for `type`, the joins and `billing`, and passes `pi-analyse --check` |
 | `leak`, `leak-selftest` | no e-mail addresses, named home paths (`/home/<name>`), `git+ssh` URLs, private (RFC 1918) or Tailscale addresses, LAN host URLs (`http://<one-label host>`, not `localhost`) or names under `.local`, `.lan`, `.home.arpa`, `.ts.net` in tracked files (a worktree's `.git` file is skipped) |
 | `license` | `LICENSE` is MIT, every package declares MIT, `NOTICE` has a section per upstream in `patches/` (its `LICENSE` at least) and none for another, and each licence text it names (`Licence text: <path>`, `checks/npm/LICENSE` among them) carries the MIT permission notice |
 | `boundary`, `boundary-selftest` | no file's content (binary files too), file name or directory name names an extension this repository does not ship, in the spellings `x-y`, `x_y`, `xy` and `xY` (case ignored); `NOTICE`, `LICENSE`, the root `flake.lock` and `patches/<input>/LICENSE` are skipped, the patches themselves are scanned; the selftest has a hit and a near miss for each kind of place |

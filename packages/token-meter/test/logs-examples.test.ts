@@ -7,6 +7,7 @@ import { check, renderProblems } from "../core/contract.ts";
 import { KEYS } from "../core/line.ts";
 import { leversLine, serializeLevers } from "../core/levers.ts";
 import { LEVER_IDS } from "../core/effective-settings.ts";
+import { toQuotaWaitLine } from "../core/quota-wait.ts";
 
 const HEADING = "### Examples: task-router local mode";
 /** The events the examples cover, one line each; a ticket `spawn` counts as its own kind. */
@@ -128,6 +129,21 @@ test("LOGS.md: compaction line examples, v3 meter lines of kind compaction witho
     assert.deepEqual([l.v, l.kind], [3, "compaction"], `example line ${i + 1}`);
     for (const k of Object.keys(l)) assert.ok(keys.has(k), `example line ${i + 1}: ${k} is no meter key`);
     for (const k of ["durationMs", "ttftMs", "retries", "retryWaitMs"]) assert.ok(!(k in l), `example line ${i + 1}: ${k} is never measured for a compaction`);
+  }
+  passes(lines);
+});
+
+// QW5.T8: the quota-wait lines of design §6.3, each the one the meter writes byte for byte from its event (start, end, skip).
+test("LOGS.md: quota-wait line examples, each one the meter writes byte for byte, passing the contract", () => {
+  const block = exampleBlock(md, "### Quota-wait lines");
+  assert.ok(block, "pi-economics: LOGS.md has no ```jsonl block under \"### Quota-wait lines\"");
+  const lines = parsed("### Quota-wait lines");
+  assert.deepEqual(lines.map((l) => l.phase), ["start", "end", "skip"], "pi-economics: one example per phase");
+  for (const [i, l] of lines.entries()) {
+    const { kind: _k, phase, billing, parentSessionId, arm, design, ...rest } = l;
+    const joins = { ...(parentSessionId ? { parentSessionId } : {}), ...(arm ? { arm } : {}), ...(design ? { design } : {}) };
+    const written = toQuotaWaitLine({ ...rest, type: phase }, joins, () => billing);
+    assert.equal(JSON.stringify(written), block[i], `pi-economics: quota-wait example ${i + 1} is not what the meter writes`);
   }
   passes(lines);
 });

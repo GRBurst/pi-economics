@@ -18,8 +18,8 @@ pi-actor-subagents that two components use is
 component is gone: pi's native retry (its `retry.*` settings) handles
 transient errors, and a definition of `programs.piEconomics.retry` fails
 saying so. Waiting out a quota window is the job of the quota waiter, an
-extension of its own that is not part of this repository or of 0.3.0; metering
-its waits ships after 0.3.0. Each component is
+extension of its own that is not part of this repository; the token meter
+logs its waits and the analysis shows them in the Budget. Each component is
 an option under `programs.piEconomics` and is off until you enable it (the
 `piSettings` migration of pi's `settings.json` is the one default-on switch,
 see Requirements).

@@ -269,9 +269,13 @@ and a model switch.
 
 A wait for a quota reset (a session that pauses until the window opens and resumes) is not pi-economics'
 to do: it is the quota waiter's, its own extension in its own repository, provided through pi-setup.
-Metering the waiter's events (wait time as a Budget row, `kind: "quota-wait"` lines) is a later
-addition that ships after 0.3.0; until then a wait shows only as `429` error lines and the gap between
-requests. The Budget reads the 429 requests and retry waits it can see.
+The meter writes the waiter's events as `kind: "quota-wait"` lines (no requests: every request count
+skips them), and the Budget shows them under *Quota waits*: per provider, window and final reset the
+wall time waited (the union of the waits), the session time (their sum), resumed, cancelled and
+interrupted waits and the 429s the waiter did not wait for. Without such lines (no waiter, or before
+it) a wait shows only as `429` error lines and the gap between requests, and the Budget says
+"Quota waits: not observable". cache-lifecycle leaves warming to pi while the waiter waits on the
+session's provider, and the bench turns the waiter off in its runs.
 
 ## Running the reports and the bench
 

@@ -22,7 +22,7 @@ message text, strings clipped to 256 characters. Timestamps are ISO-8601 UTC.
 
 | file | writer | one line per | rotation |
 | --- | --- | --- | --- |
-| `meter/YYYY-MM.jsonl` | token-meter extension (every session, children too) | provider request; also a `levers` line per session (on change) and a `compaction` line per pi compaction | UTC month |
+| `meter/YYYY-MM.jsonl` | token-meter extension (every session, children too) | provider request; also a `levers` line per session (on change), a `compaction` line per pi compaction and a `quota-wait` line per event of the quota waiter | UTC month |
 | `task-router/outcomes/YYYY-MM.jsonl` | the pi-task-router extension (main session) | routing event of a delegated task | UTC month |
 | `experiments/assignments.jsonl` | experiments extension (main session) | root session's assignment (v2: eligible or not) | none |
 | `experiments/blocks.json` | experiments extension | — (one JSON object: the explore queues) | rewritten atomically |
@@ -50,7 +50,7 @@ field does not bump it). `pi-analyse` reports the versions per log under *Data q
 | guards | lines before 2026-10-03 | `v` added (2026-10-03) |
 
 The meter writes `v: 3` (*Meter line versions* below; *Meter line v2*, *Aborted turns*, *Compaction lines*); a levers line keeps
-its own `v: 2`. The readers take v0 to v3 alike. A guard line of the v2 engine
+its own `v: 2`, a quota-wait line its own `v: 1` (*Quota-wait lines*). The readers take v0 to v3 alike. A guard line of the v2 engine
 carries `design` too. The router's outcome log has its own version rule (pi-task-router's `docs/outcome-log.md`);
 its `v: 2` (task-router 0.3.0) is *Version 2* under *task-router/outcomes/YYYY-MM.jsonl*, and the readers take v0 to v2 alike.
 assignments **v2** (redesign M5b.1): the experiments engine v2 — a stratum and design id per main session,
@@ -87,7 +87,7 @@ eligible or not; see *experiments/assignments.jsonl*. Readers keep reading v0 an
 | `arm` | string | when the root has an assignment | experiment arm id (`+`/`-` per factor) |
 | `provider`, `model` | string | yes | provider and model id |
 | `effort` | string | no | thinking level |
-| `kind` | `turn` \| `warming` \| `nested` \| `compaction` | yes | an agent turn, a cache-warming request, a request made by an extension, pi's compaction summary (*Compaction lines*); a `levers` line is no request and has fields of its own (*Levers lines*) |
+| `kind` | `turn` \| `warming` \| `nested` \| `compaction` | yes | an agent turn, a cache-warming request, a request made by an extension, pi's compaction summary (*Compaction lines*); a `levers` or `quota-wait` line is no request and has fields of its own (*Levers lines*, *Quota-wait lines*) |
 | `input`, `cacheRead`, `cacheWrite`, `output` | number | when `status` ≠ `error` | tokens |
 | `reasoning` | number | no | reasoning tokens (subset of output) |
 | `costUsd` | number | when `status` ≠ `error` | pi's API-price cost of the request |
@@ -315,6 +315,46 @@ child's omits the main-only levers):
 {"v":2,"ts":"2026-11-03T09:59:58.100Z","sessionId":"s-main","kind":"levers","arm":"010","design":"b4d458675108","eligible":true,"stratum":"api","levers":{"pi.cacheWarming":{"v":"streaming","s":"fixed"},"pi.promptCache":{"v":"short","s":"fixed"},"pi.compaction.enabled":{"v":true,"s":"fixed"},"pi.compaction.reserveTokens":{"v":16384,"s":"fixed"},"pi.compaction.keepRecentTokens":{"v":20000,"s":"fixed"},"pi.branchSummary.reserveTokens":{"v":16384,"s":"fixed"},"pi.branchSummary.skipPrompt":{"v":false,"s":"fixed"},"pi.codemode.mode":{"v":"on","s":"fixed"},"pi.codemode.inlineBudget":{"v":3000,"s":"fixed"},"pi.transport":{"v":"auto","s":"fixed"},"pi.retry.enabled":{"v":true,"s":"fixed"},"pi.retry.maxRetries":{"v":3,"s":"fixed"},"pi.retry.baseDelayMs":{"v":2000,"s":"fixed"},"pi.retry.maxAgentDelayMs":{"v":60000,"s":"fixed"},"pi.retry.provider.timeoutMs":{"v":300000,"s":"fixed"},"pi.retry.provider.maxRetries":{"v":0,"s":"fixed"},"pi.retry.provider.maxRetryDelayMs":{"v":60000,"s":"fixed"},"pi.images.autoResize":{"v":true,"s":"fixed"},"pi.images.blockImages":{"v":false,"s":"fixed"},"pi.thinkingBudgets.minimal":{"v":1024,"s":"fixed"},"pi.thinkingBudgets.low":{"v":2048,"s":"fixed"},"pi.thinkingBudgets.medium":{"v":8192,"s":"fixed"},"pi.thinkingBudgets.high":{"v":16384,"s":"fixed"},"pi.defaultThinkingLevel":{"v":"medium","s":"fixed"},"pi.defaultTools.read":{"v":true,"s":"fixed"},"pi.defaultTools.bash":{"v":true,"s":"fixed"},"pi.defaultTools.powershell":{"v":false,"s":"fixed"},"pi.defaultTools.edit":{"v":true,"s":"fixed"},"pi.defaultTools.write":{"v":true,"s":"fixed"},"pi.defaultTools.grep":{"v":false,"s":"fixed"},"pi.defaultTools.find":{"v":false,"s":"fixed"},"pi.defaultTools.ls":{"v":false,"s":"fixed"},"pi.defaultTools.codemode":{"v":false,"s":"fixed"},"pi.defaultTools.tool_search":{"v":false,"s":"fixed"},"cache-lifecycle.warmPolicy":{"v":"native","s":"pe","a":"native","rb":"unverified","tier":"replace"},"cache-lifecycle.mainCacheTtl":{"v":"1h","s":"pe","a":"1h","rb":"unverified","tier":"replace"},"cache-lifecycle.maskOnCold":{"v":"off","s":"pe","a":"off","rb":"unverified","tier":"replace"}}}
 {"v":2,"ts":"2026-11-03T10:00:04.200Z","sessionId":"s-main","kind":"levers","arm":"010","design":"b4d458675108","eligible":true,"stratum":"api","levers":{"pi.cacheWarming":{"v":"streaming","s":"fixed"},"cache-lifecycle.warmPolicy":{"v":"native","s":"pe","a":"native","rb":"unverified","tier":"replace"},"cache-lifecycle.mainCacheTtl":{"v":"1h","s":"pe","a":"1h","rb":"confirmed","tier":"replace"},"cache-lifecycle.maskOnCold":{"v":"off","s":"pe","a":"off","rb":"unverified","tier":"replace"},"pi.thinkingLevel":{"v":"high","s":"fixed","a":"xhigh","rb":"refused","tier":"control"}}}
 {"v":2,"ts":"2026-11-03T11:10:00.000Z","sessionId":"s-child","parentSessionId":"s-main","kind":"levers","arm":"010","design":"b4d458675108","eligible":false,"stratum":"api","levers":{"pi.compaction.enabled":{"v":false,"s":"ext"},"pi.compaction.reserveTokens":{"v":16384,"s":"fixed"},"pi.defaultThinkingLevel":{"v":"medium","s":"fixed"},"infinite-context.nudgeAtTokens":{"v":142000,"s":"ext"},"cache-lifecycle.warmPolicy":{"v":"native","s":"pe","a":"native","rb":"unverified","tier":"replace"},"cache-lifecycle.maskOnCold":{"v":"off","s":"pe","a":"off","rb":"unverified","tier":"replace"}}}
+```
+
+### Quota-wait lines
+
+The quota waiter (pi-quota-wait, its own extension, not part of pi-economics) pauses a session whose provider's quota window
+is exhausted until the window resets, and emits an event on the session's bus `quota-wait:v1` when a wait starts, when it
+ends and when it skips a rate limit it does not wait for. The meter writes each event as one `kind: "quota-wait"` line with
+its own `v: 1`: the event's fields, its `type` written as `phase`, `ts` the event's, plus the joins `parentSessionId`, `arm`,
+`design` and the provider's `billing` when known (an event field of one of those names never overrides them). An event of
+another version or type gets no line. These lines are no requests: every request reader skips them (`pi-analyse`,
+`meter-report`, the request rules of `--check`, the bench's metrics); the Budget's *Quota waits* reads them
+(*Analysis: budget*). Only *Data quality* counts them, among the meter's lines and under `v` 1 in its version counts.
+
+| field | type | required | meaning |
+| --- | --- | --- | --- |
+| `v` | `1` | yes | schema version of the line (the event's contract version) |
+| `ts` | ISO time | yes | the event's time |
+| `sessionId` | string | yes | the waiting session |
+| `parentSessionId`, `arm`, `design` | string | as on request lines | joins |
+| `kind` | `quota-wait` | yes | |
+| `phase` | `start` \| `end` \| `skip` | yes | a wait began, a wait ended, a rate limit not waited for |
+| `provider`, `model` | string | yes | the provider whose window is exhausted, the session's model |
+| `billing` | string | when the provider has a plan | as on request lines |
+| `waitId` | string | start, end | one wait; a re-armed wait keeps it |
+| `window` | `5h` \| `7d` | start, end; skip when known | the exhausted window |
+| `scope` | string | no | the window's scope (a model family with a window of its own) |
+| `resetAt` | ISO time | start, end; skip when known | the window's reset; an end's is the final one (after re-arms) |
+| `wakeAt` | ISO time | start | when the session resumes (reset plus margin and jitter) |
+| `source` | `failure-headers` \| `episode` \| `last-known` \| `usage-probe` \| `restart-record` | start | where the reset time came from |
+| `role`, `mode` | `lead` \| `follower`, `hold` \| `restart` | start, end | the waiter's coordination role and how it waits |
+| `waitedMs`, `rearms` | number | end | time waited, times re-armed on a later reset |
+| `outcome` | `resumed` \| `cancelled` | end | |
+| `reason` | string | skip; end when cancelled | skip: `beyond-max-wait`, `no-reset`, `loop`; cancel: `abort`, `model-switch`, `shutdown`, `command`, `superseded` |
+
+A child's wait of the 5-hour window (start and end) and a main session's skip of a 7-day window too far away:
+
+```jsonl
+{"v":1,"ts":"2026-11-03T12:40:01.000Z","sessionId":"s-child","parentSessionId":"s-main","kind":"quota-wait","phase":"start","provider":"anthropic","model":"claude-opus-5-5","billing":"subscription","waitId":"qw-1","window":"5h","resetAt":"2026-11-03T14:00:00.000Z","wakeAt":"2026-11-03T14:00:17.000Z","source":"failure-headers","role":"follower","mode":"hold"}
+{"v":1,"ts":"2026-11-03T14:00:19.000Z","sessionId":"s-child","parentSessionId":"s-main","kind":"quota-wait","phase":"end","provider":"anthropic","model":"claude-opus-5-5","billing":"subscription","waitId":"qw-1","window":"5h","resetAt":"2026-11-03T14:00:00.000Z","waitedMs":4818000,"rearms":0,"role":"follower","mode":"hold","outcome":"resumed"}
+{"v":1,"ts":"2026-11-05T10:00:00.000Z","sessionId":"s-main","kind":"quota-wait","phase":"skip","provider":"anthropic","model":"claude-opus-5-5","billing":"subscription","window":"7d","scope":"opus","resetAt":"2026-11-07T00:00:00.000Z","reason":"beyond-max-wait"}
 ```
 
 ## task-router/outcomes/YYYY-MM.jsonl
@@ -750,6 +790,13 @@ A capped window as lines (the 5-hour window of reset 14:00 reached 97 %, then 10
 
 Window start 09:00, cap at 12:30: time to cap 3.5 h, lockout 1.5 h, peak 100, one 429 request, two requests.
 
+**Quota waits** (after the quota windows): the period's quota-wait lines (*Quota-wait lines*), from the whole meter, one row per
+provider, window, scope and final reset (an end's `resetAt`; a re-armed wait counts under the reset it ended at). **Waited** = the
+measure of the union of the ended waits' intervals (wall time); **session time** = Σ `waitedMs` (concurrent sessions add up);
+resumed and cancelled ends; **interrupted** = a start without an end in the period (a quit or a crash), counted under its start's
+reset and never timed; skips by reason, a skip without a window in a row `?`. Without any quota-wait line the report says
+*Quota waits: not observable*, never 0.
+
 ### Analysis: experiments
 
 How the Experiment section (and `meter-report --arms`) turns meter lines into effects.
@@ -960,7 +1007,8 @@ non-empty strings), and `spotcheck` is a known event. Outcome log v2 (*Version 2
 `session` line requires `profile`, `mainModel`, `startSet` and `routerVersion`; `arms` and the merge fields
 are optional and typed; every enumerated outcome field takes its values from `core/router-lists.json`, a field named in its
 `ARRAY_FIELDS_V2` per item of its list. From router 0.4.0 (PE-2) `profile`, `node`, `split` and `crossing` lines require the fields
-*Version 2* lists as required; the local-first gate's fields and `sessionId` are optional and typed. The repo check
+*Version 2* lists as required; the local-first gate's fields and `sessionId` are optional and typed. A quota-wait line
+requires the fields *Quota-wait lines* lists per phase, with their values; the request rules skip it. The repo check
 `log-contract` runs every writer's real code path and asserts `--check` passes and
 every report section has data.
 
@@ -973,10 +1021,8 @@ every report section has data.
   the v2 engine a child runtime derives its root's arm from durable state (the session file's
   `subagents/<root>/` directory, or the actor's agent list for an in-memory child), so a resumed child
   has it.
-- A wait for a quota reset is seen only as the `429` error lines before it and the gap after.
-  The quota waiter (its own extension, not part of pi-economics) will emit events that the meter
-  turns into `kind: "quota-wait"` lines and Budget rows; both ship after 0.3.0, and the report
-  says "not observable" where a wait would show.
+- A wait for a quota reset shows only where the quota waiter ran: without it (or before it) a wait is seen only as the
+  `429` error lines before it and the gap after, and the Budget says *Quota waits: not observable*.
 - Quota readings of parallel sessions interleave and are slightly stale; per-root and per-arm
   quota is an attribution of the account's rise (see *Analysis*), approximate.
 - Lines before 2026-10-03 have no `v` and partly no `arm`.

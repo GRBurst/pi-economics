@@ -138,6 +138,35 @@
         f = "packages/token-meter/LOGS.md";
         t = "does not inherit its arm again";
       }
+      # (QW5.T8) The meter reads the quota waiter's events: its metering is no promise any more.
+      {
+        f = "README.md";
+        t = "its waits ships after 0.3.0";
+      }
+      {
+        f = "docs/pi-economics.md";
+        t = "both ship after 0.3.0";
+      }
+      {
+        f = "docs/pi-token-economics.md";
+        t = "addition that ships after 0.3.0";
+      }
+      {
+        f = "docs/scope.md";
+        t = "neither is the meter's reading of its events";
+      }
+      {
+        f = "docs/scope.md";
+        t = "The quota waiter and its metering come after 0.3.0";
+      }
+      {
+        f = "skills/pi-token-economics-analysis/SKILL.md";
+        t = "Quota waits are not measured yet";
+      }
+      {
+        f = "packages/token-meter/LOGS.md";
+        t = "will emit events that the meter";
+      }
       {
         f = "packages/token-meter/LOGS.md";
         t = "hides reverts: fetch";

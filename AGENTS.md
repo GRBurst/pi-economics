@@ -19,16 +19,18 @@ If a sandbox denies `~/.cache/nix`, point `XDG_CACHE_HOME` and
 The flake is read through git, so Nix sees only files in the index:
 `git add` a new file before building.
 
-The inputs `pi-setup` (its patched actor-subagents) and `pi-task-router` (the
-router this repository observes) serve the checks only, and `pi-task-router`
-the render of its exported lists (below): neither is a component
-of this repository (`docs/scope.md`); both are locked to their published
+The inputs `pi-setup` (its patched actor-subagents), `pi-task-router` (the
+router this repository observes) and `pi-quota-wait` (the quota waiter whose
+events the meter writes; `flake = false`) serve the checks only, and `pi-task-router`
+the render of its exported lists (below): none is a component
+of this repository (`docs/scope.md`); all are locked to their published
 revisions. To test against an unpublished checkout, add
 `--override-input pi-task-router git+file://<a checkout of it>` (or the same for
-`pi-setup`) and `--no-write-lock-file` to `o` below, and keep any local node out
+`pi-setup` or `pi-quota-wait`) and `--no-write-lock-file` to `o` below, and keep any local node out
 of `flake.lock`. A change there (a router's test harness, a registry key) surfaces
 here when the input moves: `log-contract` imports the router's `test/harness.ts`,
-`test/fake-git.ts` and `test/git-repo.ts` (real git: the check's build has `git`).
+`test/fake-git.ts` and `test/git-repo.ts` (real git: the check's build has `git`);
+`quota-wait-contract` imports the quota waiter's `extensions/quota-wait/` (its event builders).
 
 Checks, one capped `nix build` each; never `nix flake check` without a memory cap:
 

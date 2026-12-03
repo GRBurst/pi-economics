@@ -31,9 +31,9 @@ limits), each of them a lever whose value and source the meter records. Interven
 opt-in and exploratory: they are tried per session at random and read back, never driven.
 
 A quota guard that blocks and a quota waiter that pauses until the window reopens are control, not
-measurement: the quota waiter is its own extension in its own repository (provided through
-pi-setup). It is not part of 0.3.0, and neither is the meter's reading of its events; both ship
-after 0.3.0.
+measurement: the quota waiter is its own extension in its own repository (pi-quota-wait, provided
+through pi-setup). pi-economics reads its events (meter lines, the Budget's quota waits) and its
+registry (cache-lifecycle defers warming), as the checks read it through the `pi-quota-wait` input.
 
 ## What left
 
@@ -106,7 +106,7 @@ published inputs the checks read: pi-task-router v0.2.0 and pi-setup with the ac
 bridge that forwards the agent directory.
 0.3.2 builds pi-infinite-context from upstream unpatched (0c7f021, at least 9c08a04: limits
 per exact model in `modelOverrides`), and `infiniteContext.reminders` takes upstream's names.
-The quota waiter and its metering come after 0.3.0. Local mode is disabled in the author's setup. The raw
+The release after 0.5.0 meters the quota waiter's events. Local mode is disabled in the author's setup. The raw
 research exports of batch 4 (review economics, two local-harness reports, a
 note) were cleaned with `gdr-clean` in pi-task-router; a later batch is
 cleaned the same way.
