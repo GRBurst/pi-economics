@@ -10,6 +10,8 @@
   # task router's sources.
   pi-setup,
   pi-task-router,
+  # quota-wait's sources (flake = false): its events contract.
+  pi-quota-wait,
 }: let
   leakLib = import ./leak {inherit lib pkgs;};
   boundaryLib = import ./boundary {inherit lib pkgs;};
@@ -77,6 +79,17 @@
     chmod -R u+w $out
     rm $out/extensions/infinite-context/{archive-properties,forest,nudge}.test.ts
   '';
+  # (quota-wait design §6.1, §6.2) The provider of the quota-wait event and of
+  # __quotaWait_v1: core/events.ts alone, self-contained (no import), so the
+  # comparisons type-check none of quota-wait's other files.
+  quotaWaitEvents = {
+    src = pkgs.runCommand "quota-wait-events" {} ''
+      mkdir -p $out/core
+      cp ${pi-quota-wait}/extensions/quota-wait/core/events.ts $out/core/
+      echo '{"type": "module"}' > $out/package.json
+    '';
+    file = "core/events.ts";
+  };
 in {
   leak = leakLib.check ../.;
   leak-selftest = leakLib.selftest;
@@ -305,6 +318,16 @@ in {
       src = experimentsTs;
       file = "experiments/core/settings.ts";
       type = "Objective";
+    };
+  };
+  # (quota-wait spec R28) token-meter's copy of the quota-wait event.
+  iface-quota-wait-meter = iface.compare {
+    name = "quota-wait-meter";
+    provider = quotaWaitEvents // {type = "QuotaWaitEvent";};
+    consumer = {
+      src = ../packages/token-meter;
+      file = "core/quota-wait.ts";
+      type = "QuotaWaitEvent";
     };
   };
 }

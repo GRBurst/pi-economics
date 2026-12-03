@@ -39,6 +39,13 @@
       inputs.home-manager.follows = "home-manager";
       inputs.pi-setup.follows = "pi-setup";
     };
+    # Checks only (quota-wait design §5.3, spec R28, R29): the emitter of the
+    # quota-wait events token-meter meters and the registry cache-lifecycle
+    # reads (`iface-quota-wait-*`, `quota-wait-contract`). Sources only.
+    pi-quota-wait = {
+      url = "github:GRBurst/pi-quota-wait";
+      flake = false;
+    };
   };
 
   outputs = {
@@ -48,6 +55,7 @@
     pi-infinite-context,
     pi-setup,
     pi-task-router,
+    pi-quota-wait,
   }: let
     system = "x86_64-linux";
     pkgs = nixpkgs.legacyPackages.${system};
@@ -91,7 +99,7 @@
     };
 
     checks.${system} = import ./checks {
-      inherit self pkgs lib home-manager pi-setup pi-task-router;
+      inherit self pkgs lib home-manager pi-setup pi-task-router pi-quota-wait;
       render = renderOf pkgs;
     };
   };

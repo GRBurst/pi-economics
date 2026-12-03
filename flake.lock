@@ -160,6 +160,22 @@
         "type": "github"
       }
     },
+    "pi-quota-wait": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795876054,
+        "narHash": "sha256-zN/GAwZDKXKTvkisxPjR9okcm/5JzW66yCF+0Ofcax0=",
+        "owner": "GRBurst",
+        "repo": "pi-quota-wait",
+        "rev": "bfd5a1d66c1d7ec2da12a670d2e2fe1788eb53ff",
+        "type": "github"
+      },
+      "original": {
+        "owner": "GRBurst",
+        "repo": "pi-quota-wait",
+        "type": "github"
+      }
+    },
     "pi-session-name": {
       "flake": false,
       "locked": {
@@ -257,6 +273,7 @@
         "home-manager": "home-manager",
         "nixpkgs": "nixpkgs",
         "pi-infinite-context": "pi-infinite-context",
+        "pi-quota-wait": "pi-quota-wait",
         "pi-setup": "pi-setup",
         "pi-task-router": "pi-task-router"
       }
