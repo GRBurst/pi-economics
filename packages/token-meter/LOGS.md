@@ -1102,10 +1102,31 @@ inferred for older logs.
 - **Allocation.** Sessions are blocked by `cloudOnlyShare` when every E0 session of the stratum carries it (read when the router
   writes it, not in 0.3.0), else by `routerVersion`. A permutation χ² test (2000 draws, seed 1) of the block × arm table flags
   unequal allocation (p < 0.05, ≥ 2 blocks of ≥ 10 sessions); then the ratios per block with ≥ 5 sessions per arm are printed.
+- **E0b** (E0 v2, router ≥ 0.5.0: the cloud-only reference drawn per task chain; JSON `routerArms.e0v2`, after *E0*). **Unit** =
+  (main session, root of the `attemptOf` chain) from its first line carrying `E0b=…`, a `spawn` or a `refuse` line; its arm is
+  that line's level (intention to treat: a later line with the other level keeps the unit in its first arm and is counted,
+  `E0b: n units with conflicting draws`). Earlier attempts of the chain are pre-treatment (excluded, counted); a forced line never
+  starts a unit; a unit whose first triggered spawn was refused is a unit of its arm, not accepted. **Outcomes** from the start on:
+  cost = every attempt's child subtree and its review children (forced and explicit re-spawns included), verdict, accepted (as for
+  tasks), escalated, revised, refused, a joined merge's revert within 7 days, and main $/unit: each request of the main session split
+  equally over the units open at it (a model, secondary). Covariates are the first line's `kind`, `estTokens`, `importance`,
+  `ability`, `planned` (never `level`: it follows the arm). **Estimates** per `cloudOnlyShare` block (the share on the unit's main
+  `session` line): as-used ÷ cloud-only of mean $/unit, Lin-adjusted on `kind` (kinds below 5 units in an arm pooled into `other`)
+  and ln(1 + `estTokens`), plus `importance` and `planned` from 100 units per arm, the unadjusted ratio beside it; $/accepted unit
+  as a ratio of sums; the ratio of geometric means; 95% CIs by a bootstrap over main sessions (2000 draws), G and m̄ printed, below 20
+  sessions also the unit-level CI and a warning. Acceptance, escalation, revision and refusal as risk differences with Newcombe and
+  cluster CIs, descriptive below 200 units per arm. **Allocation (SRM)**: per block, the exact binomial test of its cloud-only units
+  against the share; p < 0.001 flags it `trigger may differ between arms` and its ratios are not printed. **Availability** per
+  week: of the routed `spawn` and `refuse` lines (those carrying `triggered`), the share planned on a local member, its uptime
+  (`localUp`) and the trigger rate over those. **Gate**: one line, `E0b gate (≥ 30 units per arm): met | not met (cloud-only n_c,
+  as-used n_a)`, refused units counted; the owner may waive it, the report only reads it. An estimate holds at the share it was
+  measured at: at share s only 1 − s of the triggered chains load the local slot. E0 reads `E0` arms only (an E0 v2 session is
+  outside it, never a contradiction), and the readers of a task's arms (factor tables, the forced spawns left out) skip `E0b`.
 - **Factors.** Per factor, stratum and unit: levels in curve order (numeric levels by value, `unbounded` last), $/unit, $/accepted,
   acceptance, the effect on $/accepted against the first level of the locked `FACTORS` list, and a frontier mark on point estimates.
   A review-unit factor is not tabled here: E3 (router 0.4.0), which Router quality counts by review unit, is listed with a pointer to
-  *By arm* (JSON `factors.notAnalysed[].analysedIn`); one that nothing analyses yet is listed as not analysed. The factors counted by
+  *By arm* (JSON `factors.notAnalysed[].analysedIn`), and so is E0b (unit `chain`) with a pointer to *E0b* below; one that nothing
+  analyses yet is listed as not analysed. The factors counted by
   unit are one list in the code, `REVIEW_UNIT_FACTORS` (`core/analyse/review-unit.ts`).
 - **E1** (re-prefill of local requests). A local request *follows another session* when the previous local request of its provider
   in end order (`ts`, one llama slot) has another session id. Cells: period (setting `e1SplitAt`) × `routerVersion` × follows,
@@ -1248,5 +1269,5 @@ every report section has data.
   router's quota waits), the costs of contacts and ladder steps, and the ladder's effects are not analysed: *Local-first
   events* counts lines (PA-3; O1–O9). The `lqueue`, `ladder` and `quota` lines and the spot reviews of ungated children
   are seen in synthetic logs only (`log-contract`'s scenarios, the router's tests), none from a real session yet: their
-  readers follow the router's docs and writer, not observed data. E0 v2's per-chain draw (factor `E0b`, its `refuse`
-  lines) is not analysed yet: *Router arms* › *Factors* lists it as `E0b: unit chain not analysed yet (n lines)`.
+  readers follow the router's docs and writer, not observed data. *Router arms* › *E0b* has read synthetic chains only
+  (`log-contract`'s E0 v2 pair, the router's examples); below the gate its estimates and its allocation check are weak.

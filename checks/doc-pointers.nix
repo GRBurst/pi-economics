@@ -162,6 +162,8 @@
         "not the meter's quota-wait line"
         # (PE-3 review m3) hint trips are the router's TRIPS list.
         "the trips the router exports from 0.5.0 (`TRIPS`)"
+        # (PE-3 T21c) E0 v2 per task chain: its section of Router arms.
+        "`routerArms.e0v2`"
       ];
     }
   ];
