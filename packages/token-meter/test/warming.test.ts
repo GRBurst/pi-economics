@@ -57,6 +57,17 @@ test("episode end: the next decision ends the window only when it is the next pi
   assert.deepEqual(rows.map((r) => [r.ping, r.decisions, r.returned]), [[1, 1, 1], [2, 1, 1]], "pi-economics: the window of ping 2 runs to 270 s");
 });
 
+// CW review M4: the window is (t_d, end(d)]: open at the decision, closed at its end.
+test("window ends: a send exactly at the decision is no return; exactly at pi's delay or at the next ping's decision it is (R13)", () => {
+  const returned = (meter: unknown[], ping = 1) => rowOf(warmingByState(meter)!.rows, ping).returned;
+  assert.equal(returned([decision("s", 0, 1), sent("s", 0)]), 0, "pi-economics: sent at t_d is not after the decision");
+  assert.equal(returned([decision("s", 0, 1), sent("s", 270 * SEC)]), 1, "pi-economics: sent at t_d + delayMs (270 s) is inside");
+  assert.equal(returned([decision("s", 0, 1), sent("s", 270 * SEC + 1)]), 0, "pi-economics: 1 ms after t_d + delayMs is outside");
+  const episode = [decision("s", 0, 1), decision("s", 4.5 * MIN, 2), sent("s", 4.5 * MIN)];
+  assert.equal(returned(episode, 1), 1, "pi-economics: sent at the next ping's decision closes ping 1's window");
+  assert.equal(returned(episode, 2), 0, "pi-economics: ... and is not after ping 2's decision");
+});
+
 test("aborted turns and other sessions' turns are no return; ping 7 is bucket 6+; actions counted (R13)", () => {
   const meter = [decision("s", 0, 7, { action: "defer", reason: "none" }), sent("s", 1 * MIN, 0, { aborted: true }), sent("t", 2 * MIN),
     decision("s", 10 * MIN, 1, { action: "stop" }), decision("s", 20 * MIN, 1)];
