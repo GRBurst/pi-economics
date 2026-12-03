@@ -178,6 +178,44 @@ async function mainSession(sid: string, child: string, usd: number): Promise<voi
 await mainSession("contract-main-1", "contract-child-1", 0.4);
 await mainSession("contract-main-2", "contract-child-2", 0.25);
 
+// --- cache-lifecycle's warming decisions (CW R7, R9): every decision writes one warming-decision line through the shared bus.
+// (a) the install above (no actor API): a decision of an assigned main (the line joins its arm, which --check requires) and of
+// a session without assignment (no-actor). (b) a second install with an actor list and the 1 h lifetime for mains: while
+// streaming a main with a running child warms (running-children); after a request carrying the 1 h lifetime, an idle main
+// stops (retention-1h-idle); a listed child decides too. The other lines (meter kinds, guard events) stay as they were.
+const otherLines = (): string => {
+  const read = (dir: string): any[] => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".jsonl"))
+    .flatMap((f) => readFileSync(join(dir, f), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))) : []);
+  const count = (xs: unknown[]) => JSON.stringify(Object.entries(xs.reduce<Record<string, number>>((m, x) => ((m[String(x)] = (m[String(x)] ?? 0) + 1), m), {})).sort());
+  return `meter ${count(read(join(agentDir, "meter")).filter((l) => l.kind !== "warming-decision").map((l) => l.kind))}, guards ${count(read(join(agentDir, "guards")).map((l) => l.event))}`;
+};
+const beforeDecisions = otherLines();
+{
+  // pi asks with its estimate continuationProbability: 0.15 when idle, 1 while streaming (its run.phase; CW D7)
+  const decide = (c: { call(n: string, e: unknown, ctx: unknown): unknown }, ctx: { isIdle?: () => boolean }) =>
+    c.call("cache_warming_decision", { type: "cache_warming_decision", warmCost: 0.01, missCost: 0.2, continuationProbability: ctx.isIdle?.() ? 0.15 : 1, action: "warm" }, ctx);
+  tick(1);
+  decide(cache, cacheCtx("contract-main-1"));
+  decide(cache, cacheCtx("contract-warm-solo"));
+  const cache2 = cachePi();
+  const agents = [
+    { name: "main", parent: "", sessionId: "contract-warm-main", model: "claude-opus-5-5", thinkingLevel: "high", state: "running" },
+    { name: "a", parent: "main", sessionId: "contract-warm-child", model: "claude-opus-5-5", thinkingLevel: "high", state: "running" },
+  ];
+  const fakeApi = { list: () => agents, subscribe: () => () => {} };
+  installCache({ ...cache2.pi, events } as never, { agentDir, settings: { ...cacheDefaults(), mainCacheTtl: "1h" }, now: () => clock.t, env: {}, api: () => fakeApi as never });
+  const model = { provider: "anthropic", id: "claude-opus-5-5", promptCache: { short: 300, long: 3600 } };
+  const ctx = (sid: string, idle: boolean) => ({ ...cacheCtx(sid), model, isIdle: () => idle });
+  tick(1);
+  decide(cache2, ctx("contract-warm-main", false));
+  const payload = { system: [{ type: "text", text: "s", cache_control: { type: "ephemeral" } }], messages: [] };
+  cache2.call("before_provider_request", { type: "before_provider_request", payload }, ctx("contract-warm-main", false));
+  tick(5);
+  decide(cache2, ctx("contract-warm-main", true));
+  decide(cache2, ctx("contract-warm-child", false));
+}
+const afterDecisions = otherLines();
+
 // --- task-router's E0 (outcome log v2, PE-1): a cloud-first session drawn into the cloud-only arm (share 1) writes a session
 // line with localMembers and arms at its start, and the same line again on a resume; with routing off a session is outside
 // E0: its line has neither.
@@ -386,8 +424,8 @@ const failures: string[] = [];
 const CURRENT: Record<string, number> = { meter: METER_VERSION, outcomes: OUTCOME_VERSION, assignments: 2, guards: 1 };
 for (const [name, lines] of Object.entries(logs)) {
   if (lines.length === 0) failures.push(`${name}: the writer produced no lines`);
-  // a levers line is its own shape, at v 2 (LOGS.md "Meter line versions"); every other meter line is at the writer's version
-  const want = (l: any): number => (name === "meter" && l.kind === "levers" ? 2 : CURRENT[name]);
+  // a levers line is its own shape, at v 2, a warming-decision line at v 1 (LOGS.md "Meter line versions"); every other meter line is at the writer's version
+  const want = (l: any): number => (name === "meter" && l.kind === "levers" ? 2 : name === "meter" && l.kind === "warming-decision" ? 1 : CURRENT[name]);
   const old = lines.filter((l) => l.v !== want(l));
   if (old.length) failures.push(`${name}: ${old.length} line(s) without the schema version of their kind (v=${CURRENT[name]}), e.g. ${JSON.stringify(old[0]).slice(0, 200)}`);
 }
@@ -421,8 +459,13 @@ for (const [sid, level, requests] of [["contract-lf-a", "opus", 2], ["contract-l
 }
 if (!lfOf("contract-lf-c", "split").length || !lfOf("contract-lf-c", "node").some((l) => l.outcome === "split")) failures.push("outcomes: contract-lf-c has no split line and node line of its split");
 if (JSON.stringify(lfOf("contract-lf-c", "crossing").map((l) => l.stage)) !== "[80,100]") failures.push("outcomes: contract-lf-c has no crossing lines of stages 80 and 100");
-// M3b: levers lines (before_agent_start), a compaction line (session_compact), systemHash on turn lines (context_with_system)
-for (const k of ["turn", "levers", "compaction"]) if (!logs.meter.some((l) => l.kind === k)) failures.push(`meter: no kind ${k} line`);
+// M3b: levers lines (before_agent_start), a compaction line (session_compact), systemHash on turn lines (context_with_system);
+// CW: warming-decision lines (cache_warming_decision)
+for (const k of ["turn", "levers", "compaction", "warming-decision"]) if (!logs.meter.some((l) => l.kind === k)) failures.push(`meter: no kind ${k} line`);
+// CW R9: the warming decisions above, one line each, with the reasons of both installs; the lines before them unchanged
+for (const r of ["running-children", "retention-1h-idle", "no-actor"]) if (!logs.meter.some((l) => l.kind === "warming-decision" && l.reason === r)) failures.push(`meter: no warming-decision line with reason ${r}`);
+if (logs.meter.filter((l) => l.kind === "warming-decision").length !== 5) failures.push(`meter: ${logs.meter.filter((l) => l.kind === "warming-decision").length} warming-decision lines, not 5 (one per decision)`);
+if (afterDecisions !== beforeDecisions) failures.push(`warming decisions changed other lines: ${beforeDecisions} → ${afterDecisions}`);
 if (!logs.meter.some((l) => typeof l.systemHash === "string")) failures.push("meter: no turn line with a systemHash");
 for (const e of ["correction", "rating", "peek-after-mask"]) if (!logs.guards.some((l) => l.event === e)) failures.push(`guards: no ${e} event`);
 // M5b.2: a child runtime's experiments never draws (a child has no row) and serves its root's arm to the child's meter.
