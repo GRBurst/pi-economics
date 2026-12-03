@@ -80,7 +80,8 @@ in {
   # currencies, "not measurable" never read as 0, the experiments per stratum with the intention-to-treat table as the
   # randomized comparison and per-protocol as a self-selected one, a refusal rate to distrust, and where the quota waiter's
   # waits are (QW5: the Budget's "Quota waits" table), and how to read the warming decisions (CW: the Cache's "Warming by
-  # state" with the return hazard and the resume bands after 1 h idle stops).
+  # state" with the return hazard and the resume bands after 1 h idle stops), and (PE-3) the local-first events router 0.5.0
+  # writes, counted in Router quality, with the router's quota lines kept apart from the quota waiter's.
   analysis-skill-redesign = let
     has = s: contains s source;
   in
@@ -110,6 +111,9 @@ in {
       "### Warming by state"
       "return hazard"
       "resume bands"
+      # (PE-3 T24) the Local-first events of Router quality, read as counts, and the router's quota lines apart from the meter's.
+      "### Local-first events"
+      "router's `quota` lines"
     ]
     ++ lib.concatMap (s: holds "the skill no longer says ${s}" (!has s))
     [

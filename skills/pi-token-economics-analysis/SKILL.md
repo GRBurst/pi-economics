@@ -134,10 +134,16 @@ State the unit with every number; the report labels them, keep the labels.
   `not measurable` rows name why; a missing repository is a setting `repos` or `--repo` to propose), and quality per arm. A cell marked
   `(heuristic: n)` rests on lines linked to a session by a role-and-time guess (merge → review → ticket spawn), not by a logged session id:
   quote it as a guess (lines of routers before 0.4.0, which log no `sessionId` on review and merge lines). Intervals count lines as independent.
-  E3 rows count review units (session, branch, commit) of class standard at actual tier standard only, where E3 picks the reviewer; their branches,
+  E3 rows count review units (session, branch, commit) of merge and integration reviews of class standard at actual tier standard only, where E3 picks the reviewer; their branches,
   merged-first and reverts are those of the merge each unit joins (`merge.reviewId`, else the commit). E3 intervals count units and branches as
   independent: no clustering by node or session yet, so quote them as too narrow.
   `### Work tree` (router 0.4.0, local-first) counts nodes by their last outcome, splits by reason and size crossings by stage: counts, no rates.
+  `### Local-first events` (router 0.5.0, local-first) counts the lines 0.5.0 added: contacts by kind, shape and outcome, ladder steps by
+  step, reason, trip and outcome, local-queue waits, merge-queue turns, the router's `quota` lines, hints, and the review fields
+  (re-review rounds, spot-checks by sample, batch reviews): counts only, no rates, costs or wait times (not analysed yet); quote a count as
+  how often it happened, never as an effect. The router's `quota` lines are not the quota waiter's: a wait's time is the Budget's
+  `### Quota waits`, from the meter's lines only; never add the two. From 0.5.0 a spot review of an ungated child counts as a router
+  check of its task (its revise fails the task), and a re-review round is a review unit of its own.
 - **Guards**: per arm peeks-after-mask, corrections, `/rate` mean, acceptance; the arms the
   kill switch would disable.
 - **Data quality**: period covered, schema versions, sessions without arm, unjoinable lines,
@@ -165,6 +171,8 @@ State the unit with every number; the report labels them, keep the labels.
   $ over the accepted tasks, an unjudged task counting as zero yield, as a range excl. – incl. the unresolved cards' $. It is not
   comparable with reports written before: the old figure was about the judged-only one (author's log: old 4.13, judged-only 4.21, new
   6.87 – 11.72). Compare two reports only if both are of the new kind; for a judged-only figure use the *By profile and tier* cells.
+- **Router 0.5.0**: the local-queue, ladder and quota lines have been seen in synthetic logs only; E0 v2's per-chain draw
+  (`E0b`) is not analysed yet (*Router arms* › *Factors* lists it as `not analysed yet`): never read it as no effect.
 - A resumed child session of a run before the v2 engine lacks its arm (known gap in LOGS.md); such lines are
   unattributed. Newer child runtimes derive their root's arm.
 ## Decision menu (propose; apply only after the user approves)
