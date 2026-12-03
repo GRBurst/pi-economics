@@ -10,6 +10,7 @@ import { type RouterQuality } from "./router-quality.ts";
 import { REVIEW_UNIT_FACTORS } from "./review-unit.ts";
 import { type WorkTree } from "./work-tree.ts";
 import { type LfEvents } from "./lf-events.ts";
+import { type Binary, E0B_GATE, type E0bBlock, type E0bSection, type Ratio } from "./e0v2.ts";
 import { ci, f2, pc, table } from "./fmt.ts";
 
 const num = (n: number): string => (Number.isFinite(n) ? String(n) : "–");
@@ -91,6 +92,51 @@ export function renderOverlap(rows: readonly OverlapRow[]): string {
   const head = "### Overlap with pi-economics designs (R24)";
   if (!rows.length) return `${head}\n\nno session is in both a router factor and a pi-economics design`;
   return [head, table(["factor=level", "design", "arm", "sessions"], rows.map((r) => [r.arm, r.design, r.designArm, String(r.sessions)]))].join("\n\n");
+}
+
+// --- `### E0b (triggered task chains)` (PA1-13 to PA1-19, e0v2-delta §4.2)
+
+const times = (r: Ratio, unit = false): string => {
+  const c = unit ? r.ciUnit : r.ci;
+  return Number.isFinite(r.est) ? `×${f2(r.est)}${c && Number.isFinite(c[0]) ? ` (${f2(c[0])} – ${f2(c[1])})` : ""}` : "–";
+};
+const pp = (d: number): string => (Number.isFinite(d) ? `${d < 0 ? "−" : "+"}${Math.abs(100 * d).toFixed(1)} pp` : "–");
+const signed = (x: number): string => (100 * x).toFixed(1).replace(/^-/, "−");
+const ppCi = (c: [number, number]): string => (Number.isFinite(c[0]) ? `${signed(c[0])} – ${signed(c[1])}` : "–");
+
+function e0bBlock(b: E0bBlock): string {
+  const e = b.estimates!;
+  const head = ["arm", "units", "$/unit", "accepted", "escalated", "revised", "refused", "main $/unit", "reverted ≤ 7 d (yes/no/n/a)"];
+  const rows = b.rows.map((r) => [r.arm, String(r.units), f2(r.cost) + (r.inexact ? ` (${r.inexact} not exact)` : ""), String(r.accepted), String(r.escalated), String(r.revised),
+    String(r.refused), f2(r.mainCost), `${r.reverted.yes}/${r.reverted.no}/${r.reverted.na}`]);
+  const lines = [
+    `as-used ÷ cloud-only, $/unit: ${times(e.perUnit.adjusted)} Lin-adjusted (${e.perUnit.model.join("; ") || "no covariate"}); ${times(e.perUnit.unadjusted)} unadjusted`,
+    `as-used ÷ cloud-only: $/accepted unit ${times(e.perAccepted)} (Σ $ ÷ accepted units); geometric mean $/unit ${times(e.geometric)}`,
+    ...(e.perUnit.adjusted.ciUnit ? [`unit-level CIs (the clustering ignored): Lin-adjusted ${times(e.perUnit.adjusted, true)}; unadjusted ${times(e.perUnit.unadjusted, true)}; $/accepted unit ${times(e.perAccepted, true)}; geometric ${times(e.geometric, true)}`] : []),
+    `as-used − cloud-only (95% CI: Newcombe; session bootstrap): ${(Object.keys(e.binary) as Binary[]).map((k) => `${k} ${pp(e.binary[k].diff)} (${ppCi(e.binary[k].newcombe)}; ${ppCi(e.binary[k].cluster)})`).join(", ")}`,
+    `95% CIs of the ratios: bootstrap over ${e.clusters} main sessions (m̄ ${f2(e.mBar)} units each)`,
+    ...e.warnings.map((w) => `warning: ${w}`),
+  ];
+  return [`#### share ${b.block}`, table(head, rows), lines.join("\n")].join("\n\n");
+}
+
+/** E0 v2 per task chain: the gate line, the units, the allocation check per share block, a flagged block's flag instead of its ratios, availability. */
+export function renderE0b(s: E0bSection): string {
+  const head = "### E0b (triggered task chains)";
+  const gate = `E0b gate (≥ ${E0B_GATE} units per arm): ${s.gate.met ? "met" : "not met"} (cloud-only ${s.gate.cloudOnly}, as-used ${s.gate.asUsed})`;
+  const avail = s.availability.length
+    ? [table(["week (from Monday)", "routed", "planned local (share)", "uptime", "trigger rate"], s.availability.map((a) => [a.week, String(a.routed),
+      `${a.plannedLocal} (${pc(a.plannedLocal / a.routed)})`, pc(a.up / a.plannedLocal), pc(a.triggered / a.plannedLocal)])),
+      "routed: spawn and refuse lines with the counterfactual; uptime = localUp ÷ planned local; trigger rate = triggered ÷ planned local"]
+    : ["no routed spawn or refuse line carries the counterfactual (`triggered`) in the period"];
+  if (!s.units) return [head, gate, "no task chain carries an E0b arm in the period", ...avail].join("\n\n");
+  const units = [`units: ${s.units} task chains (main session, attemptOf root) from their first E0b line on (ITT), in ${s.clusters} main sessions; refused ${s.refused} (kept in their arm); pre-treatment attempts excluded: ${s.preTreatment}; forced E0b lines (never a start): ${s.forced}`,
+    `E0b: ${s.conflicting} units with conflicting draws`, ...(s.noShare ? [`units without a session share (in no block, no estimate): ${s.noShare}`] : [])].join("\n");
+  const srm = table(["share", "units", "cloud-only", "expected", "binomial", "allocation"], s.blocks.map((b) => [String(b.block), String(b.n), String(b.cloudOnly),
+    (b.n * b.block).toFixed(1), pvalue(b.p), b.flagged ? "trigger may differ between arms" : "as drawn"]));
+  const blocks = s.blocks.map((b) => (b.flagged ? `share ${b.block}: trigger may differ between arms (${pvalue(b.p)}): its ratios are not printed` : e0bBlock(b)));
+  const notes = "Read an estimate with the share it was measured at: at share s only 1 − s of the triggered chains use the local slot, a lighter load than in production (E10r). main $/unit splits each request of the main session equally over the units open at it: a model, secondary (E6r).";
+  return [head, gate, units, srm, ...blocks, notes, ...avail].join("\n\n");
 }
 
 const UNITS = "_Units: main sessions with a `session` line (task-router ≥ 0.3.0). A factor counts only in the sessions or tasks whose `arms` list it; strata (profile) are never pooled. Accepted = the parent accepted it, the router's check (if any) passed and no spot review asked for a revision. Cost = API-equivalent $ plus local hours × rate in USD (a table with local cost that cannot be converted prints no $)._";

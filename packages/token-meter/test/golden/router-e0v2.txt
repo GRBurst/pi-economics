@@ -1,0 +1,36 @@
+### E0b (triggered task chains)
+
+E0b gate (≥ 30 units per arm): met (cloud-only 43, as-used 32)
+
+units: 75 task chains (main session, attemptOf root) from their first E0b line on (ITT), in 33 main sessions; refused 2 (kept in their arm); pre-treatment attempts excluded: 2; forced E0b lines (never a start): 1
+E0b: 0 units with conflicting draws
+units without a session share (in no block, no estimate): 1
+
+| share | units | cloud-only | expected | binomial | allocation |
+| --- | --- | --- | --- | --- | --- |
+| 0.2 | 30 | 20 | 6.0 | p < 0.001 | trigger may differ between arms |
+| 0.5 | 44 | 22 | 22.0 | p = 1.000 | as drawn |
+
+share 0.2: trigger may differ between arms (p < 0.001): its ratios are not printed
+
+#### share 0.5
+
+| arm | units | $/unit | accepted | escalated | revised | refused | main $/unit | reverted ≤ 7 d (yes/no/n/a) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| cloud-only | 22 | 1.10 (1 not exact) | 20 | 0 | 0 | 2 | 0.15 | 1/0/21 |
+| as-used | 22 | 0.80 | 21 | 2 | 1 | 0 | 0.15 | 0/1/21 |
+
+as-used ÷ cloud-only, $/unit: ×0.72 (0.70 – 0.75) Lin-adjusted (kind (test); ln(1+estTokens)); ×0.73 (0.69 – 0.76) unadjusted
+as-used ÷ cloud-only: $/accepted unit ×0.69 (0.58 – 0.83) (Σ $ ÷ accepted units); geometric mean $/unit ×0.72 (0.68 – 0.76)
+as-used − cloud-only (95% CI: Newcombe; session bootstrap): accepted +4.5 pp (−13.9 – 23.6; −10.0 – 18.2), escalated +9.1 pp (−7.2 – 27.8; 0.0 – 25.0), revised +4.5 pp (−10.8 – 21.8; 0.0 – 14.3), refused −9.1 pp (−27.8 – 7.2; −22.7 – 0.0)
+95% CIs of the ratios: bootstrap over 22 main sessions (m̄ 2.00 units each)
+warning: fewer than 200 units per arm: the binary differences are descriptive
+
+Read an estimate with the share it was measured at: at share s only 1 − s of the triggered chains use the local slot, a lighter load than in production (E10r). main $/unit splits each request of the main session equally over the units open at it: a model, secondary (E6r).
+
+| week (from Monday) | routed | planned local (share) | uptime | trigger rate |
+| --- | --- | --- | --- | --- |
+| 2026-10-05 | 50 | 40 (80%) | 90% | 75% |
+| 2026-10-12 | 20 | 10 (50%) | 50% | 40% |
+
+routed: spawn and refuse lines with the counterfactual; uptime = localUp ÷ planned local; trigger rate = triggered ÷ planned local

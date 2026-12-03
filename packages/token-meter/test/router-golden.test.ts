@@ -11,7 +11,8 @@ import { type Snapshots } from "../core/analyse/router-sessions.ts";
 import { type SessionUnit } from "../core/analyse/router-units.ts";
 import { e1, type E1Req } from "../core/analyse/e1.ts";
 import { overlap } from "../core/analyse/overlap.ts";
-import { renderE0, renderE1, renderFactors, renderOverlap, renderRouterArms, renderRouterQuality } from "../core/analyse/render-router.ts";
+import { e0bSection, type Availability, type E0v2Unit, type E0v2Units } from "../core/analyse/e0v2.ts";
+import { renderE0, renderE0b, renderE1, renderFactors, renderOverlap, renderRouterArms, renderRouterQuality } from "../core/analyse/render-router.ts";
 import { routerQuality, type RouterQuality } from "../core/analyse/router-quality.ts";
 import { linksOf } from "../core/analyse/router-links.ts";
 import { snapshots, treeOf } from "../core/analyse/router-sessions.ts";
@@ -275,5 +276,59 @@ test("arms from log lines: child-unit factors from spawn arms, a forced and a ti
 
 test("the package's analyse module exports every router renderer, renderRouterArms included", async () => {
   const api: Record<string, unknown> = await import("../core/analyse.ts");
-  for (const f of ["renderE0", "renderE1", "renderFactors", "renderOverlap", "renderRouterArms", "renderRouterQuality"]) assert.equal(typeof api[f], "function", f);
+  for (const f of ["renderE0", "renderE0b", "renderE1", "renderFactors", "renderOverlap", "renderRouterArms", "renderRouterQuality"]) assert.equal(typeof api[f], "function", f);
+});
+
+// PA1-13 to PA1-19 (E0 v2, e0v2-delta §4.2): `### E0b (triggered task chains)`.
+/** An E0b unit of main session `s<session>` (accepted; covariates fixed but kind and estTokens). */
+const e0bUnit = (i: number, session: number, arm: E0v2Unit["arm"], cost: number, o: Partial<E0v2Unit> = {}): E0v2Unit => ({
+  u: `s${session}:t${i}`, session: `s${session}`, arm, share: 0.5, kind: i % 3 ? "implement" : "test", estTokens: 800 + 50 * (i % 5), importance: "normal",
+  ability: "write", planned: "qwen-local", preTreatment: 0, refused: false, conflicting: false, cost, exact: true, verdict: "accepted", judged: true, accepted: true,
+  escalated: false, revised: false, mainCost: 0.2, reverted7d: "n/a", ...o });
+const e0bUnits = (units: E0v2Unit[], o: Partial<E0v2Units> = {}): E0v2Units => ({ units, refused: units.filter((u) => u.refused).length,
+  conflicting: units.filter((u) => u.conflicting).length, forced: 0, preTreatment: units.reduce((n, u) => n + u.preTreatment, 0), ...o });
+/** n units of one arm, all of block `share`, numbered from `from`; refused ones are not accepted. */
+const armUnits = (from: number, n: number, arm: E0v2Unit["arm"], share: number, refused = 0) =>
+  Array.from({ length: n }, (_, k) => e0bUnit(from + k, from + k, arm, 1, { share, ...(k < refused ? { refused: true, accepted: false, verdict: "refused", judged: false } : {}) }));
+const EO = { B: 200, seed: "g" };
+const has = (text: string, line: string): boolean => text.split("\n").includes(line);
+
+test("e0v2: the gate line: met at 30 units per arm, refused units counted; not met below, each arm's units named", () => {
+  const met = renderE0b(e0bSection(e0bUnits([...armUnits(0, 30, "cloud-only", 0.5, 2), ...armUnits(100, 30, "as-used", 0.5)]), [], EO));
+  assert.ok(has(met, "E0b gate (≥ 30 units per arm): met (cloud-only 30, as-used 30)"), `pi-economics: the gate line, met:\n${met}`);
+  const not = renderE0b(e0bSection(e0bUnits([...armUnits(0, 29, "cloud-only", 0.5), ...armUnits(100, 40, "as-used", 0.5)]), [], EO));
+  assert.ok(has(not, "E0b gate (≥ 30 units per arm): not met (cloud-only 29, as-used 40)"), `pi-economics: the gate line, not met:\n${not}`);
+});
+
+test("e0v2: no unit and no routed line: the gate line, then empty-state lines that do not start with `_no `", () => {
+  const text = renderE0b(e0bSection(e0bUnits([]), [], EO));
+  assert.deepEqual(text.split("\n"), ["### E0b (triggered task chains)", "", "E0b gate (≥ 30 units per arm): not met (cloud-only 0, as-used 0)", "",
+    "no task chain carries an E0b arm in the period", "", "no routed spawn or refuse line carries the counterfactual (`triggered`) in the period"],
+  "pi-economics: the empty E0b section");
+});
+
+/** Block 0.5: 22 units per arm over 22 main sessions; block 0.2: 20 of 30 units cloud-only (flagged); a unit without a session share. */
+const e0bFixture = (): E0v2Units => {
+  const half = Array.from({ length: 44 }, (_, i) => {
+    const arm = i % 2 ? "as-used" : "cloud-only";
+    return e0bUnit(i, i % 22, arm, arm === "as-used" ? 0.6 + 0.1 * (i % 5) : 1 + 0.1 * (i % 4), {
+      ...(i === 4 || i === 10 ? { refused: true, accepted: false, verdict: "refused", judged: false } : {}),
+      ...(i === 5 || i === 9 ? { escalated: true } : {}), ...(i === 7 ? { revised: true, accepted: false, verdict: "rejected" } : {}),
+      ...(i === 1 ? { reverted7d: "no" } : i === 2 ? { reverted7d: "yes" } : {}), ...(i === 6 ? { exact: false } : {}), mainCost: 0.1 + 0.05 * (i % 3) });
+  });
+  const skewed = Array.from({ length: 30 }, (_, i) => e0bUnit(100 + i, 100 + (i % 10), i < 20 ? "cloud-only" : "as-used", 2, { share: 0.2 }));
+  return e0bUnits([...half, ...skewed, e0bUnit(200, 200, "cloud-only", 1, { share: NaN })], { forced: 1, preTreatment: 2 });
+};
+const e0bAvail: Availability[] = [{ week: "2026-10-05", routed: 50, plannedLocal: 40, up: 36, triggered: 30 }, { week: "2026-10-12", routed: 20, plannedLocal: 10, up: 5, triggered: 4 }];
+
+test("e0v2: two share blocks, one flagged, a unit without a share, availability per week render to router-e0v2.txt", () => {
+  golden("router-e0v2", renderE0b(e0bSection(e0bFixture(), e0bAvail, EO)));
+});
+
+test("e0v2: a flagged block prints the flag, not its ratios; the conflicting-draws count is always printed", () => {
+  const text = renderE0b(e0bSection(e0bFixture(), e0bAvail, EO));
+  assert.ok(has(text, "share 0.2: trigger may differ between arms (p < 0.001): its ratios are not printed"), `pi-economics: the flagged block:\n${text}`);
+  assert.ok(!has(text, "#### share 0.2"), "pi-economics: a flagged block has no subsection of ratios");
+  assert.ok(has(text, "#### share 0.5"), "pi-economics: an unflagged block has its subsection");
+  assert.ok(has(text, "E0b: 0 units with conflicting draws"), "pi-economics: the conflicting-draws line (PA1-13)");
 });

@@ -268,3 +268,32 @@ export function availability(outcomes: readonly any[]): Availability[] {
   }
   return [...by.values()].sort((a, b) => (a.week < b.week ? -1 : 1));
 }
+
+/** PA1-19: E0b's gate, units per arm (refused ones included); the owner may waive it (D100): PA-1 only reports. */
+export const E0B_GATE = 30;
+/** One arm's units of a block: counts, mean $ and mean main-session $ per unit, PA-2's revert status within 7 days. */
+export type E0bArmRow = { arm: E0bArm; units: number; cost: number; inexact: number; accepted: number; escalated: number; revised: number; refused: number;
+  mainCost: number; reverted: { yes: number; no: number; na: number } };
+/** A share block (PA1-17); `estimates` only for a block not flagged. */
+export type E0bBlock = SrmBlock & { rows: E0bArmRow[]; estimates?: E0v2Estimates };
+export type E0bSection = { gate: { met: boolean; cloudOnly: number; asUsed: number }; units: number; clusters: number; refused: number; conflicting: number;
+  forced: number; preTreatment: number; /** Units whose main session line has no share: in no block. */ noShare: number; blocks: E0bBlock[]; availability: Availability[] };
+
+const armRow = (us: readonly E0v2Unit[], arm: E0bArm): E0bArmRow => {
+  const a = us.filter((u) => u.arm === arm), n = (f: (u: E0v2Unit) => boolean) => a.filter(f).length;
+  return { arm, units: a.length, cost: avg(a.map((u) => u.cost)), inexact: n((u) => !u.exact), accepted: n((u) => u.accepted), escalated: n((u) => u.escalated),
+    revised: n((u) => u.revised), refused: n((u) => u.refused), mainCost: avg(a.map((u) => u.mainCost)),
+    reverted: { yes: n((u) => u.reverted7d === "yes"), no: n((u) => u.reverted7d === "no"), na: n((u) => u.reverted7d === "n/a") } };
+};
+
+/** `### E0b (triggered task chains)`'s data: the gate over every unit, the SRM blocks with their rows and (not flagged) estimates, availability. */
+export function e0bSection(us: E0v2Units, avail: readonly Availability[], o: { B: number; seed: string }): E0bSection {
+  const n = (arm: E0bArm) => us.units.filter((u) => u.arm === arm).length;
+  const blocks = srm(us.units).map((b): E0bBlock => {
+    const bu = us.units.filter((u) => u.share === b.block);
+    return { ...b, rows: E0B_ARMS.map((a) => armRow(bu, a)), ...(b.flagged ? {} : { estimates: e0v2(bu, { B: o.B, seed: `${o.seed}:${b.block}` }) }) };
+  });
+  return { gate: { met: n("cloud-only") >= E0B_GATE && n("as-used") >= E0B_GATE, cloudOnly: n("cloud-only"), asUsed: n("as-used") }, units: us.units.length,
+    clusters: new Set(us.units.map((u) => u.session)).size, refused: us.refused, conflicting: us.conflicting, forced: us.forced, preTreatment: us.preTreatment,
+    noShare: us.units.filter((u) => !Number.isFinite(u.share)).length, blocks, availability: [...avail] };
+}

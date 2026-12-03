@@ -34,7 +34,7 @@ export { betaOf, calibrate, estPoints, nnls, type Beta, type Fit, type Flag } fr
 export { routerArms, routerQualitySection, type RouterArms } from "./router-section.ts";
 export { type RouterQuality } from "./router-quality.ts";
 export { type Clone, type Commit, type RepoHistory, type RevertRow, type RevertStatus } from "./reverts.ts";
-export { renderE0, renderE1, renderFactors, renderOverlap, renderRouterArms, renderRouterQuality } from "./render-router.ts";
+export { renderE0, renderE0b, renderE1, renderFactors, renderOverlap, renderRouterArms, renderRouterQuality } from "./render-router.ts";
 export { renderAnalysis, renderBudget, renderCache, renderCost, renderDelegation, renderExperiment, renderFolds, renderGuards, renderLevers, renderQuality, renderRandomized, renderRouterFactors, renderSpotChecks, renderWarming, reportName } from "./render.ts";
 
 export type Analysis = { period: Period; budget: BudgetSection; cost: CostSection;
