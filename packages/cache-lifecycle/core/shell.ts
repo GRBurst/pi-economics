@@ -8,8 +8,8 @@ import { registerIdentityShim } from "./identity.ts";
 import { LEVERS, LEVERS_QUERY, type Levers, type LeversQuery, type SubagentsApiV1 } from "./api.ts";
 import { actorMissing, hasSubagentsApiV1, warnOnce } from "./runtime-guard.ts";
 import { applyTtl, ttlOfPayload } from "./ttl.ts";
-import { decideWarm, type Retention } from "./warm.ts";
-import { phaseOf } from "./decision.ts";
+import { decideWarm, stateOf, type Retention, type WarmDecision, type WarmInput } from "./warm.ts";
+import { delayMsOf, phaseOf, promptTokensOf, WARMING_DECISION, type WarmingDecision } from "./decision.ts";
 import type { Settings } from "./settings.ts";
 import type { QuotaWaitRegistryV1 } from "./quota-wait.ts";
 
@@ -38,6 +38,8 @@ export type Deps = {
   api?: () => Pick<SubagentsApiV1, "list" | "subscribe"> | undefined;
   /** quota-wait's registry; default `globalThis.__quotaWait_v1`. */
   quotaWait?: () => QuotaWaitRegistryV1 | undefined;
+  /** The environment pi reads (PI_CACHE_RETENTION, the decision's piTier); default process.env. */
+  env?: Record<string, string | undefined>;
 };
 
 
@@ -48,6 +50,7 @@ const levels: Record<Settings["maskOnCold"], Include[]> = { off: [], tools: ["to
 export function install(pi: PiLike, deps: Deps) {
   registerIdentityShim(pi, deps.settings.identityShim);
   const now = deps.now ?? Date.now;
+  const env = deps.env ?? process.env;
   const { settings } = deps;
   const api = deps.api ?? (() => (globalThis as { __subagentsApi_v1?: SubagentsApiV1 }).__subagentsApi_v1);
   const quotaWait = deps.quotaWait ?? (() => (globalThis as { __quotaWait_v1?: QuotaWaitRegistryV1 }).__quotaWait_v1);
@@ -105,9 +108,15 @@ export function install(pi: PiLike, deps: Deps) {
     if (e.status >= 200 && e.status < 300) lastRequest.set(ctx.sessionManager.getSessionId(), now());
   });
 
-  // Warming. Idle time counts from the last real message; a warm ping has no message_end.
+  // Warming. Idle time counts from the last real message; a warm ping has no message_end. The ping number counts the
+  // session's decisions since then (R8).
   const lastMessage = new Map<string, number>();
-  pi.on("message_end", (_e, ctx) => void lastMessage.set(ctx.sessionManager.getSessionId(), now()));
+  const pings = new Map<string, number>();
+  pi.on("message_end", (_e, ctx) => {
+    const sid = ctx.sessionManager.getSessionId();
+    lastMessage.set(sid, now());
+    pings.delete(sid);
+  });
   // A child awaits a reply from its last outgoing message until something is routed to it.
   const awaiting = new Set<string>();
   let subscribedTo: unknown;
@@ -136,7 +145,7 @@ export function install(pi: PiLike, deps: Deps) {
     if (a) track(a);
     const children = (a?.list() ?? []).filter((x) => x.name !== "main"); // main is not a child (above)
     const self = children.find((x) => x.sessionId === sid);
-    const d = decideWarm({
+    const w: WarmInput = {
       policy: flag("warmPolicy", sid) as Settings["warmPolicy"],
       actor: a !== undefined,
       quotaWait: waitedOn(ctx.model?.provider),
@@ -146,9 +155,31 @@ export function install(pi: PiLike, deps: Deps) {
       finished: self?.state === "paused",
       retention: retentionOf(sid, ctx.model?.provider),
       phase: phaseOf(e, ctx),
-    });
+    };
+    const d = decideWarm(w);
+    publish(e, ctx, sid, w, d);
     return d.action && { action: d.action };
   });
+  /** R7: one WarmingDecision per question, synchronously, before the answer; a failing subscriber never changes the answer. */
+  const publish = (e: Record<string, unknown>, ctx: Ctx, sid: string, w: WarmInput, d: WarmDecision): void => {
+    try {
+      const ping = (pings.get(sid) ?? 0) + 1;
+      pings.set(sid, ping);
+      // pi's tier: getPromptCacheTtlMs reads PI_CACHE_RETENTION through getProviderEnvValue (the name as given, CW.T0)
+      const piTier = env.PI_CACHE_RETENTION === "long" ? "long" : "short";
+      const delayMs = delayMsOf(ctx.model?.promptCache?.[piTier]);
+      const last = lastMessage.get(sid);
+      const num = (k: string, as: string) => (typeof e[k] === "number" && Number.isFinite(e[k]) ? { [as]: e[k] as number } : {});
+      const payload: WarmingDecision = {
+        sessionId: sid, provider: ctx.model?.provider ?? "unknown", model: ctx.model?.id ?? "unknown",
+        role: w.role, state: stateOf(w), phase: w.phase, retention: w.retention, piTier, ...(delayMs === undefined ? {} : { delayMs }),
+        ping, tokens: promptTokensOf(ctx.sessionManager.getBranch()), idleMs: last === undefined ? 0 : Math.max(0, now() - last),
+        running: w.runningChildren, policy: w.policy, piAction: e.action === "warm" ? "warm" : "stop", action: d.action ?? "defer", reason: d.reason,
+        ...num("warmCost", "warmCost"), ...num("missCost", "missCost"), ...num("continuationProbability", "continuation"),
+      };
+      pi.events.emit(WARMING_DECISION, payload);
+    } catch { /* logging never changes the decision */ }
+  };
 
   // (0.3.3) context_with_system, which pi runs after every `context` handler, whatever the load order: the masks apply
   // to what those left (infinite-context's folded request), and none of them meets a masked message (infinite-context's
