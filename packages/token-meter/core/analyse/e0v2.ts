@@ -5,6 +5,7 @@ import { byTs, isRequest, push } from "./logs.ts";
 import { type RevertRow } from "./reverts.ts";
 import { parseArms, type Snapshots, type Tree } from "./router-sessions.ts";
 import { costOf } from "./router-units.ts";
+import { linMeans } from "../stats.ts";
 
 export type E0bArm = "as-used" | "cloud-only";
 export const E0B_ARMS: readonly E0bArm[] = ["cloud-only", "as-used"];
@@ -143,4 +144,50 @@ export function e0v2Units(i: { meter: readonly any[]; outcomes: readonly any[]; 
       reverted7d: rv.includes("reverted") ? "yes" : rv.includes("clean") ? "no" : "n/a" };
   });
   return { units, refused: units.filter((x) => x.refused).length, conflicting: units.filter((x) => x.conflicting).length, forced, preTreatment: units.reduce((n, x) => n + x.preTreatment, 0) };
+}
+
+/** An estimate as-used ÷ cloud-only with its session-clustered bootstrap CI; `ciUnit` the unit-level one (below MIN_CLUSTERS sessions). */
+export type Ratio = { est: number; ci: [number, number]; ciUnit?: [number, number] };
+export type E0v2Estimates = {
+  perUnit: { adjusted: Ratio; unadjusted: Ratio; /** The covariates used (D110's rule), printed. */ model: string[] };
+  perAccepted: Ratio; geometric: Ratio; /** G: main sessions with a unit; m̄: units per session. */ clusters: number; mBar: number; warnings: string[];
+};
+
+const MIN_LEVEL = 5, FULL_MODEL = 100;
+const avg = (xs: number[]): number => xs.reduce((s, x) => s + x, 0) / xs.length;
+const armIdx = (u: E0v2Unit): number => (u.arm === "as-used" ? 1 : 0);
+
+/** Dummies of a categorical covariate: levels below MIN_LEVEL units in either arm pooled into `other`; the first level (sorted) the reference. */
+function dummies(units: readonly E0v2Unit[], name: string, of: (u: E0v2Unit) => string): { label?: string; cols: number[][] } {
+  const n = (lvl: string, a: number) => units.filter((u) => of(u) === lvl && armIdx(u) === a).length;
+  const pooled = (u: E0v2Unit) => (n(of(u), 0) < MIN_LEVEL || n(of(u), 1) < MIN_LEVEL ? "other" : of(u));
+  const levels = [...new Set(units.map(pooled))].sort().slice(1);
+  if (!levels.length) return { cols: units.map(() => []) };
+  return { label: `${name} (${levels.join(", ")})`, cols: units.map((u) => levels.map((l) => (pooled(u) === l ? 1 : 0))) };
+}
+
+/** The covariate model (PA1-15, D110): kind and ln(1+estTokens); importance and planned from FULL_MODEL units per arm. */
+function design(units: readonly E0v2Unit[]): { model: string[]; x: number[][] } {
+  const full = [0, 1].every((a) => units.filter((u) => armIdx(u) === a).length >= FULL_MODEL);
+  const parts = [dummies(units, "kind", (u) => u.kind), { label: "ln(1+estTokens)", cols: units.map((u) => [Math.log1p(Math.max(0, u.estTokens))]) },
+    ...(full ? [dummies(units, "importance", (u) => u.importance), dummies(units, "planned", (u) => u.planned)] : [])];
+  return { model: parts.flatMap((p) => (p.label ? [p.label] : [])), x: units.map((_, i) => parts.flatMap((p) => p.cols[i])) };
+}
+
+/** The point estimates of one sample of units (NaN when an arm is empty or a denominator 0). */
+function points(units: readonly E0v2Unit[], model: (us: readonly E0v2Unit[]) => { x: number[][] } = design) {
+  const A = units.filter((u) => u.arm === "as-used"), C = units.filter((u) => u.arm === "cloud-only"), cost = (us: E0v2Unit[]) => us.map((u) => u.cost);
+  const [c, a] = A.length && C.length ? linMeans(units.map((u) => u.cost), model(units).x, units.map(armIdx)) : [NaN, NaN];
+  const perAcc = (us: E0v2Unit[]) => cost(us).reduce((s, x) => s + x, 0) / us.filter((u) => u.accepted).length;
+  const geo = (us: E0v2Unit[]) => Math.exp(avg(cost(us).filter((x) => x > 0).map(Math.log)));
+  return { adjusted: a / c, unadjusted: avg(cost(A)) / avg(cost(C)), perAccepted: perAcc(A) / perAcc(C), geometric: geo(A) / geo(C) };
+}
+
+const NO_CI: [number, number] = [NaN, NaN];
+/** PA1-16 (D110): as-used ÷ cloud-only of the mean cost per unit, Lin-adjusted and unadjusted, per accepted unit (ratio of sums), geometric. */
+export function e0v2(units: readonly E0v2Unit[], o: { B: number; seed: string }): E0v2Estimates {
+  void o;
+  const p = points(units), sessions = new Set(units.map((u) => u.session));
+  return { perUnit: { adjusted: { est: p.adjusted, ci: NO_CI }, unadjusted: { est: p.unadjusted, ci: NO_CI }, model: design(units).model },
+    perAccepted: { est: p.perAccepted, ci: NO_CI }, geometric: { est: p.geometric, ci: NO_CI }, clusters: sessions.size, mBar: units.length / sessions.size, warnings: [] };
 }

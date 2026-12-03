@@ -1,7 +1,7 @@
 // PA1-13 to PA1-19 (E0 v2, factor E0b): units of triggered task chains, their outcomes, the estimators, SRM, availability.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { apportionMain, e0v2Units } from "../core/analyse/e0v2.ts";
+import { apportionMain, e0v2, e0v2Units, type E0v2Unit } from "../core/analyse/e0v2.ts";
 import { type RevertRow } from "../core/analyse/reverts.ts";
 import { snapshots, treeOf } from "../core/analyse/router-sessions.ts";
 import { iso, MIN, T0, turn } from "./world.ts";
@@ -115,4 +115,38 @@ test("mainCost: the main's requests from the first triggered spawn to the last v
   const split = apportionMain([{ ts: at(1), cost: 1 }, { ts: at(2), cost: 3 }], (ts) => (ts === at(1) ? ["x", "y", "z"] : []));
   assert.deepEqual([...split].map(([u, c]) => [u, Math.round(c * 1e9) / 1e9]), [["x", 0.333333333], ["y", 0.333333333], ["z", 0.333333333]]);
   assert.ok(Math.abs([...split.values()].reduce((s, c) => s + c, 0) - 1) < 1e-12, "the weights of a request sum to 1");
+});
+
+/** An E0b unit of `session` with the given arm and cost (accepted, as-used's covariates by default). */
+const unit = (i: number, arm: E0v2Unit["arm"], cost: number, o: Partial<E0v2Unit> = {}): E0v2Unit => ({
+  u: `s${i}:t${i}`, session: `s${i}`, arm, share: 0.5, kind: "implement", estTokens: 1000 + 37 * (i % 7), importance: "normal", ability: "write", planned: "qwen-local",
+  preTreatment: 0, refused: false, conflicting: false, cost, exact: true, verdict: "accepted", judged: true, accepted: true, escalated: false, revised: false,
+  mainCost: 0, reverted7d: "n/a", ...o });
+/** `n` units of `arm` of kind `kind` at cost `cost`, numbered from `from`. */
+const many = (from: number, n: number, arm: E0v2Unit["arm"], kind: string, cost: number, o: Partial<E0v2Unit> = {}) =>
+  Array.from({ length: n }, (_, k) => unit(from + k, arm, cost, { kind, ...o }));
+const O = { B: 200, seed: "t" };
+
+test("estimate: Lin-adjusted on kind and ln(1+estTokens) removes a kind confounder the unadjusted ratio keeps; rare kinds pooled into other", () => {
+  // as-used costs 3× cloud-only within each kind, but runs mostly the expensive kind
+  const us = [...many(0, 16, "as-used", "big", 30), ...many(100, 5, "as-used", "small", 3), ...many(200, 5, "cloud-only", "big", 10), ...many(300, 16, "cloud-only", "small", 1),
+    ...many(400, 4, "as-used", "rare", 15), ...many(500, 6, "cloud-only", "rare", 5)];
+  const r = e0v2(us, O);
+  assert.ok(Math.abs(r.perUnit.adjusted.est - 3) < 1e-9, `adjusted ${r.perUnit.adjusted.est}`);
+  assert.ok(r.perUnit.unadjusted.est > 5, `unadjusted ${r.perUnit.unadjusted.est}`);
+  assert.deepEqual(r.perUnit.model, ["kind (other, small)", "ln(1+estTokens)"], "big is the reference; rare (4 as-used units) pooled into other");
+});
+
+test("estimate: importance and planned join the model only at ≥ 100 units per arm", () => {
+  const us = (n: number) => [...many(0, n, "as-used", "a", 3, { importance: "high", planned: "b-local" }), ...many(1000, n, "cloud-only", "a", 1, { importance: "high", planned: "b-local" }),
+    ...many(2000, 5, "as-used", "b", 3), ...many(3000, 5, "cloud-only", "b", 1)];
+  assert.deepEqual(e0v2(us(94), O).perUnit.model, ["kind (b)", "ln(1+estTokens)"]);
+  assert.deepEqual(e0v2(us(95), O).perUnit.model, ["kind (b)", "ln(1+estTokens)", "importance (normal)", "planned (qwen-local)"]);
+});
+
+test("estimate: per accepted unit is a ratio of sums (Σ cost ÷ #accepted per arm), not the mean over accepted units; geometric beside it", () => {
+  const us = [unit(0, "as-used", 2), unit(1, "as-used", 2), unit(2, "as-used", 8, { accepted: false, verdict: "rejected" }), unit(3, "as-used", 8, { accepted: false, verdict: "rejected" }),
+    ...many(10, 4, "cloud-only", "implement", 1)];
+  const r = e0v2(us, O);
+  assert.deepEqual([r.perAccepted.est, r.perUnit.unadjusted.est, r.geometric.est].map((x) => Math.round(x * 1e9) / 1e9), [10, 5, 4]);
 });
