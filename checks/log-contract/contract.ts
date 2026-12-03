@@ -566,6 +566,12 @@ else {
     // CW R13, R13b: the warming decisions above give rows by state and a resume row for the 1 h idle stop
     if (!(out.warming?.rows?.length > 0) || !(out.warming?.resumes?.length > 0)) failures.push(`report: Warming by state has no rows or no resume rows: ${JSON.stringify(out.warming)?.slice(0, 200)}`);
     // E3's unit is (sessionId, branch, commit): the opus review's two attempts are one unit, the sonnet review another
+    // PE-3 (review m4): Local-first events counts every line of the log it read, the real router's and the LINE templates' alike
+    const lfKey = { contact: "contacts", ladder: "ladder", lqueue: "lqueue", mqueue: "mqueue", quota: "quota" } as const;
+    for (const [ev, k] of Object.entries(lfKey)) {
+      const lines = logs.outcomes.filter((l) => l.event === ev).length, n = out.routerQuality?.lfEvents?.[k]?.n;
+      if (n !== lines || lines === 0) failures.push(`report: Local-first events counts ${n} ${ev} line(s), the log has ${lines}`);
+    }
     if (out.routerQuality?.e3?.units !== 2) failures.push(`report: Router quality counts ${out.routerQuality?.e3?.units} E3 units, not 2 (two requests of one unit)`);
     // E3's merges: each unit's merge (reviewId) is its branch's episode: opus merged on its second request, sonnet on its first
     const cells = Object.fromEntries((out.routerQuality?.byArm ?? []).map((r: any) => [r.arm, [r.reviewRuns, r.branches, r.mergedFirst?.k]]));
