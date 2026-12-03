@@ -131,7 +131,19 @@
       # A fetch does not move the local target branch, which is all the revert analysis reads (pa-cd mi8). (PE-2 review L4) The JSON of the
       # review rows and E3's units is documented.
       # (CW) the warming decisions: the line's reason of the 1 h rule, its no-request kind list, the v4 split by date.
-      terms = ["quota waiter" "Only the local target branch is read" "`routerQuality.reviews[].binding`" "`routerQuality.reviews[].retries`" "`routerQuality.e3`" "`retention-1h-idle`" "`NON_REQUEST_KINDS`" "`b4d458675108` stays" firstDecision];
+      terms = [
+        "quota waiter"
+        "Only the local target branch is read"
+        "`routerQuality.reviews[].binding`"
+        "`routerQuality.reviews[].retries`"
+        "`routerQuality.e3`"
+        "`retention-1h-idle`"
+        "`NON_REQUEST_KINDS`"
+        "`b4d458675108` stays"
+        firstDecision
+        # (PE-3 T22b) the Data contract of router 0.5.0: a refuse line is a unit without a child.
+        "a `refuse` line has no `parentSessionId`"
+      ];
     }
   ];
   # What the redesign replaced, said nowhere as present: (document, phrase) pairs.

@@ -1180,7 +1180,14 @@ non-empty strings), and `spotcheck` is a known event. Outcome log v2 (*Version 2
 `session` line requires `profile`, `mainModel`, `startSet` and `routerVersion`; `arms` and the merge fields
 are optional and typed; every enumerated outcome field takes its values from `core/router-lists.json`, a field named in its
 `ARRAY_FIELDS_V2` per item of its list. From router 0.4.0 (PE-2) `profile`, `node`, `split` and `crossing` lines require the fields
-*Version 2* lists as required; the local-first gate's fields and `sessionId` are optional and typed. A quota-wait line
+*Version 2* lists as required; the local-first gate's fields and `sessionId` are optional and typed. From router 0.5.0 (PE-3)
+`refuse`, `lqueue`, `mqueue`, `contact`, `ladder` and `quota` lines require the fields *Version 2* lists as required, an
+enumerated one by its presence (its values from `ENUMS_V2`), the others typed when present; a `quota` line of kind
+`threshold` requires `utilization`, one of kind `fallback` its `outcome`, and an `end` passes without `waitedMs`;
+a `refuse` line has no `parentSessionId` and no `workerTier` (a unit without a child); `refuse.sessionId`, `mqueue.branch`,
+`contact.model` and `contact.member` may be `""` (the writer's defaults: an unknown main session, a node gone after a
+restart, a member without a routed model, a spawn forced onto a model of no member); a spawn's E0 v2 fields and a session's
+`cloudOnlyShare` (0 < s ≤ 1) are optional and typed. A quota-wait line
 requires the fields *Quota-wait lines* lists per phase, with their values; the request rules skip it. A warming-decision line
 requires the fields *Warming decision lines* marks required, with their values (`v` 1, `ping` an integer ≥ 1, the counts
 integers ≥ 0); its optional fields are typed when present; the request rules skip it. The repo check
