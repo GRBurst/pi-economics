@@ -38,3 +38,32 @@ test("PE-3 contacts, ladder: counted by kind, shape, outcome and step, reason, t
   assert.ok(inOrder(e.contacts.byKind, LISTS.ENUMS_V2["contact.kind"]!) && inOrder(e.ladder.byStep, LISTS.ENUMS_V2["ladder.step"]!), "P6");
   assert.equal(e.sessions, 2);
 });
+
+test("PE-3 queues, quota, hints, reviews: local-queue waits, merge-queue turns, the router's quota lines, hints by trip and stage, the review fields 0.5.0 writes", () => {
+  const lq = (o: Record<string, unknown>) => ({ v: 2, ts: at(), event: "lqueue", taskId: "main", waiter: "main", holder: "child", waitedMs: 100, outcome: "granted", sessionId: "s1", ...o });
+  const mq = (o: Record<string, unknown>) => ({ v: 2, ts: at(), event: "mqueue", taskId: "r.a", target: "lm/r", branch: "lm/r.a", waitMs: 0, outcome: "merged", sessionId: "s1", ...o });
+  const qu = (o: Record<string, unknown>) => ({ v: 2, ts: at(), event: "quota", taskId: "main", provider: "anthropic", window: "5h", source: "headers", kind: "threshold",
+    utilization: 0.9, sessionId: "s3", ...o });
+  const hint = (trip: string, stage: string) => ({ v: 2, ts: at(), event: "hint", taskId: "main", trip, stage, sessionId: "s1" });
+  const rv = (o: Record<string, unknown>) => ({ v: 2, ts: at(), event: "review", taskId: `rv-${n}`, role: "merge", member: "opus", model: "m", outcome: "approve", ...o });
+  const lines = [
+    lq({}), lq({ waiter: "child", taskId: "c1", outcome: "timeout" }), lq({ waiter: "review", outcome: "aborted" }),
+    mq({}), mq({ outcome: "revise", rereview: true }), mq({ outcome: "x-new", rereview: false }),
+    qu({}), qu({ kind: "fallback", outcome: "deny" }), qu({ kind: "fallback", outcome: "downgrade" }), qu({ source: "quota-wait", kind: "end", window: undefined, utilization: undefined, waitedMs: 5 }),
+    hint("uncached", "hint"), hint("churn", "steer"), hint("uncached", "parent"), hint("context-fold", "hint"),
+    rv({ rereview: true }), rv({ role: "spot", sample: "ungated", of: "c1" }), rv({ role: "spot", sample: "shadow", of: "rv-1" }), rv({ role: "spot", sample: "ungated", of: "c2" }),
+    rv({ batch: ["r.a", "r.b", "r.c"] }), rv({}),
+  ];
+  const e = lfEventsOf(lines);
+  assert.deepEqual(e.lqueue, { n: 3, byWaiter: { main: 1, child: 1, review: 1 }, byOutcome: { granted: 1, aborted: 1, timeout: 1 } });
+  assert.deepEqual(e.mqueue, { n: 3, byOutcome: { merged: 1, revise: 1, "x-new": 1 }, rereview: 1 });
+  assert.deepEqual(e.quota, { n: 4, bySource: { headers: 3, "quota-wait": 1 }, byKind: { end: 1, threshold: 1, fallback: 2 }, fallbacks: { deny: 1, downgrade: 1 } });
+  assert.deepEqual(e.hints, { n: 4, byTrip: { churn: 1, "context-fold": 1, uncached: 2 }, byStage: { hint: 2, steer: 1, parent: 1 } });
+  assert.deepEqual(e.reviews, { rereview: 1, spotBySample: { ungated: 2, shadow: 1 }, batches: 1, batchLeaves: 3 });
+  assert.ok(inOrder(e.hints.byTrip, LISTS.TRIPS) && inOrder(e.quota.byKind, LISTS.ENUMS_V2["quota.kind"]!), "P6: TRIPS' order, quota.kind's");
+  assert.equal(e.sessions, 2, "s1 (queues, hints) and s3 (quota)");
+  const none = lfEventsOf([]);
+  assert.deepEqual([none.sessions, none.contacts.n, none.ladder.n, none.lqueue.n, none.mqueue, none.quota, none.hints, none.reviews],
+    [0, 0, 0, 0, { n: 0, byOutcome: {}, rereview: 0 }, { n: 0, bySource: {}, byKind: {}, fallbacks: {} }, { n: 0, byTrip: {}, byStage: {} },
+      { rereview: 0, spotBySample: {}, batches: 0, batchLeaves: 0 }]);
+});
