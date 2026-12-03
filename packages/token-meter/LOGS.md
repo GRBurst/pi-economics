@@ -1148,7 +1148,8 @@ tree's (`node`, `split`, `crossing`).
   row. A merge's revert goes to its branch's row.
 - **E3** (router 0.4.0, drawn per review: a review line's own `arms`) counts review **units**, not lines: one (`sessionId`, `branch`, `commit`), the
   router's unit, whose attempts and retries are one unit (a line without `commit` is its own unit; the key is built in one place,
-  `core/analyse/review-unit.ts`), and only reviews of `class`
+  `core/analyse/review-unit.ts`), and only reviews of the roles `merge` and `integration` (the reviewers E3's draw picks,
+  `E3_ROLES`; from router 0.5.0 an integration review is one) of `class`
   `standard` at `actualTier` `standard`, where E3 picks the reviewer. A unit's first attempt decides its first-attempt approve.
   The count column of an E3 cell holds units (its header reads `review runs (E3: units)`).
   A unit's merge is the `merge` line whose `reviewId` is one of the unit's review ids, else whose `commit` is the unit's (same
@@ -1165,6 +1166,23 @@ tree's (`node`, `split`, `crossing`).
   by its last `outcome` in the period and its `kind`; splits by `reason`; size crossings by `stage`, with those of `kind: plan` (a
   split plan above `planLines`) apart; the main sessions with such lines. Values in the order of the router's `ENUMS_V2`, others
   by name after them. Counts only: no rate, no arm.
+- **Local-first events** (router 0.5.0, local-first; `### Local-first events`, JSON `routerQuality.lfEvents`). The period's
+  lines of the events 0.5.0 added, counted: contacts (`contacts`: `n`, `nodes`, by `kind`, `shape`, `outcome`), ladder steps
+  (`ladder`: `n`, `nodes`, by `step`, `reason`, `trip`, `outcome`), local-queue waits (`lqueue`: by `waiter`, `outcome`),
+  merge-queue turns (`mqueue`: by `outcome`; `rereview` the turns whose review read a rebased tree), the router's `quota`
+  lines (`quota`: by `source`, `kind`; `fallbacks` the fallback decisions by `outcome`), hints (`hints`: by trip and
+  `stage`), and the review fields 0.5.0 writes (`reviews`: `rereview` rounds, spot-checks by `sample`, batch reviews and
+  the leaves they cover); a node is one (`sessionId`, node id), and `sessions` counts the main sessions with a contact,
+  ladder, lqueue, mqueue or quota line. Values in the order of the router's lists, others by name after them. Counts only:
+  no rate, no arm, no cost, no wait time (PA-3). A router `quota` line is
+  not the meter's quota-wait line: a wait's time is the Budget's *Quota waits* (*Analysis: budget*), from the meter's
+  lines only. Without such lines the subsection says
+  `no contact, ladder, lqueue, mqueue, quota or hint lines in the period (local-first, router ≥ 0.5.0)`.
+- **0.5.0's values of older events** (D19). A spot review of an ungated child (`role: spot`, joined to its task by `of`,
+  written from 0.5.0) counts as a router check of that task in *Router arms* (its `revise` fails the task). E3 units come
+  from `merge` and `integration` reviews only (above). A re-review round (`rereview`: a new commit) is a unit of its own,
+  as the router defines it. A batched merge without `reviewId` joins its unit by commit. The merge reasons `conflict` and
+  `aborted-queue`, `node.kind: fix` and `split.reason: review` are rows of their own.
 
 ## Data contract (`pi-analyse --check`)
 
@@ -1226,3 +1244,9 @@ every report section has data.
   heuristic (or none); until it writes `cloudOnlyShare`, E0 is blocked by `routerVersion` only and the report says so (the share
   stays the owner's commitment, fixed during E0). Only the local target branch is read: pull (update) it before `pi-analyse`; a
   revert that is not on the local branch is not seen, and its merge counts clean. Partial manual undos are not detected as reverts.
+- **Local-first, router 0.5.0** (`pi-analyse`): waits (the local queue's `waitedMs`, the merge queue's `waitMs`, the
+  router's quota waits), the costs of contacts and ladder steps, and the ladder's effects are not analysed: *Local-first
+  events* counts lines (PA-3; O1–O9). The `lqueue`, `ladder` and `quota` lines and the spot reviews of ungated children
+  are seen in synthetic logs only (`log-contract`'s scenarios, the router's tests), none from a real session yet: their
+  readers follow the router's docs and writer, not observed data. E0 v2's per-chain draw (factor `E0b`, its `refuse`
+  lines) is not analysed yet: *Router arms* › *Factors* lists it as `E0b: unit chain not analysed yet (n lines)`.

@@ -143,6 +143,9 @@
         firstDecision
         # (PE-3 T22b) the Data contract of router 0.5.0: a refuse line is a unit without a child.
         "a `refuse` line has no `parentSessionId`"
+        # (PE-3 T23) the Local-first events of Router quality, and the router quota line is not the meter's.
+        "`routerQuality.lfEvents`"
+        "not the meter's quota-wait line"
       ];
     }
   ];
