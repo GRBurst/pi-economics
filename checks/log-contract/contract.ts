@@ -372,7 +372,9 @@ const code = (n: number): string => Array.from({ length: n }, (_, k) => `export 
 const APPROVE = { verdict: "APPROVE", summary: "s", findings: [] };
 const REVISE = { verdict: "REVISE", summary: "s", findings: [{ id: "F1", category: "correctness", target: "src/a.ts:1", defect: "d", evidence: "e", fix: "f", blocking: true }] };
 async function lfSession(sid: string, e3: number[]) {
-  const repo = tempRepo(), raw = { profile: "local-first", localFirst: { experimental: true },
+  // spot-checks draw by random review id (router d4b24e2, default share 0.1): off, so the review lines per session are fixed; spot lines
+  // are covered synthetically (LINE)
+  const repo = tempRepo(), raw = { profile: "local-first", localFirst: { experimental: true, spotCheckShare: 0 },
     experiments: { cloudOnlyShare: 0, factors: { E2: { enabled: true, weights: [0, 1, 0] }, E3: { enabled: true, weights: e3 } } } };
   const h = harness({ agentDir, settings: raw as never, apiExt: true, extra: { git: createGit(gitRunner("git", repo.env)), settings: parseSettings(raw).settings } as never });
   const verdicts: unknown[] = [];
