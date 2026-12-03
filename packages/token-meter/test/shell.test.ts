@@ -422,11 +422,11 @@ test("native retry: warming lines carry no retries (pi's session retry never res
   assert.ok(!("retries" in warm) && !("retryWaitMs" in warm));
 });
 
-test("one bus listener: the internal channel's levers publications (D19's retry events retired; M5b.2)", () => {
+test("two bus listeners: quota-wait's events (its spec R27) and the internal channel's levers publications (D19's retry events retired; M5b.2)", () => {
   const names: string[] = [];
   const pi = { on: () => {}, events: { on: (n: string) => (names.push(n), () => {}), emit: () => {} } };
   install(pi as PiLike, { agentDir: mkdtempSync(join(tmpdir(), "token-meter-shell-")) });
-  assert.deepEqual(names, [LEVERS]);
+  assert.deepEqual(names.sort(), [LEVERS, "quota-wait:v1"].sort());
 });
 
 test("arm comes from the internal channel; no engine → no arm key", () => {

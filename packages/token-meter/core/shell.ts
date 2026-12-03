@@ -10,6 +10,7 @@ import { errorKindOf } from "./errorkind.ts";
 import { buildLine, monthFile, serialize } from "./line.ts";
 import type { LineInput, Usage } from "./line.ts";
 import { billingOf } from "./plans.ts";
+import { QUOTA_WAIT_CHANNEL, toQuotaWaitLine } from "./quota-wait.ts";
 import type { Snapshot } from "./ratelimit.ts";
 import { defaults } from "./settings.ts";
 import type { Settings } from "./settings.ts";
@@ -152,6 +153,27 @@ export function install(pi: PiLike, deps: Deps): void {
 
   const sidOf = (ctx: any): string | undefined => safe(() => ctx.sessionManager.getSessionId());
 
+  // quota-wait (its spec R27): one line per event on the session's bus. The bus handler has no ctx: the parent its
+  // session file names is cached at session_start (and each prompt); the assignment is asked when the event comes.
+  const fileParent = new Map<string, string | undefined>();
+  const cacheParent = (ctx: any): void => {
+    const sid = sidOf(ctx);
+    if (sid !== undefined) fileParent.set(sid, parentOf(safe(() => ctx.sessionManager.getSessionFile())));
+  };
+  pi.on("session_start", (_e, ctx) => cacheParent(ctx));
+  pi.events.on(QUOTA_WAIT_CHANNEL, (e: unknown) => {
+    try {
+      const sid = (e as { sessionId?: unknown } | null)?.sessionId;
+      const a = typeof sid === "string" ? assignedOf(sid) : undefined;
+      const exp = experiment(a);
+      const parentSessionId = (typeof sid === "string" ? fileParent.get(sid) : undefined) ?? (typeof a?.parentSessionId === "string" ? a.parentSessionId : undefined);
+      const line = toQuotaWaitLine(e, { parentSessionId, arm: exp?.arm, design: exp?.design }, (p) => billingOf(settings.plans, p));
+      if (line) append(new Date(line.ts), JSON.stringify(line) + "\n");
+    } catch (err) {
+      warn(err, "quota-wait");
+    }
+  });
+
   /** A warm is never resent by pi's session retry: its line carries no `retries`/`retryWaitMs` (not observed). */
   const writeWarming = (sid: string, ctx: any, snap: Snapshot): void => {
     const entries: any[] = safe(() => ctx.sessionManager.getEntries()) ?? [];
@@ -245,6 +267,7 @@ export function install(pi: PiLike, deps: Deps): void {
   pi.on("before_agent_start", (_e, ctx) => {
     const sid = sidOf(ctx);
     if (sid === undefined) return;
+    cacheParent(ctx);
     try {
       const model = safe(() => ctx.model);
       const cwd = safe(() => ctx.cwd);
