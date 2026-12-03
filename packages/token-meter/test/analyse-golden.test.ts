@@ -389,6 +389,17 @@ test("PE-3 non-interference over a populated router fixture: E0 sessions, routed
   same(base, pe3Lines(spawns, (i) => new Date(first + Math.floor(((i + 1) * (last - first)) / (n + 1))).toISOString()), OWN, OWN_KEYS);
 });
 
+test("PE-3 non-interference: E0b arms on the routed spawn lines change no part of the report but their own subsections (P4a, T21a)", () => {
+  const base = armsLogs();
+  let n = 0;
+  const outcomes = base.outcomes.map((l: any) => (l.event === "spawn" && l.forced !== true && !l.ticket ? { ...l, arms: [...(l.arms ?? []), `E0b=${n++ % 2 ? "as-used" : "cloud-only"}`].sort() } : l)); // sorted, as the contract asks
+  const a0 = analyse(base, PERIOD), a1 = analyse({ ...base, outcomes }, PERIOD);
+  assert.equal(norm(cut(renderAnalysis(a1, GENERATED), OWN)), norm(cut(renderAnalysis(a0, GENERATED), OWN)), "pi-economics: E0b arms move the report outside their subsections");
+  assert.deepEqual(dropKeys(a1, OWN_KEYS), dropKeys(a0, OWN_KEYS), "pi-economics: E0b arms move the data outside their keys");
+  assert.deepEqual(a1.routerArms.factors.tables, a0.routerArms.factors.tables, "pi-economics: the child-arm tables (E13) do not see E0b");
+  assert.deepEqual(a1.routerArms.factors.notAnalysed, [{ factor: "E0b", unit: "chain", lines: n }], "pi-economics: Factors lists E0b");
+});
+
 // PE-3 (router 0.5.0, D19): old events with the values 0.5.0 writes for the first time move only the sections that read them (P4b),
 // each by an intended effect pinned below or by a test of its own (router-units › PE-3 spot of, router-quality-e3 › PE-3 E3 roles).
 // "### By arm" names the review and merge lines without arms ("not attributable"); the fixture's spawns are v1 lines, so the spot

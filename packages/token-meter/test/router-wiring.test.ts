@@ -161,3 +161,18 @@ test("routerQuality (P-g): plain data, no path; no log is empty sections", () =>
   const q = analyse({ meter: [], outcomes: [], assignments: [], guards: [] }).routerQuality;
   assert.deepEqual([q.reviews, q.merges.byOutcome, q.reverts.byRepo, q.byArm], [[], [], [], []]);
 });
+
+test("routerArms (PE-3): an E0 v2 session's E0b spawn is in no factor table, its forced spawn is not left out of one, E0 is untouched; By arm has no E0b row", () => {
+  const base = analyse(logs(), period), all = logs();
+  all.outcomes.push(session("v2", 8, [], { routerVersion: "0.5.0", cloudOnlyShare: 0.5, arms: undefined }),
+    spawn("tb", "kb", "v2", 13, { arms: ["E0b=cloud-only"], planned: "qwen-local", localUp: true, triggered: true, estTokens: 900 }), verdict("tb", 21),
+    spawn("tg", "kg", "v2", 14, { forced: true }), rv("tb", 22, { role: "spot", of: "tb", sessionId: "rb", binding: false }));
+  all.meter.push(turn("v2", T0 + 8 * MIN, { costUsd: 1 }), turn("kb", T0 + 13 * MIN, { costUsd: 2, parentSessionId: "v2" }),
+    turn("kg", T0 + 14 * MIN, { costUsd: 3, parentSessionId: "v2" }));
+  const a = analyse(all, period);
+  assert.deepEqual([a.routerArms.leftOut.forced, a.routerArms.leftOut.forcedCost], [base.routerArms.leftOut.forced, base.routerArms.leftOut.forcedCost],
+    "pi-economics: a session listing only E0b is in no factor table: its forced spawn is not left out of one");
+  assert.ok(!a.routerArms.factors.tables.some((t) => t.factor === "E0b"), "pi-economics: E0b has no factor table");
+  assert.deepEqual(a.routerArms.e0, base.routerArms.e0, "pi-economics: an E0 v2 session is outside E0, never a contradiction");
+  assert.ok(!a.routerQuality.byArm.some((r) => r.arm.startsWith("E0b=")), "pi-economics: Router quality › By arm has no E0b row");
+});
