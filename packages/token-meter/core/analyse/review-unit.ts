@@ -14,9 +14,13 @@ export function reviewUnitKey(l: any): string {
 /** The unit a `merge` line names by its commit: the merge's session, its branch (`taskId`) and commit, as a review line's key; none without a commit. */
 export const mergeUnitKey = (m: any): string | undefined => (id(m?.commit) ? reviewUnitKey({ sessionId: m.sessionId, branch: m.taskId, commit: m.commit }) : undefined);
 
-/** E3 decides the reviewer only for a change of class standard whose diff is of actual tier standard (LF14): its other reviews
- *  carry the arm but are no E3 unit. */
-export const e3Decides = (l: any): boolean => l?.class === "standard" && l?.actualTier === "standard";
+/** The review roles whose reviewer E3's draw picks (router 0.5.0, core/local/merge.ts: a node's merge review, its integration review; PE-3 D19):
+ *  a fit or plan review may carry the session's arms but its reviewer is not the draw's. */
+export const E3_ROLES: readonly string[] = ["merge", "integration"];
+
+/** E3 decides the reviewer only for a gate review (`E3_ROLES`) of a change of class standard whose diff is of actual tier standard
+ *  (LF14): its other reviews carry the arm but are no E3 unit. */
+export const e3Decides = (l: any): boolean => E3_ROLES.includes(l?.role) && l?.class === "standard" && l?.actualTier === "standard";
 
 /** The review-unit factors that Router quality counts by unit, each with the filter on the review lines it decides (the other lines carry the arm
  *  but are no unit): the one place that says which. E17 (router 0.8.0, per review-run line) joins when its analysis lands. */

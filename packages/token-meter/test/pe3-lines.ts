@@ -44,3 +44,31 @@ export function pe3Lines(spawns: readonly any[], ts: (i: number) => string): Rec
   });
   return out;
 }
+
+/** 0.5.0 values of old events, by group (P4b, D19), keyed to `spawns`' names and main sessions; `ts(i)` inside the fixture's outcome span:
+ *  (a) spot reviews `sample: ungated` whose `of` is a spawn's name, one `approve`, one `revise`; (b) a `role: integration` and a
+ *  `role: fit` review, both class and actualTier standard with `arms: ["E3=opus"]`, and a `rereview: true` round on a new commit;
+ *  (c) a batch review (`batch`: two leaves) and the two batched `merge` lines without `reviewId`; (d) merge lines `refused` with
+ *  `conflict` and `failed` with `aborted-queue`; (e) a `node` of kind `fix` and a `split` of reason `review`. */
+export function pe3OldValues(spawns: readonly any[], ts: (i: number) => string): Record<"a" | "b" | "c" | "d" | "e", Record<string, unknown>[]> {
+  const names = spawns.map((s) => String(s.taskId)), sid = String(spawns.find((s) => typeof s.parentSessionId === "string")?.parentSessionId ?? "s-main");
+  let k = 0;
+  const at = () => ts(k++), sha = (c: string) => c.repeat(7);
+  const review = (id: string, o: Record<string, unknown>) => ({ v: 2, ts: at(), event: "review", taskId: id, role: "merge", member: "opus", model: "anthropic/claude-opus-5-5",
+    outcome: "approve", attempt: 1, durationMs: 60000, sessionId: sid, ...o });
+  const gate = { class: "standard", tier: "standard", actualTier: "standard", reviewer: "opus", binding: true, classBy: [], arms: ["E3=opus"] };
+  const merge = (branch: string, outcome: string, o: Record<string, unknown> = {}) => ({ v: 2, ts: at(), event: "merge", taskId: branch, outcome, sessionId: sid, ...o });
+  return {
+    a: [review("rv-spot-1", { role: "spot", reviewer: "opus", binding: false, sample: "ungated", of: pick(names, 0) }),
+      review("rv-spot-2", { role: "spot", reviewer: "opus", binding: false, sample: "ungated", of: pick(names, 1), outcome: "revise" })],
+    b: [review("rv-int-1", { role: "integration", ...gate, commit: sha("a"), branch: "lm/r", node: "r" }),
+      review("rv-fit-1", { role: "fit", ...gate, commit: sha("b"), branch: "lm/r.a", node: "r.a" }),
+      review("rv-rr-1", { ...gate, commit: sha("c"), branch: "lm/r.b", node: "r.b" }),
+      review("rv-rr-2", { ...gate, commit: sha("d"), branch: "lm/r.b", node: "r.b", rereview: true })],
+    c: [review("rv-batch-1", { ...gate, commit: sha("e"), branch: "lm/r.c", node: "r.c", batch: ["r.c", "r.d"] }),
+      merge("lm/r.c", "merged", { node: "r.c", commit: sha("e") }), merge("lm/r.d", "merged", { node: "r.d", commit: sha("f") })],
+    d: [merge("lm/r.e", "refused", { reason: "conflict", node: "r.e" }), merge("lm/r.f", "failed", { reason: "aborted-queue", node: "r.f" })],
+    e: [{ v: 2, ts: at(), event: "node", taskId: "r.g", depth: 1, kind: "fix", fanout: 0, outcome: "started", tier: "small", profile: "local-first", parent: "r", sessionId: sid },
+      { v: 2, ts: at(), event: "split", taskId: "r", node: "r", reason: "review", children: 2, depth: 0, planLines: 40, sessionId: sid }],
+  };
+}

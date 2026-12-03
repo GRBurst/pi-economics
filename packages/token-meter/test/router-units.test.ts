@@ -177,3 +177,13 @@ test("session tree: untimed local requests and inexact cost propagate to the ses
   const [u] = session(meter, [sessLine("m", 0)]);
   assert.deepEqual([u.exact, u.untimedLocal], [false, 1]);
 });
+
+test("PE-3 spot of (router 0.5.0): an ungated child's spot-check joins its task by `of`; an inert or shadow spot-check (of = a branch, a review id) joins none", () => {
+  const sampled = (of: string, outcome: string, sample: string) => spot(of, outcome, 4, { sample, binding: false, reviewer: "opus", member: "opus", model: "anthropic/claude-opus-5-5", sessionId: "m" });
+  const out = [spawn("a", "ca"), verdict("a", "accepted"), sampled("a", "approve", "ungated"), spawn("b", "cb"), verdict("b", "accepted"), sampled("b", "revise", "ungated"),
+    spawn("c", "cc"), verdict("c", "accepted"), sampled("lm/c", "revise", "inert"), sampled("rv-9", "revise", "shadow")];
+  const u = byId(units([], out));
+  assert.deepEqual([u.a.accepted, u.a.routerChecked], [true, true], "an approving spot-check is a router check");
+  assert.deepEqual([u.b.accepted, u.b.routerChecked], [false, true], "an advisory revise fails the task (pa-plan N3)");
+  assert.deepEqual([u.c.accepted, u.c.routerChecked], [true, false], "spot-checks of a merge or a gate review are no task's");
+});

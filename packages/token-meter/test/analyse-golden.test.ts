@@ -10,7 +10,7 @@ import { leversLine, type LeverState } from "../core/levers.ts";
 import { analyse, renderAnalysis, renderBudget, renderCache, renderCost, renderDelegation, renderExperiment, renderFolds, renderGuards, renderLevers, renderQuality, renderRandomized, renderSpotChecks, renderWarming, type Logs } from "../core/analyse.ts";
 import { assignment, iso, MIN, T0, turn, turns, world } from "./world.ts";
 import { check, renderProblems } from "../core/contract.ts";
-import { pe3Lines } from "./pe3-lines.ts";
+import { pe3Lines, pe3OldValues } from "./pe3-lines.ts";
 
 const at = (minutes: number): number => T0 + minutes * MIN;
 
@@ -375,4 +375,41 @@ test("PE-3 non-interference: router 0.5.0's new events change no part of the rep
   assert.deepEqual([a0.routerArms.factors.notAnalysed, a1.routerArms.factors.notAnalysed], [[], [{ factor: "E0b", unit: "chain", lines: refuses }]]);
   assert.deepEqual(a1.routerArms.factors.tables, a0.routerArms.factors.tables);
   assert.ok(renderAnalysis(a1, GENERATED).split("\n").includes(`E0b: unit chain not analysed yet (${refuses} lines)`));
+});
+
+// PE-3 (router 0.5.0, D19): old events with the values 0.5.0 writes for the first time move only the sections that read them (P4b),
+// each by an intended effect pinned below or by a test of its own (router-units › PE-3 spot of, router-quality-e3 › PE-3 E3 roles).
+// "### By arm" names the review and merge lines without arms ("not attributable"); the fixture's spawns are v1 lines, so the spot
+// join (`of`) shows in Router arms only for routed v2 tasks: router-units pins it.
+const RQ = (...k: string[]) => k.map((x) => ["routerQuality", x]);
+const ALLOWED: Record<"a" | "b" | "c" | "d" | "e", { heads: string[]; keys: string[][] }> = {
+  a: { heads: ["Reviews", "By arm"], keys: RQ("reviews", "inconsistent", "attribution") },
+  b: { heads: ["Reviews", "By arm"], keys: RQ("reviews", "inconsistent", "attribution", "byArm", "e3") },
+  c: { heads: ["Reviews", "Merges", "Reverts within 7 days", "By arm"], keys: RQ("reviews", "inconsistent", "merges", "reverts", "attribution", "byArm", "e3") },
+  d: { heads: ["Merges", "By arm"], keys: RQ("merges", "attribution") },
+  e: { heads: ["Work tree"], keys: RQ("workTree") },
+};
+const oldValues = (g: keyof typeof ALLOWED) => {
+  const base = goldenLogs(), added = pe3OldValues(base.outcomes.filter((l: any) => l.event === "spawn"), inside(base))[g];
+  same(base, added, [...ALLOWED[g].heads, ...OWN], [...ALLOWED[g].keys, ...OWN_KEYS]);
+  return analyse({ ...base, outcomes: [...base.outcomes, ...added] }, PERIOD).routerQuality;
+};
+test("PE-3 0.5.0 values of old events (a): spot reviews of ungated children are a review role of their own", () => {
+  assert.deepEqual(oldValues("a").reviews.map((r: any) => [r.role, r.binding, r.attempts]), [["spot", "advisory", 2]]);
+});
+test("PE-3 0.5.0 values of old events (b): integration and fit reviews, a re-review round on a new commit", () => {
+  const q = oldValues("b");
+  assert.deepEqual(q.reviews.map((r: any) => r.role), ["merge", "fit", "integration"]);
+  assert.deepEqual(q.e3, { units: 3, outside: 1, disagree: 0, branches: 0, mixed: 0 }, "E3 units: the integration review and both merge rounds; the fit review is outside");
+});
+test("PE-3 0.5.0 values of old events (c): a batch review and its batched merges without reviewId, joined by commit only", () => {
+  const q = oldValues("c");
+  assert.deepEqual([q.merges.branches, q.merges.merged, q.e3.units, q.e3.branches], [2, 2, 1, 1], "the leaf merged at the review's commit joins its unit, the other none");
+});
+test("PE-3 0.5.0 values of old events (d): merge reasons conflict and aborted-queue are rows of Merges", () => {
+  assert.deepEqual(oldValues("d").merges.byOutcome, [{ outcome: "failed", reason: "aborted-queue", requests: 1 }, { outcome: "refused", reason: "conflict", requests: 1 }]);
+});
+test("PE-3 0.5.0 values of old events (e): a fix node and a split for review are counted in Work tree", () => {
+  const w = oldValues("e").workTree;
+  assert.deepEqual([w.byKind, w.byReason], [{ fix: 1 }, { review: 1 }]);
 });

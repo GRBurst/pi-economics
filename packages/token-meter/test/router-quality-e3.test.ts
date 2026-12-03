@@ -109,3 +109,11 @@ test("E3 branches: the by-arm table prints the E3 merge columns from the join, t
   assert.ok(text.split("\n").includes("E3 branches: 1 joined to a unit (merge.reviewId, else commit), in its first unit's cell; 0 with later units of another E3 level"), text);
   assert.ok(text.split("\n").includes("_E3 intervals count units and branches as independent: no clustering by node or session._"), text);
 });
+
+test("PE-3 E3 roles (router 0.5.0): E3's draw picks the reviewer of merge and integration reviews (router core/local/merge.ts); a fit review with the arm is no unit", () => {
+  const ls = [rv("rv-1", 1, { role: "integration", reviewer: "opus", arms: ["E3=opus"] }), rv("rv-2", 2, { role: "fit", commit: SHA("b"), reviewer: "opus", arms: ["E3=opus"] }),
+    rv("rv-3", 3, { role: "plan-review", commit: SHA("c"), arms: ["E3=sonnet"] })];
+  const q = quality(ls);
+  assert.deepEqual(q.e3, { units: 1, outside: 2, disagree: 0, branches: 0, mixed: 0 });
+  assert.deepEqual([cell(q, "E3=opus")?.reviewRuns, cell(q, "E3=sonnet")], [1, undefined]);
+});
