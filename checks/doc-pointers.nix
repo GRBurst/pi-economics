@@ -120,6 +120,8 @@
         "pi's own 1 h schedule"
         # (PE-3 T24) log-contract against router 0.5.0: the E0b unit chain.
         "a triggered E0b spawn and its refuse line"
+        # (PE-3 review n7) E0 v1 sessions start under any router before 0.5.0.
+        "an E0 v1 session starts under a router before 0.5.0"
       ];
     }
     {
@@ -158,6 +160,8 @@
         # (PE-3 T23) the Local-first events of Router quality, and the router quota line is not the meter's.
         "`routerQuality.lfEvents`"
         "not the meter's quota-wait line"
+        # (PE-3 review m3) hint trips are the router's TRIPS list.
+        "the trips the router exports from 0.5.0 (`TRIPS`)"
       ];
     }
   ];

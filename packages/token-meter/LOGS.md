@@ -528,7 +528,7 @@ Task-router 0.5.0 (PE-3; E0 v2 in cloud-first, the rest local-first) adds, still
   `outcome` (values `ENUMS_V2["quota.*"]`). A `threshold` carries its `utilization`, a `fallback` its `outcome`; an `end`
   of a quota-wait wait carries `waitedMs` only when quota-wait gave one. It is not the meter's quota-wait line
   (*Quota-wait lines*).
-- **`hint`**: the trips the router exports from 0.5.0 (`TRIGGERS`): `context-fold`, `uncached`, `budget-unsupported` and
+- **`hint`**: the trips the router exports from 0.5.0 (`TRIPS`): `context-fold`, `uncached`, `budget-unsupported` and
   the local-first breakers `same-test`, `diff-apply`, `verify`, `turns` (`taskId` the package child's name, `verify`'s the
   node id), each entering the node's ladder.
 - **`review`** of the local-first gate: `rereview`, `sample`, `of` and `batch` are written; `split.reason` gains `review`.
