@@ -1,7 +1,7 @@
 // PA1-8, PA1-9 and M3–M7, M10 (spec §5): the statistics of the router sections, closed-form values and limit properties.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deff, icc, mTilde, nCost, nProp, pooledSd, quantile, sd, shareTest, wilson } from "../core/stats.ts";
+import { deff, icc, linMeans, mTilde, nCost, newcombe, nProp, pooledSd, quantile, sd, shareTest, wilson } from "../core/stats.ts";
 
 const near = (a: number, b: number, eps = 1e-3) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`);
 
@@ -73,4 +73,23 @@ test("stats shareTest: (9, 1) against (1, 9) rejects; the same input gives the s
 
 test("stats shareTest: any number of blocks; a tiny share difference at 10 sessions does not reject", () => {
   assert.ok(shareTest([[1, 9], [2, 8], [1, 9]]).p > 0.5);
+});
+
+test("linMeans: per-arm OLS on covariates centred at the pooled mean; the intercepts are the adjusted means (Lin 2013)", () => {
+  // arm 0: y = 1 + 2x on x 0…3, arm 1: y = 10 + x on x 2…5; pooled x̄ = 2.5 → 1 + 2·2.5 = 6 and 10 + 2.5 = 12.5 (unadjusted 4, 13.5)
+  const x = [0, 1, 2, 3, 2, 3, 4, 5], arm = [0, 0, 0, 0, 1, 1, 1, 1], y = x.map((v, i) => (arm[i] ? 10 + v : 1 + 2 * v));
+  const [m0, m1] = linMeans(y, x.map((v) => [v]), arm);
+  assert.ok(Math.abs(m0 - 6) < 1e-9 && Math.abs(m1 - 12.5) < 1e-9, `${m0}, ${m1}`);
+  assert.deepEqual(linMeans(y, x.map(() => []), arm), [4, 13.5], "no covariate: the arm means");
+  const [c0, c1] = linMeans(y, x.map((v, i) => [v, arm[i] ? 1 : 0]), arm); // a column constant within each arm: dropped there, never NaN
+  assert.ok(Number.isFinite(c0) && Number.isFinite(c1), `${c0}, ${c1}`);
+});
+
+test("newcombe: the hybrid score interval of a difference of proportions (Newcombe 1998, method 10)", () => {
+  const d = newcombe(56, 70, 48, 80); // the paper's example: 0.2 (0.0524, 0.3339)
+  assert.equal(Math.round(d.diff * 1e4) / 1e4, 0.2);
+  assert.deepEqual([Math.round(d.lo * 1e4) / 1e4, Math.round(d.hi * 1e4) / 1e4], [0.0524, 0.3339]);
+  const z = newcombe(0, 10, 0, 10);
+  assert.deepEqual([z.diff, z.lo < 0, z.hi > 0], [0, true, true]);
+  assert.ok(Number.isNaN(newcombe(1, 0, 1, 2).diff), "an empty arm: NaN");
 });
