@@ -24,6 +24,14 @@ cloudOnlyShare is not in the log: the owner keeps it fixed during E0 (Q2); block
 
 left out of E0: 0 sessions whose lines disagree on localMembers, 0 whose E0 arm contradicts localMembers
 
+### E0b (triggered task chains)
+
+E0b gate (≥ 30 units per arm): not met (cloud-only 0, as-used 0)
+
+no task chain carries an E0b arm in the period
+
+no routed spawn or refuse line carries the counterfactual (`triggered`) in the period
+
 ### Factors
 
 #### E2 (unit session, profile local-first)

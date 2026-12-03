@@ -322,11 +322,11 @@ test("golden budget-untimed: untimed v1 local lines have no cost, no currency ro
 // to goldenLogs() inside its outcome span, their taskIds and nodes the fixture's spawn names (collisions on purpose), their
 // sessionIds its main sessions; a reader that takes them shows as a difference outside OWN.
 /** Subsections and JSON keys that count 0.5.0 lines by design; everything else must not move. T21b adds to them. */
-// "### Factors" lists every factor some line names (PA-1): the refuse lines carry E0b arms, so E0b shows as "not analysed yet" (Group D
-// analyses it); the count is the intended effect of 0.5.0 lines there.
+// "### Factors" lists every factor some line names (PA-1): the refuse lines carry E0b arms, so E0b shows there with the section that
+// analyses it; "### E0b (triggered task chains)" (T21b) analyses their units; the counts are the intended effect of 0.5.0 lines there.
 // "### Local-first events" (T15) counts them.
-const OWN: string[] = ["Factors", "Local-first events"];
-const OWN_KEYS: string[][] = [["routerArms", "factors", "notAnalysed"], ["routerQuality", "lfEvents"]];
+const OWN: string[] = ["Factors", "E0b (triggered task chains)", "Local-first events"];
+const OWN_KEYS: string[][] = [["routerArms", "factors", "notAnalysed"], ["routerArms", "e0v2"], ["routerQuality", "lfEvents"]];
 /** Data quality counts every outcome line (core/analyse/quality.ts: lines and schema versions per log): normalised, nothing else (M1). */
 const normQuality = (q: any) => ({ ...q, logs: q.logs.map((l: any) => (l.log === "outcomes" ? { ...l, lines: "N", versions: "V" } : l)) });
 const norm = (text: string) => text.split("\n").map((l) => (l.startsWith("| outcomes | ") ? l.split(" | ").map((c, i) => (i === 1 ? "N" : i === 4 ? "V |" : c)).join(" | ") : l)).join("\n");
@@ -372,12 +372,14 @@ test("PE-3 non-interference: router 0.5.0's new events change no part of the rep
   const base = goldenLogs(), added = pe3Lines(base.outcomes.filter((l: any) => l.event === "spawn"), inside(base));
   assert.ok(added.length > 60 && new Set(added.map((l) => l.event)).size === 7, "every new event, every value, the hints");
   same(base, added, OWN, OWN_KEYS);
-  // the one intended effect outside Router quality: the refuse lines' E0b arms in Factors' "not analysed" list, tables unchanged
+  // the intended effects outside Router quality: the refuse lines' E0b arms in Factors' list (tables unchanged) and their units in E0b's section
   const a0 = analyse(base, PERIOD), a1 = analyse({ ...base, outcomes: [...base.outcomes, ...added] }, PERIOD);
-  const refuses = added.filter((l) => l.event === "refuse").length;
-  assert.deepEqual([a0.routerArms.factors.notAnalysed, a1.routerArms.factors.notAnalysed], [[], [{ factor: "E0b", unit: "chain", lines: refuses }]]);
+  const refuses = added.filter((l) => l.event === "refuse"), mains = refuses.filter((l) => l.sessionId !== "");
+  assert.deepEqual([a0.routerArms.factors.notAnalysed, a1.routerArms.factors.notAnalysed],
+    [[], [{ factor: "E0b", unit: "chain", lines: refuses.length, analysedIn: "Router arms › E0b (triggered task chains)" }]]);
   assert.deepEqual(a1.routerArms.factors.tables, a0.routerArms.factors.tables);
-  assert.ok(renderAnalysis(a1, GENERATED).split("\n").includes(`E0b: unit chain not analysed yet (${refuses} lines)`));
+  assert.ok(renderAnalysis(a1, GENERATED).split("\n").includes(`E0b: unit chain, analysed in Router arms › E0b (triggered task chains) (${refuses.length} lines)`));
+  assert.ok(mains.length > 0 && a1.routerArms.e0v2.refused > 0 && a0.routerArms.e0v2.units === 0, "pi-economics: the refuse lines of a known main session are refused E0b units");
 });
 
 test("PE-3 non-interference over a populated router fixture: E0 sessions, routed, forced and ticket spawns, child arms (P4a, review m1)", () => {
@@ -397,7 +399,9 @@ test("PE-3 non-interference: E0b arms on the routed spawn lines change no part o
   assert.equal(norm(cut(renderAnalysis(a1, GENERATED), OWN)), norm(cut(renderAnalysis(a0, GENERATED), OWN)), "pi-economics: E0b arms move the report outside their subsections");
   assert.deepEqual(dropKeys(a1, OWN_KEYS), dropKeys(a0, OWN_KEYS), "pi-economics: E0b arms move the data outside their keys");
   assert.deepEqual(a1.routerArms.factors.tables, a0.routerArms.factors.tables, "pi-economics: the child-arm tables (E13) do not see E0b");
-  assert.deepEqual(a1.routerArms.factors.notAnalysed, [{ factor: "E0b", unit: "chain", lines: n }], "pi-economics: Factors lists E0b");
+  assert.deepEqual(a1.routerArms.factors.notAnalysed, [{ factor: "E0b", unit: "chain", lines: n, analysedIn: "Router arms › E0b (triggered task chains)" }],
+    "pi-economics: Factors lists E0b with its section");
+  assert.equal(a1.routerArms.e0v2.units, n, "pi-economics: each routed spawn with an E0b arm is a unit");
 });
 
 // PE-3 (router 0.5.0, D19): old events with the values 0.5.0 writes for the first time move only the sections that read them (P4b),

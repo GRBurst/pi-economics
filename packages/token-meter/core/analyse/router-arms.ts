@@ -118,7 +118,7 @@ export function factorTable(factor: string, unit: "session" | "child", stratum: 
   return { factor, unit, stratum, reference, referenceMissing, dollars, rows: dollars.measurable ? withEffects(rows, aggs, reference) : rows };
 }
 
-export type FactorsSection = { tables: FactorTable[]; /** Factors of a unit not analysed here (review, request, node, package, ladder) that some line lists; `analysedIn` names the section that analyses a review-unit factor. */ notAnalysed: Array<{ factor: string; unit: string; lines: number; analysedIn?: string }> };
+export type FactorsSection = { tables: FactorTable[]; /** Factors of a unit not analysed here (review, request, node, package, ladder) that some line lists; `analysedIn` names the section that analyses a review-unit factor or E0b (unit chain, PE-3). */ notAnalysed: Array<{ factor: string; unit: string; lines: number; analysedIn?: string }> };
 
 /** The tables of every session- and child-unit factor but E0 (E0 has its own section), and the other factors some line lists (PA1-6). */
 export function factorsSection(units: readonly SessionUnit[], outcomes: readonly any[], factors: Record<string, { unit: string; levels: string[] }> = LISTS.FACTORS): FactorsSection {
@@ -130,7 +130,8 @@ export function factorsSection(units: readonly SessionUnit[], outcomes: readonly
       for (const stratum of Object.keys(by).sort()) tables.push(factorTable(factor, f.unit, stratum, by[stratum], f.levels));
     } else {
       const lines = outcomes.filter((e) => Object.hasOwn(parseArms(e?.arms).arms, factor)).length;
-      if (lines) notAnalysed.push({ factor, unit: f.unit, lines, ...(Object.hasOwn(REVIEW_UNIT_FACTORS, factor) ? { analysedIn: "Router quality › By arm" } : {}) });
+      if (lines) notAnalysed.push({ factor, unit: f.unit, lines, ...(Object.hasOwn(REVIEW_UNIT_FACTORS, factor) ? { analysedIn: "Router quality › By arm" }
+        : factor === "E0b" ? { analysedIn: "Router arms › E0b (triggered task chains)" } : {}) });
     }
   }
   return { tables, notAnalysed };

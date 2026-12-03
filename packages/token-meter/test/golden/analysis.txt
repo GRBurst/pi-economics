@@ -457,6 +457,14 @@ left out: 0 sessions whose session lines disagree on arms, 0 forced spawns (0.00
 
 E0: not measurable: no session line carries an E0 arm in the period
 
+### E0b (triggered task chains)
+
+E0b gate (≥ 30 units per arm): not met (cloud-only 0, as-used 0)
+
+no task chain carries an E0b arm in the period
+
+no routed spawn or refuse line carries the counterfactual (`triggered`) in the period
+
 ### Factors
 
 no factor other than E0 in the period

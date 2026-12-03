@@ -162,6 +162,13 @@ test("frontier: levels outside the locked list are rows of their own, marked", (
 const FACTORS = { E0: { unit: "session", levels: ["as-used", "cloud-only"], from: "0.3.0" }, E2: { unit: "session", levels: ["standard", "small"], from: "x" }, E13: { unit: "child", levels: ["unbounded", "16k"], from: "x" },
   E3: { unit: "review", levels: ["opus", "sonnet"], from: "x" }, E17: { unit: "review", levels: ["off", "shadow"], from: "x" }, E6: { unit: "request", levels: ["recursive", "flat"], from: "x" } };
 
+test("not analysed (PE-3): E0b, unit chain, is named with the section that analyses it, never a table nor skipped as E0", () => {
+  const s = factorsSection([], [{ event: "spawn", arms: ["E0b=cloud-only"] }, { event: "refuse", arms: ["E0b=as-used"] }],
+    { ...FACTORS, E0b: { unit: "chain", levels: ["as-used", "cloud-only"] } });
+  assert.deepEqual(s.notAnalysed, [{ factor: "E0b", unit: "chain", lines: 2, analysedIn: "Router arms › E0b (triggered task chains)" }], "pi-economics: E0b points to its section");
+  assert.deepEqual(s.tables, [], "pi-economics: E0b has no factor table");
+});
+
 test("not analysed: a factor of another unit that some line lists is named with its line count; one no line lists is not", () => {
   const out = [{ event: "spawn", arms: ["E3=opus", "E13=16k"] }, { event: "review", arms: ["E3=sonnet"] }, { event: "session", arms: ["E0=as-used"] }, { event: "merge" }];
   const s = factorsSection([], out, FACTORS);

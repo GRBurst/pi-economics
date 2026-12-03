@@ -179,7 +179,7 @@ test("overlap: an empty overlap is an empty-state line that does not start with 
   assert.equal(renderOverlap([]), "### Overlap with pi-economics designs (R24)\n\nno session is in both a router factor and a pi-economics design");
 });
 
-test("router arms: the unit definition, the left-out line, then E0, Factors, E1, Overlap in that order; malformed arms entries only when there are some", () => {
+test("router arms: the unit definition, the left-out line, then E0, E0b, Factors, E1, Overlap in that order; malformed arms entries only when there are some", () => {
   const empty = routerArms({ meter: [], outcomes: [], assignments: [], guards: [] });
   const text = renderRouterArms({ ...empty, leftOut: { armsDisagree: 2, forced: 3, forcedCost: 4.5, malformedArms: 0, malformedSpawnArms: 0 } });
   const lines = text.split("\n");
@@ -188,7 +188,7 @@ test("router arms: the unit definition, the left-out line, then E0, Factors, E1,
   assert.ok(lines.includes("left out: 2 sessions whose session lines disagree on arms, 3 forced spawns (4.50 $)"));
   assert.ok(!text.includes("arms entries malformed"));
   const heads = lines.filter((l) => l.startsWith("### "));
-  assert.deepEqual(heads, ["### E0 (cloud-only reference)", "### Factors", "### E1 re-prefill (local requests)", "### Overlap with pi-economics designs (R24)"]);
+  assert.deepEqual(heads, ["### E0 (cloud-only reference)", "### E0b (triggered task chains)", "### Factors", "### E1 re-prefill (local requests)", "### Overlap with pi-economics designs (R24)"]);
   assert.ok(!text.includes("profile switched"));
   const switched = renderRouterArms({ ...empty, switched: [{ session: "s1", profiles: ["cloud-first", "local-first"] }, { session: "s2", profiles: ["local-first", "cloud-first", "local-first"] }] }).split("\n");
   assert.ok(switched.includes("routing profile switched in 2 sessions (kept in the profile and arms of their session line; no stratum rule yet): s1 cloud-first → local-first; s2 local-first → cloud-first → local-first"));

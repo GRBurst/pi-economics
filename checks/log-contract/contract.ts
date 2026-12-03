@@ -585,7 +585,12 @@ else {
     const cells = Object.fromEntries((out.routerQuality?.byArm ?? []).map((r: any) => [r.arm, [r.reviewRuns, r.branches, r.mergedFirst?.k]]));
     if (JSON.stringify([cells["E3=opus"], cells["E3=sonnet"], out.routerQuality?.e3?.branches]) !== JSON.stringify([[1, 1, 0], [1, 1, 1], 2]))
       failures.push(`report: Router quality's E3 cells [review runs, branches, merged first] are ${JSON.stringify([cells["E3=opus"], cells["E3=sonnet"]])} and ${out.routerQuality?.e3?.branches} branches joined, not [[1,1,0],[1,1,1]] and 2`);
+    // PE-3 (T21b): E0 v2's units, among them contract-e0v2's triggered spawn and contract-e0v2-r's refused one (both drawn cloud-only)
+    const e0b = out.routerArms?.e0v2;
+    if (!(e0b?.units >= 2 && e0b?.gate?.cloudOnly >= 2 && e0b?.refused >= 1))
+      failures.push(`report: E0b counts ${e0b?.units} unit(s), ${e0b?.gate?.cloudOnly} cloud-only, ${e0b?.refused} refused, not ≥ 2, ≥ 2 and ≥ 1 (${E0B}, ${E0BR})`);
   }
+  if (!text.includes("\n### E0b (triggered task chains)\n")) failures.push("report: no subsection \"### E0b (triggered task chains)\" (PE-3)");
   if (!text.includes("\n### Warming by state\n")) failures.push("report: no subsection \"### Warming by state\" (CW R13)");
   for (const h of ["## Budget", "## Fleet", "## Cache", "## Levers", "## Experiments", "## Router", "## Guards", "## Data quality"]) {
     const at = text.indexOf(`\n${h}\n`);

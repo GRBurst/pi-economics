@@ -2,7 +2,7 @@
 // log, costs and tasks from the period (a session begun before `since` is a unit), E1 from the whole meter plus the period.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analyse, type Logs } from "../core/analyse.ts";
+import { analyse, renderRouterArms, type Logs } from "../core/analyse.ts";
 import { type Plans } from "../core/plans.ts";
 import { iso, MIN, T0, turn } from "./world.ts";
 import { plainViolations } from "./plain.ts";
@@ -175,4 +175,19 @@ test("routerArms (PE-3): an E0 v2 session's E0b spawn is in no factor table, its
   assert.ok(!a.routerArms.factors.tables.some((t) => t.factor === "E0b"), "pi-economics: E0b has no factor table");
   assert.deepEqual(a.routerArms.e0, base.routerArms.e0, "pi-economics: an E0 v2 session is outside E0, never a contradiction");
   assert.ok(!a.routerQuality.byArm.some((r) => r.arm.startsWith("E0b=")), "pi-economics: Router quality › By arm has no E0b row");
+});
+
+test("routerArms.e0v2 (PE-3): E0 v2's units of the period, rendered as `### E0b (triggered task chains)` after `### E0`, before `### Factors`", () => {
+  const all = logs();
+  all.outcomes.push(session("v2", 8, [], { routerVersion: "0.5.0", cloudOnlyShare: 0.5, arms: undefined }),
+    spawn("tb", "kb", "v2", 13, { arms: ["E0b=cloud-only"], planned: "qwen-local", localUp: true, triggered: true, estTokens: 900 }), verdict("tb", 21),
+    { v: 2, ts: at(15), event: "refuse", taskId: "tr", kind: "implement", importance: "normal", ability: "write", sessionId: "v2", reason: "no-member-up",
+      planned: "qwen-local", localUp: true, triggered: true, estTokens: 400, arms: ["E0b=as-used"] });
+  all.meter.push(turn("v2", T0 + 8 * MIN, { costUsd: 1 }), turn("kb", T0 + 13 * MIN, { costUsd: 2, parentSessionId: "v2" }));
+  const r = analyse(all, period).routerArms;
+  assert.deepEqual([r.e0v2.units, r.e0v2.gate, r.e0v2.refused], [2, { met: false, cloudOnly: 1, asUsed: 1 }, 1], "pi-economics: the period's E0b units");
+  assert.deepEqual(r.e0v2.availability.map((a) => [a.routed, a.plannedLocal, a.triggered]), [[2, 2, 2]], "pi-economics: availability over the period's routed lines");
+  const lines = renderRouterArms(r).split("\n"), i = (h: string) => lines.indexOf(h);
+  assert.ok(i("### E0 (cloud-only reference)") >= 0 && i("### E0 (cloud-only reference)") < i("### E0b (triggered task chains)") && i("### E0b (triggered task chains)") < i("### Factors"),
+    "pi-economics: ### E0b (triggered task chains) after ### E0, before ### Factors");
 });
