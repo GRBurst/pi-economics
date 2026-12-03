@@ -351,6 +351,10 @@ ends after the last request extends them).
 | `outcome` | `resumed` \| `cancelled` | end | |
 | `reason` | string | skip; end when cancelled | skip: `beyond-max-wait`, `no-reset`, `loop`; cancel: `abort`, `model-switch`, `shutdown`, `command`, `superseded` |
 
+A wait resumed after a pi restart (quota-wait's `resumeAfterRestart`) shows as the old wait's start without an end (counted
+as interrupted, its time before the restart untimed) and a new wait, another `waitId`, with `source: "restart-record"` (its
+`waitedMs` 0 when the reset had passed by then).
+
 A child's wait of the 5-hour window (start and end) and a main session's skip of a 7-day window too far away:
 
 ```jsonl
