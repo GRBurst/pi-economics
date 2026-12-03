@@ -384,6 +384,14 @@ const LF = "contract-lf";
   write(LINE.ladder!({ reason: "check", trip: undefined }));
   write(LINE.quota!({ kind: "threshold", outcome: undefined, resetAt: new Date(clock.t + 3_600_000).toISOString() }));
   write(LINE.quota!({ source: "quota-wait", kind: "end", window: undefined, utilization: undefined, outcome: undefined, waitedMs: 5000, name: "s-qw" }));
+  // the writers' "" defaults (D18; review n2): a contact whose member has no routed model and a spawn forced to a non-member model
+  // (policy.ts), a merge-queue lock whose node is gone, a refuse line whose main is unknown; a queued contact (no deciding window)
+  // and quota-wait's skip (no window)
+  write(LINE.contact!({ member: "", model: "" }));
+  write(LINE.mqueue!({ branch: "", outcome: "aborted" }));
+  write(LINE.refuse!({ sessionId: "" }));
+  write(LINE.quota!({ kind: "fallback", outcome: "queue", window: undefined, utilization: undefined }));
+  write(LINE.quota!({ source: "quota-wait", kind: "skip", window: undefined, utilization: undefined, outcome: undefined, name: "s-qw" }));
   clock.t = Math.max(clock.t, lf.clock.t);
 }
 
