@@ -295,3 +295,31 @@ test("an assigned child not yet listed is a child (R6)", () => {
   const s = setupRet({}, running(), { c9: "main" });
   assert.equal(s.decide("c9", false), undefined, "pi-economics: c9 is a child that awaits nothing, not a main with a running child");
 });
+
+// --- CW.T7: a retention counts only on the provider it was observed on (R1, review I1) ---
+const on = (provider: string): Model => ({ ...ANTHROPIC, provider });
+
+test("retention is per provider", () => {
+  const s = setupRet({ mainCacheTtl: "1h" }, running());
+  s.request("main", breakpoint(), on("anthropic"));
+  assert.deepEqual(s.decide("main", true, on("b")), { action: "warm" }, "pi-economics: after a switch to b the 1 h seen on anthropic does not count");
+  assert.deepEqual(s.decide("main", true, on("anthropic")), { action: "stop" }, "pi-economics: back on anthropic it counts again");
+});
+
+test("a request without a model records no retention", () => {
+  const s = setupRet({ mainCacheTtl: "1h" }, running());
+  s.f.call("before_provider_request", { payload: breakpoint() }, fakeCtx("main"));
+  assert.deepEqual(s.decide("main", true), { action: "warm" }, "pi-economics: no provider, no record");
+});
+
+test("retention per provider (property P9): after 1h on A, a decision on B equals a session's without requests", () => {
+  const P = ["anthropic", "b", "c"];
+  for (const A of P)
+    for (const B of P.filter((x) => x !== A))
+      for (const idle of [true, false]) {
+        const s = setupRet({ mainCacheTtl: "1h" }, running());
+        s.request("main", breakpoint(), on(A));
+        const fresh = setupRet({ mainCacheTtl: "1h" }, running());
+        assert.deepEqual(s.decide("main", idle, on(B)), fresh.decide("main", idle, on(B)), `pi-economics: P9 A=${A} B=${B} idle=${idle}`);
+      }
+});

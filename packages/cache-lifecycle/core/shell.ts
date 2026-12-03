@@ -123,9 +123,13 @@ export function install(pi: PiLike, deps: Deps) {
     });
   };
   // R1: the cache lifetime the session's last request carried as this extension sent it (its own 1h, or a payload that
-  // already had it). Before any request it is 5m (today's rule), never the setting: a provider may take no breakpoints.
-  const retention = new Map<string, Retention>();
-  const retentionOf = (sid: string): Retention => retention.get(sid) ?? "5m";
+  // already had it), on the provider it went to. Before any request and on another provider it is 5m (today's rule), never
+  // the setting: a provider may take no breakpoints.
+  const retention = new Map<string, { ttl: Retention; provider: string }>();
+  const retentionOf = (sid: string, provider: string | undefined): Retention => {
+    const o = retention.get(sid);
+    return o !== undefined && provider !== undefined && o.provider === provider ? o.ttl : "5m";
+  };
   pi.on("cache_warming_decision", (e, ctx) => {
     const a = api();
     const sid = ctx.sessionManager.getSessionId();
@@ -140,7 +144,7 @@ export function install(pi: PiLike, deps: Deps) {
       runningChildren: children.filter((x) => x.state === "running").length,
       awaitingReply: self !== undefined && awaiting.has(self.name),
       finished: self?.state === "paused",
-      retention: retentionOf(sid),
+      retention: retentionOf(sid, ctx.model?.provider),
       phase: phaseOf(e, ctx),
     });
     return d.action && { action: d.action };
@@ -184,7 +188,8 @@ export function install(pi: PiLike, deps: Deps) {
     const sid = ctx.sessionManager.getSessionId();
     const out = ttlFor(sid) === "1h" ? applyTtl(e.payload, "1h") : undefined;
     const seen = ttlOfPayload(out ?? e.payload);
-    if (seen) retention.set(sid, seen); // no breakpoint (a summary request): unchanged
+    const provider = ctx.model?.provider;
+    if (seen && typeof provider === "string") retention.set(sid, { ttl: seen, provider }); // no breakpoint (a summary request): unchanged
     return out;
   });
 
