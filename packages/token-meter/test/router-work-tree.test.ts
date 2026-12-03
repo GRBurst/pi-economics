@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { workTreeOf } from "../core/analyse/work-tree.ts";
-import { renderRouterQuality, renderWorkTree } from "../core/analyse/render-router.ts";
+import { renderLfEvents, renderRouterQuality, renderWorkTree } from "../core/analyse/render-router.ts";
 import { routerQuality } from "../core/analyse/router-quality.ts";
 import { linksOf } from "../core/analyse/router-links.ts";
 import { snapshots, treeOf } from "../core/analyse/router-sessions.ts";
@@ -59,9 +59,9 @@ test("work tree: renders the counts; a period without its lines says so, never w
   ]);
 });
 
-test("work tree: routerQuality counts the period's lines; renderRouterQuality ends with the subsection", () => {
+test("work tree: routerQuality counts the period's lines; renderRouterQuality holds the subsection before Local-first events (PE-3)", () => {
   const ls = [node("a", "started"), split("r", "estimate"), { v: 2, ts: at(), event: "review", taskId: "rv-1", role: "merge", outcome: "approve", attempt: 1 }];
   const q = routerQuality(ls, [], snapshots(ls), linksOf(ls, treeOf([], ls)));
   assert.deepEqual([q.workTree.nodes, q.workTree.splits, q.reviews.length], [1, 1, 1]);
-  assert.ok(renderRouterQuality(q).endsWith(`\n\n${renderWorkTree(q.workTree)}`));
+  assert.ok(renderRouterQuality(q).endsWith(`\n\n${renderWorkTree(q.workTree)}\n\n${renderLfEvents(q.lfEvents)}`));
 });

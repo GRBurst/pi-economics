@@ -6,6 +6,7 @@ import { type linksOf } from "./router-links.ts";
 import { parseArms, type Snapshots } from "./router-sessions.ts";
 import { push } from "./logs.ts";
 import { workTreeOf, type WorkTree } from "./work-tree.ts";
+import { lfEventsOf, type LfEvents } from "./lf-events.ts";
 import { mergeUnitKey, REVIEW_UNIT_FACTORS, reviewUnitKey } from "./review-unit.ts";
 
 /** `binding`: the line's `binding` (router 0.4.0, local-first): `binding`, `advisory` (its revise does not stop the merge), `–` not logged.
@@ -95,6 +96,7 @@ export type RouterQuality = {
   reverts: { byRepo: RevertCounts[]; rate: Prop; notOnTarget: number; notMeasurable: Record<"no base" | "repository not configured" | "commits unknown" | "not on target" | "unknown", number> };
   byArm: ArmQuality[]; attribution: Attribution;
   /** The work tree's lines of local-first sessions (router 0.4.0, PE-2), counted. */ workTree: WorkTree;
+  /** Router 0.5.0's local-first lines, counted (PE-3). */ lfEvents: LfEvents;
   e3: E3Units;
 };
 
@@ -212,7 +214,7 @@ export function routerQuality(outcomes: readonly any[], reverts: RevertRow[], sn
   }
   const clean = reverts.filter((r) => r.status === "clean").length, reverted = reverts.filter((r) => r.status === "reverted").length;
   return {
-    reviews: rows, inconsistent, merges: mergesOf(outcomes, all), attribution, workTree: workTreeOf(outcomes), e3: e3n,
+    reviews: rows, inconsistent, merges: mergesOf(outcomes, all), attribution, workTree: workTreeOf(outcomes), lfEvents: lfEventsOf(outcomes), e3: e3n,
     reverts: { byRepo: [...byRepo.values()].sort((a, b) => cmp(a.repo, b.repo) || cmp(a.repoId, b.repoId)), rate: wilson(reverted, reverted + clean), notOnTarget: notMeasurable["not on target"], notMeasurable },
     byArm: [...cells].sort(([a], [b]) => cmp(a, b)).map(([arm, c]) => ({ arm, reviewRuns: c.runs, firstApprove: wilson(c.approved, c.runs), branches: c.branches, mergedFirst: wilson(c.mergedFirst, c.branches), reverted: wilson(c.reverted, c.reverted + c.clean), heuristic: c.h })),
   };

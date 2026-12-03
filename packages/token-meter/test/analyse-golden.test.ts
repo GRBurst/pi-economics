@@ -280,13 +280,14 @@ test("PA1-10: `## Router arms` follows the Router section and precedes Guards; i
   assert.equal(body[3], "left out: 0 sessions whose session lines disagree on arms, 0 forced spawns (0.00 $)");
 });
 
-test("PA2-8: `## Router quality` follows `## Router arms` and precedes Guards; its five subsections are empty-state lines without merge-gate or work-tree lines (PE-2: Work tree)", () => {
+test("PA2-8: `## Router quality` follows `## Router arms` and precedes Guards; its six subsections are empty-state lines without merge-gate, work-tree or local-first lines (PE-2: Work tree; PE-3: Local-first events)", () => {
   const text = renderAnalysis(a, GENERATED), at = text.indexOf("\n## Router quality\n");
   assert.ok(at > text.indexOf("\n## Router arms\n") && at < text.indexOf("\n## Guards\n"));
   const body = text.slice(at, text.indexOf("\n## Guards\n")).split("\n");
-  assert.deepEqual(body.filter((l) => l.startsWith("### ")), ["### Reviews", "### Merges", "### Reverts within 7 days", "### By arm", "### Work tree"]);
+  assert.deepEqual(body.filter((l) => l.startsWith("### ")), ["### Reviews", "### Merges", "### Reverts within 7 days", "### By arm", "### Work tree", "### Local-first events"]);
   assert.ok(body.includes("no reviews in the period") && body.includes("no merged lines in the period"));
   assert.ok(body.includes("no node, split or crossing lines in the period (local-first, router ≥ 0.4.0)"));
+  assert.ok(body.includes("no contact, ladder, lqueue, mqueue, quota or hint lines in the period (local-first, router ≥ 0.5.0)"));
 });
 
 test("M4: money carries its label — API-eq $ for list prices, cash $ for what is charged, est. points for the calibrated quota", () => {
@@ -319,11 +320,12 @@ test("golden budget-untimed: untimed v1 local lines have no cost, no currency ro
 // PE-3 (router 0.5.0): its new events change no part of the report but the subsections that count them (P4a). The lines are added
 // to goldenLogs() inside its outcome span, their taskIds and nodes the fixture's spawn names (collisions on purpose), their
 // sessionIds its main sessions; a reader that takes them shows as a difference outside OWN.
-/** Subsections and JSON keys that count 0.5.0 lines by design; everything else must not move. T15 and T21b add to them. */
+/** Subsections and JSON keys that count 0.5.0 lines by design; everything else must not move. T21b adds to them. */
 // "### Factors" lists every factor some line names (PA-1): the refuse lines carry E0b arms, so E0b shows as "not analysed yet" (Group D
 // analyses it); the count is the intended effect of 0.5.0 lines there.
-const OWN: string[] = ["Factors"];
-const OWN_KEYS: string[][] = [["routerArms", "factors", "notAnalysed"]];
+// "### Local-first events" (T15) counts them.
+const OWN: string[] = ["Factors", "Local-first events"];
+const OWN_KEYS: string[][] = [["routerArms", "factors", "notAnalysed"], ["routerQuality", "lfEvents"]];
 /** Data quality counts every outcome line (core/analyse/quality.ts: lines and schema versions per log): normalised, nothing else (M1). */
 const normQuality = (q: any) => ({ ...q, logs: q.logs.map((l: any) => (l.log === "outcomes" ? { ...l, lines: "N", versions: "V" } : l)) });
 const norm = (text: string) => text.split("\n").map((l) => (l.startsWith("| outcomes | ") ? l.split(" | ").map((c, i) => (i === 1 ? "N" : i === 4 ? "V |" : c)).join(" | ") : l)).join("\n");

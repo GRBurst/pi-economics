@@ -210,6 +210,7 @@ const qLines = [
   rvw("rv-7", 50, { role: "steer", outcome: "invalid" }), rvw("rv-8", 51, { role: "spot", outcome: "approve" }),
   mrg("a", 20, { sessionId: "s-main" }), mrg("b", 21, { arms: ["E2=small"] }), mrg("c", 22, { outcome: "revise", reviewId: "rv-4" }), mrg("c", 23, { reviewId: "rv-4" }),
   mrg("d", 24, { outcome: "refused", reason: "size" }), mrg("e", 25, { outcome: "refused", reason: "dirty" }), mrg("e", 26, { outcome: "failed", reason: "git" }),
+  ...Object.values(pe3Base(iso(at(40)), "s-main", "t9", "r.a")), // PE-3: one line per event router 0.5.0 added (Local-first events)
 ];
 const qReverts = [
   rvt("a", 20, "reverted"), rvt("b", 21, "clean"), rvt("c", 23, "pending"), rvt("p", 5, "clean", "app", "bbbbbbbbbbbb"), rvt("q", 6, "no base", "app", ""),
@@ -228,12 +229,13 @@ test("quality: review rows say whether the verdict binds; attempts ≥ 2 are ret
   assert.ok(lines.some((l) => l.startsWith("| merge | advisory | 2 | 1 | 1 | 1 |")));
 });
 
-test("quality: an empty period is five empty-state lines that do not start with `_no `", () => {
+test("quality: an empty period is six empty-state lines that do not start with `_no `", () => {
   const text = renderRouterQuality(qualityOf([], []));
   for (const l of ["no reviews in the period", "no merge requests in the period", "no merged lines in the period", "no line with arms in the period",
-    "no node, split or crossing lines in the period (local-first, router ≥ 0.4.0)"]) assert.ok(text.split("\n").includes(l), l);
+    "no node, split or crossing lines in the period (local-first, router ≥ 0.4.0)",
+    "no contact, ladder, lqueue, mqueue, quota or hint lines in the period (local-first, router ≥ 0.5.0)"]) assert.ok(text.split("\n").includes(l), l);
   assert.ok(!text.includes("\n_no "));
-  assert.deepEqual(text.split("\n").filter((l) => l.startsWith("### ")), ["### Reviews", "### Merges", "### Reverts within 7 days", "### By arm", "### Work tree"]);
+  assert.deepEqual(text.split("\n").filter((l) => l.startsWith("### ")), ["### Reviews", "### Merges", "### Reverts within 7 days", "### By arm", "### Work tree", "### Local-first events"]);
 });
 
 test("quality: when no line is attributable the footer still says how many were not (0.3.0 logs)", () => {
@@ -254,6 +256,7 @@ test("quality: the revert line, the gaps line and the attribution footer carry t
 
 // ---- M6: the whole `## Router arms` body from log lines (outcome and meter lines through analyse), not from hand-made units
 import { analyse } from "../core/analyse.ts";
+import { pe3Base } from "./pe3-lines.ts";
 import { turn } from "./world.ts";
 
 const lAt = (m: number) => iso(T0 + m * MIN);

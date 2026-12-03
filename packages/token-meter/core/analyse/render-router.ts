@@ -9,6 +9,7 @@ import { type RouterArms } from "./router-section.ts";
 import { type RouterQuality } from "./router-quality.ts";
 import { REVIEW_UNIT_FACTORS } from "./review-unit.ts";
 import { type WorkTree } from "./work-tree.ts";
+import { type LfEvents } from "./lf-events.ts";
 import { ci, f2, pc, table } from "./fmt.ts";
 
 const num = (n: number): string => (Number.isFinite(n) ? String(n) : "–");
@@ -163,7 +164,23 @@ export function renderWorkTree(t: WorkTree): string {
     `splits ${t.splits} (reason: ${counts(t.byReason)})`, `size crossings ${t.crossings} (stage ${stages}; split plans above planLines: ${t.planSplits})`].join("\n");
 }
 
+/** Router 0.5.0's local-first lines, counted (PE-3): counts only, no rates, costs or waits. */
+export function renderLfEvents(e: LfEvents): string {
+  const head = "### Local-first events";
+  if (!e.contacts.n && !e.ladder.n && !e.lqueue.n && !e.mqueue.n && !e.quota.n && !e.hints.n)
+    return `${head}\n\nno contact, ladder, lqueue, mqueue, quota or hint lines in the period (local-first, router ≥ 0.5.0)`;
+  return [head, "",
+    `contacts ${e.contacts.n} on ${e.contacts.nodes} node(s) (kind: ${counts(e.contacts.byKind)}; shape: ${counts(e.contacts.byShape)}; outcome: ${counts(e.contacts.byOutcome)})`,
+    `ladder steps ${e.ladder.n} on ${e.ladder.nodes} node(s) (step: ${counts(e.ladder.byStep)}; reason: ${counts(e.ladder.byReason)}; trip: ${counts(e.ladder.byTrip)}; outcome: ${counts(e.ladder.byOutcome)})`,
+    `local-queue waits ${e.lqueue.n} (waiter: ${counts(e.lqueue.byWaiter)}; outcome: ${counts(e.lqueue.byOutcome)})`,
+    `merge-queue turns ${e.mqueue.n} (outcome: ${counts(e.mqueue.byOutcome)}; re-reviews ${e.mqueue.rereview})`,
+    `router quota lines ${e.quota.n} (source: ${counts(e.quota.bySource)}; kind: ${counts(e.quota.byKind)}; fallback outcome: ${counts(e.quota.fallbacks)}); quota-wait's own lines: Budget › Quota waits`,
+    `hints ${e.hints.n} (trip: ${counts(e.hints.byTrip)}; stage: ${counts(e.hints.byStage)})`,
+    `reviews: re-reviews ${e.reviews.rereview}; spot-checks by sample: ${counts(e.reviews.spotBySample)}; batch reviews ${e.reviews.batches} covering ${e.reviews.batchLeaves} leaves`,
+  ].join("\n");
+}
+
 /** The body of `## Router quality`. */
 export function renderRouterQuality(q: RouterQuality): string {
-  return [renderReviews(q), renderMerges(q), renderReverts(q), renderByArm(q), renderWorkTree(q.workTree)].join("\n\n");
+  return [renderReviews(q), renderMerges(q), renderReverts(q), renderByArm(q), renderWorkTree(q.workTree), renderLfEvents(q.lfEvents)].join("\n\n");
 }

@@ -148,6 +148,14 @@ test("routerQuality: without repos every merged line is `repository not configur
   assert.deepEqual([early.reverted, early.pending], [1, 0], "a revert found before the window closes is final, with or without asOf");
 });
 
+test("routerQuality.lfEvents (PE-3): router 0.5.0's local-first lines of the period, counted", () => {
+  const l = qualityLogs(), contact = { v: 2, ts: at(54), event: "contact", taskId: "r.a", node: "r.a", kind: "review", shape: "bounded", member: "opus", model: "m",
+    class: "standard", tier: "standard", round: 1, durationMs: MIN, outcome: "approve", sessionId: "au1" };
+  const early = { ...contact, ts: at(-60 * 24 * 3) };
+  const q = analyse({ ...l, outcomes: [...l.outcomes, early, contact] }, period).routerQuality;
+  assert.deepEqual([q.lfEvents.sessions, q.lfEvents.contacts.n, q.lfEvents.contacts.byKind], [1, 1, { review: 1 }], "the line three days before the period is not counted");
+});
+
 test("routerQuality (P-g): plain data, no path; no log is empty sections", () => {
   assert.deepEqual(plainViolations(analyse(qualityLogs(), period).routerQuality), []);
   const q = analyse({ meter: [], outcomes: [], assignments: [], guards: [] }).routerQuality;

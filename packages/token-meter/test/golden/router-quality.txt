@@ -48,3 +48,13 @@ _Intervals count lines as independent; lines cluster in sessions._
 ### Work tree
 
 no node, split or crossing lines in the period (local-first, router ≥ 0.4.0)
+
+### Local-first events
+
+contacts 1 on 1 node(s) (kind: review 1; shape: bounded 1; outcome: approve 1)
+ladder steps 1 on 1 node(s) (step: retry-xhigh 1; reason: breaker 1; trip: turns 1; outcome: started 1)
+local-queue waits 1 (waiter: main 1; outcome: granted 1)
+merge-queue turns 1 (outcome: merged 1; re-reviews 0)
+router quota lines 1 (source: headers 1; kind: fallback 1; fallback outcome: deny 1); quota-wait's own lines: Budget › Quota waits
+hints 0 (trip: –; stage: –)
+reviews: re-reviews 0; spot-checks by sample: –; batch reviews 0 covering 0 leaves
