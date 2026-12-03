@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { isNonRequestKind } from "../../token-meter/core/kinds.ts";
 
 export type Metrics = {
 	req: number; errors: number; input: number; cacheRead: number; cacheWrite: number; output: number;
@@ -73,7 +74,7 @@ export function meterMetrics(agentDir: string): MeterMetrics {
 				if (o.parentSessionId === undefined && typeof o.sessionId === "string" && o.levers && typeof o.levers === "object") last.set(o.sessionId, o.levers);
 				continue;
 			}
-			if (o.kind === "quota-wait") continue; // a wait, no request (quota-wait spec R30)
+			if (isNonRequestKind(o.kind)) continue; // no request: a quota-wait line (quota-wait spec R30) or another kind of token-meter's list
 			m.requests++;
 			if (typeof o.costUsd === "number") m.costUsd += o.costUsd;
 			if (o.kind === "compaction") m.compactions++;

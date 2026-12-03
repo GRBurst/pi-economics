@@ -2,6 +2,7 @@
 
 import { type Plans } from "../plans.ts";
 import { type RepoHistory } from "./reverts.ts";
+import { isNonRequestKind } from "../kinds.ts";
 
 export type LogName = "meter" | "outcomes" | "assignments" | "guards";
 export type FileInfo = { log: LogName; file: string; lines: number; unparsable: number };
@@ -29,9 +30,9 @@ export const versionOf = (l: any): number => (Number.isInteger(l?.v) ? l.v : 0);
 
 export const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 export const isLine = (l: any): boolean => !!l && typeof l.ts === "string" && !Number.isNaN(Date.parse(l.ts));
-/** A meter line of a request (turn, warming, nested, compaction): every line but a levers line (design §5.3), which only records
- * settings, and a quota-wait line (quota-wait spec R30), which records a wait. */
-export const isRequestLine = (l: any): boolean => l?.kind !== "levers" && l?.kind !== "quota-wait";
+/** A meter line of a request (turn, warming, nested, compaction): every line but those of a kind in NON_REQUEST_KINDS (../kinds.ts):
+ * a levers line (design §5.3) only records settings, a quota-wait line (quota-wait spec R30) a wait. */
+export const isRequestLine = (l: any): boolean => !isNonRequestKind(l?.kind);
 export const byTs = (a: any, b: any): number => Date.parse(a.ts) - Date.parse(b.ts);
 export const sum = (xs: number[]): number => xs.reduce((s, x) => s + x, 0);
 export const countBy = <T>(xs: T[], key: (x: T) => string): Record<string, number> => xs.reduce((m, x) => ((m[key(x)] = (m[key(x)] ?? 0) + 1), m), {} as Record<string, number>);

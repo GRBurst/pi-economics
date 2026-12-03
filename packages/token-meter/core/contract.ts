@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import type { LogName, Logs } from "./analyse.ts";
 import { leverViolations, type LeverState } from "./levers.ts";
+import { isNonRequestKind } from "./kinds.ts";
 
 export type Problem = { log: LogName; field: string; why: string; count: number; example: string };
 
@@ -64,7 +65,8 @@ const versioned: Rule = { field: "v", why: "schema version, an integer when pres
 const isLevers = (l: any) => l.kind === "levers";
 /** Quota-wait lines (quota-wait design §6.3, their own `v: 1`) record a wait, no request: the request rules skip them too. */
 const isQuotaWait = (l: any) => l.kind === "quota-wait";
-const requests = (rules: Rule[]): Rule[] => rules.map((r) => ({ ...r, when: (l) => !isLevers(l) && !isQuotaWait(l) && (!r.when || r.when(l)) }));
+/** The request rules skip every line of a non-request kind (kinds.ts: levers, quota-wait, …). */
+const requests = (rules: Rule[]): Rule[] => rules.map((r) => ({ ...r, when: (l) => !isNonRequestKind(l.kind) && (!r.when || r.when(l)) }));
 const phase = (...ps: string[]) => (l: any) => isQuotaWait(l) && ps.includes(l.phase);
 const QW_WINDOW = oneOf("5h", "7d");
 const QUOTA_WAIT: Rule[] = [
