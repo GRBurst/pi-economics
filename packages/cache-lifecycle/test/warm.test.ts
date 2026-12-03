@@ -1,27 +1,35 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decideWarm, type WarmInput } from "../core/warm.ts";
+import { decideWarm, type WarmDecision, type WarmInput } from "../core/warm.ts";
 
 const MIN = 60_000;
-const base: WarmInput = { role: "main", runningChildren: 0, awaitingReply: false, finished: false };
+const base: WarmInput = { policy: "orchestrator-aware", actor: true, quotaWait: false, role: "main", runningChildren: 0, awaitingReply: false, finished: false };
 
-// [label, overrides, expected]; undefined = defer to pi's native rule
-const table: Array<[string, Partial<WarmInput>, "warm" | "stop" | undefined]> = [
-  ["main, no children: native", {}, undefined],
-  ["main, children running: warm", { runningChildren: 2 }, "warm"],
-  ["main, awaitingReply alone is not a reason", { awaitingReply: true }, undefined],
-  ["child, not awaiting: native", { role: "child" }, undefined],
-  ["child, awaiting a reply: warm", { role: "child", awaitingReply: true }, "warm"],
-  ["child, runningChildren alone is not a reason", { role: "child", runningChildren: 3 }, undefined],
-  ["finished main: stop", { finished: true }, "stop"],
-  ["finished beats running children", { finished: true, runningChildren: 1 }, "stop"],
-  ["finished child beats awaiting", { role: "child", awaitingReply: true, finished: true }, "stop"],
+// [label, overrides, expected]; action undefined = defer to pi's native rule
+const table: Array<[string, Partial<WarmInput>, WarmDecision]> = [
+  ["main, no children: native", {}, { action: undefined, reason: "none" }],
+  ["main, children running: warm", { runningChildren: 2 }, { action: "warm", reason: "running-children" }],
+  ["main, awaitingReply alone is not a reason", { awaitingReply: true }, { action: undefined, reason: "none" }],
+  ["child, not awaiting: native", { role: "child" }, { action: undefined, reason: "none" }],
+  ["child, awaiting a reply: warm", { role: "child", awaitingReply: true }, { action: "warm", reason: "awaiting-reply" }],
+  ["child, runningChildren alone is not a reason", { role: "child", runningChildren: 3 }, { action: undefined, reason: "none" }],
+  ["finished main: stop", { finished: true }, { action: "stop", reason: "finished" }],
+  ["finished beats running children", { finished: true, runningChildren: 1 }, { action: "stop", reason: "finished" }],
+  ["finished child beats awaiting", { role: "child", awaitingReply: true, finished: true }, { action: "stop", reason: "finished" }],
+  // QW5.T6's early return in the shell, now in the core (R3a, c, d)
+  ["quota wait of the provider: defer", { quotaWait: true, runningChildren: 2 }, { action: undefined, reason: "quota-wait" }],
+  ["quota wait beats finished", { quotaWait: true, finished: true }, { action: undefined, reason: "quota-wait" }],
+  ["native policy: defer", { policy: "native", runningChildren: 2 }, { action: undefined, reason: "native-policy" }],
+  ["native policy beats finished", { policy: "native", finished: true }, { action: undefined, reason: "native-policy" }],
+  ["quota wait beats native policy", { quotaWait: true, policy: "native" }, { action: undefined, reason: "quota-wait" }],
+  ["no actor API: defer", { actor: false, runningChildren: 2 }, { action: undefined, reason: "no-actor" }],
+  ["native policy beats no actor", { actor: false, policy: "native" }, { action: undefined, reason: "native-policy" }],
 ];
 
-for (const [label, over, want] of table) test(`decideWarm: ${label}`, () => assert.equal(decideWarm({ ...base, ...over }), want));
+for (const [label, over, want] of table) test(`decideWarm: ${label}`, () => assert.deepEqual(decideWarm({ ...base, ...over }), want));
 
 // R5 (CW.T1): no extension-side cap; pi's own deadlines (30 min idle, 60 min streaming, from the request start) bind first.
 test("decideWarm: no extension cap: 90 min idle, children running => warm", () => {
   const idle: object = { idleMs: 90 * MIN, capMs: 60 * MIN }; // what the removed cap read: ignored
-  assert.equal(decideWarm({ ...base, runningChildren: 1, ...idle }), "warm", "pi-economics: the time since the last message does not stop warming");
+  assert.deepEqual(decideWarm({ ...base, runningChildren: 1, ...idle }), { action: "warm", reason: "running-children" }, "pi-economics: the time since the last message does not stop warming");
 });

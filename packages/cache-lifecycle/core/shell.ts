@@ -116,18 +116,19 @@ export function install(pi: PiLike, deps: Deps) {
   pi.on("cache_warming_decision", (_e, ctx) => {
     const a = api();
     const sid = ctx.sessionManager.getSessionId();
-    if (!a || waitedOn(ctx.model?.provider) || flag("warmPolicy", sid) === "native") return undefined;
-    track(a);
-    const agents = a.list();
-    const children = agents.filter((x) => x.name !== "main"); // main is not a child (above)
+    if (a) track(a);
+    const children = (a?.list() ?? []).filter((x) => x.name !== "main"); // main is not a child (above)
     const self = children.find((x) => x.sessionId === sid);
-    const action = decideWarm({
+    const d = decideWarm({
+      policy: flag("warmPolicy", sid) as Settings["warmPolicy"],
+      actor: a !== undefined,
+      quotaWait: waitedOn(ctx.model?.provider),
       role: self ? "child" : "main",
       runningChildren: children.filter((x) => x.state === "running").length,
       awaitingReply: self !== undefined && awaiting.has(self.name),
       finished: self?.state === "paused",
     });
-    return action && { action };
+    return d.action && { action: d.action };
   });
 
   // (0.3.3) context_with_system, which pi runs after every `context` handler, whatever the load order: the masks apply
