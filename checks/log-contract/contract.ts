@@ -501,6 +501,14 @@ for (const [sid, level, requests] of [["contract-lf-a", "opus", 2], ["contract-l
     failures.push(`outcomes: ${sid}'s merge lines (${merges.length}) do not end merged, name their node and class, and join a review by reviewId`);
   if (!["started", "merged"].every((o) => lfOf(sid, "node").some((l) => l.outcome === o))) failures.push(`outcomes: ${sid} has no node line started and merged`);
 }
+// PE-3 (router 0.5.0): the merge queue's line per queued request_merge (D119: its outcome is the merge line's), and the review contacts
+// joined to their review lines (P7). lf-a/-b never abort: a request aborted before it queues (rv-lf11 N6) has a merge line and no mqueue line.
+for (const sid of ["contract-lf-a", "contract-lf-b"]) {
+  const m = lfOf(sid, "merge").map((l) => l.outcome), q = lfOf(sid, "mqueue").map((l) => l.outcome);
+  if (JSON.stringify(q) !== JSON.stringify(m)) failures.push(`outcomes: ${sid}'s mqueue outcomes ${JSON.stringify(q)} are not its merges' ${JSON.stringify(m)}`);
+  const reviews = new Set(lfOf(sid, "review").map((l) => l.taskId)), contacts = lfOf(sid, "contact").filter((l) => l.kind === "review");
+  if (!contacts.length || contacts.some((c) => c.reviewId !== undefined && !reviews.has(c.reviewId))) failures.push(`outcomes: ${sid}: a contact line joins no review line (reviewId), or none`);
+}
 if (!lfOf("contract-lf-c", "split").length || !lfOf("contract-lf-c", "node").some((l) => l.outcome === "split")) failures.push("outcomes: contract-lf-c has no split line and node line of its split");
 if (JSON.stringify(lfOf("contract-lf-c", "crossing").map((l) => l.stage)) !== "[80,100]") failures.push("outcomes: contract-lf-c has no crossing lines of stages 80 and 100");
 // PE-3 (router 0.5.0), E0 v2's real path: an E0 v2 session line, a triggered spawn and a refuse line of one E0b arm
