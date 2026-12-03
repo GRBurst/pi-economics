@@ -198,3 +198,48 @@ test("PE-3 the lists of task-router 0.5.0: six events, merge reasons, trips, con
     lacking(snapshot.ENUMS_V2["contact.kind"] ?? [], PE3.kinds)], [[], [], [], []]);
   assert.deepEqual({ unit: snapshot.FACTORS.E0b?.unit, from: snapshot.FACTORS.E0b?.from }, { unit: "chain", from: "0.5.0" });
 });
+
+/** The router's docs/outcome-log.md, *Examples: 0.5.0*: an E0 v2 session with a triggered spawn, an untriggered one and a refuse line;
+ *  an E0 v1 session resumed under 0.5.0 (its share on the session line, the E0 v2 fields on its spawns). */
+const E0V2_EXAMPLES = [
+  { v: 2, ts: "2026-12-03T09:00:00.000Z", event: "session", taskId: "s-main", profile: "cloud-first", mainModel: "anthropic/claude-opus-5-5", startSet: false,
+    routerVersion: "0.5.0", cloudOnlyShare: 0.5 },
+  { v: 2, ts: "2026-12-03T09:01:00.000Z", event: "spawn", taskId: "t1", cardHash: "988975daea7ef376", kind: "implement", workerTier: "haiku", workerEffort: "medium",
+    workerMember: "haiku", workerModel: "anthropic/claude-haiku-5-5", planned: "qwen-local", localUp: true, triggered: true, estTokens: 4200, sessionId: "s-t1",
+    parentSessionId: "s-main", arms: ["E0b=cloud-only"] },
+  { v: 2, ts: "2026-12-03T09:05:00.000Z", event: "spawn", taskId: "t2", cardHash: "74e46dd9f1e7dcc2", kind: "lookup", workerTier: "T1", workerEffort: "high",
+    workerMember: "sonnet", workerModel: "anthropic/claude-sonnet-5-5", planned: "sonnet", triggered: false, estTokens: 900, sessionId: "s-t2", parentSessionId: "s-main" },
+  { v: 2, ts: "2026-12-03T09:20:00.000Z", event: "refuse", taskId: "t3", kind: "implement", importance: "normal", sessionId: "s-main", reason: "no-member-up",
+    ability: "write", planned: "qwen-local", localUp: true, triggered: true, estTokens: 4200, arms: ["E0b=cloud-only"] },
+  { v: 2, ts: "2026-12-02T09:00:00.000Z", event: "session", taskId: "s-main", profile: "cloud-first", mainModel: "anthropic/claude-opus-5-5", startSet: false,
+    localMembers: "off", cloudOnlyShare: 0.1, routerVersion: "0.5.0", arms: ["E0=cloud-only"] },
+];
+
+test("PE-3 e0v2 fields: spawn planned, localUp, triggered, estTokens; session cloudOnlyShare (0 < s ≤ 1); optional, typed", () => {
+  const w = world();
+  w.outcomes.push(...json(E0V2_EXAMPLES));
+  const ps = check(w);
+  assert.deepEqual(ps, [], renderProblems(ps));
+  assert.deepEqual(problemsOf(BASE.spawn!), [], "a spawn without them");
+  assert.deepEqual(problemsOf({ ...BASE.spawn!, triggered: false }), [], "a cloud-only session's spawn whose as-used plan failed: { triggered: false }");
+  for (const [bad, field] of [[{ estTokens: -1 }, "estTokens"], [{ estTokens: 1.5 }, "estTokens"], [{ triggered: "yes" }, "triggered"], [{ localUp: 1 }, "localUp"],
+    [{ planned: "" }, "planned"], [{ planned: 3 }, "planned"]] as const)
+    assert.deepEqual(problemsOf({ ...BASE.spawn!, ...bad }), [`outcomes.${field}`], JSON.stringify(bad));
+  for (const s of [2, 0, -0.1, "0.5"]) assert.deepEqual(problemsOf({ ...SESSION, cloudOnlyShare: s }), ["outcomes.cloudOnlyShare"], `cloudOnlyShare ${s}`);
+  assert.deepEqual(problemsOf({ ...SESSION, cloudOnlyShare: 1 }), [], "cloudOnlyShare 1");
+});
+
+const REQUIRED_REFUSE = ["kind", "importance", "ability", "sessionId", "reason", "triggered", "arms"];
+
+test("PE-3 refuse: an E0b unit without a child; required fields; sessionId may be \"\" (the router's default when the main's id is unknown)", () => {
+  assert.deepEqual(problemsOf(BASE.refuse!), []);
+  assert.deepEqual(problemsOf(without(BASE.refuse!, "planned", "localUp", "estTokens")), [], "no planned: the plan found no member");
+  assert.deepEqual(problemsOf({ ...BASE.refuse!, attemptOf: "t2" }), [], "a re-spawn of a chain");
+  for (const f of REQUIRED_REFUSE) assert.deepEqual(problemsOf(without(BASE.refuse!, f)), [`outcomes.${f}`], `refuse without ${f}`);
+  // D18: core/shell.ts:177 writes sessionId: mainSid ?? "" (router follow-up: its doc row says so since 7008799)
+  assert.deepEqual(problemsOf({ ...BASE.refuse!, sessionId: "" }), [], "sessionId \"\"");
+  for (const [bad, field] of [[{ sessionId: 3 }, "sessionId"], [{ parentSessionId: "s-x" }, "parentSessionId"], [{ workerTier: "T2" }, "workerTier"],
+    [{ reason: "x" }, "reason"], [{ triggered: "yes" }, "triggered"], [{ estTokens: -1 }, "estTokens"], [{ kind: "" }, "kind"], [{ importance: "" }, "importance"],
+    [{ ability: "" }, "ability"], [{ attemptOf: "" }, "attemptOf"], [{ arms: ["E0b=x"] }, "arms"]] as const)
+    assert.deepEqual(problemsOf({ ...BASE.refuse!, ...bad }), [`outcomes.${field}`], JSON.stringify(bad));
+});

@@ -23,6 +23,8 @@ const sha = (v: unknown) => typeof v === "string" && /^[0-9a-f]{7,64}$/.test(v);
 const num0 = (v: unknown) => numb(v) && (v as number) >= 0;
 const present = (v: unknown) => v !== undefined && v !== null;
 const strs = (v: unknown) => Array.isArray(v) && v.every(str);
+/** A string, `""` allowed: the router writes `""` when it does not know the value (as `session.mainModel`; PE-3, D18). */
+const s0 = (v: unknown) => typeof v === "string";
 
 /** A factor of the router's registry (its core/strategy/arms.ts `FACTORS`): the unit drawn, the levels (the first is the
  *  default), the first release that runs it. */
@@ -164,6 +166,13 @@ const OUTCOMES: Rule[] = [
   ...optional({ node: str }, "merge: the node merged (router 0.4.0)", (l) => l.event === "merge"),
   ...optional({ sessionId: str }, "the main session's id (router 0.4.0)",
     (l) => ["review", "merge", "plan", "gatebypass", "node", "split", "crossing"].includes(l.event)),
+  // task-router 0.5.0 (PE-3). E0 v2 (outcome-log ¤): the counterfactual and the estimate on a routed spawn, the share on a session
+  // line; a spawn refused after its E0b level applied (taskId = the task, sessionId = the main session's, "" when unknown; no child).
+  ...optional({ planned: str, localUp: bool, triggered: bool, estTokens: int0 }, "spawn: E0 v2's counterfactual and estimate (router 0.5.0)", (l) => l.event === "spawn"),
+  ...optional({ cloudOnlyShare: (v) => typeof v === "number" && v > 0 && v <= 1 }, "session: the share E0 drew with, 0 < s ≤ 1 (router 0.5.0)", (l) => l.event === "session"),
+  ...every({ kind: str, importance: str, ability: str, sessionId: s0, reason: present, triggered: bool, arms: present }, "refuse (router 0.5.0, E0 v2)", (l) => l.event === "refuse"),
+  ...optional({ attemptOf: str, planned: str, localUp: bool, estTokens: int0 }, "refuse", (l) => l.event === "refuse"),
+  ...every({ parentSessionId: (v) => v === undefined, workerTier: (v) => v === undefined }, "refuse: an E0b unit without a child", (l) => l.event === "refuse"),
   // The values of the fields v2 added (`ENUMS_V2`, "<event>.<field>"): checked when present; the event's rule requires the field. A key
   // in `ARRAY_FIELDS_V2` is a string[] field: each item is one of the values.
   ...Object.entries(LISTS.ENUMS_V2).flatMap(([key, values]) => {
