@@ -62,8 +62,11 @@ Every run of a factor arm gets its own **agent dir** `runs/<run>/agent/` (`PI_CO
 `task-router/settings.json` (the router base, then `routing`, `delegation.nudge`, `t0Limits`), `actor-subagents/settings.json`
 (`childExtensions`: the base extensions, infinite-context, token-meter, the orchestrator's extras; task-router is main only),
 `AGENTS.md` (routing on → `~/.pi/agent/AGENTS.md`, off → `~/.pi/agent/notes/2026-10-03-AGENTS.md.before`),
-`infinite-context/settings.json` (copy), and symlinks `auth.json`, `models.json`, `models-store.json` to the live
-agent dir (no secrets are copied; a login extension that seeds `auth.json` writes through the link). Meter (`agent/meter/`) and outcome (`agent/task-router/outcomes/`) logs of the run land there.
+`infinite-context/settings.json` (copy), `quota-wait/settings.json` (`{"enabled": false}`: a run never waits for a
+quota reset), and symlinks `auth.json`, `models.json`, `models-store.json` to the live
+agent dir (no secrets are copied; a login extension that seeds `auth.json` writes through the link). The other arms run
+`pi -ne` with the `-e` lists above and the live agent dir: a quota-wait named in `PI_BENCH_BASE_EXTENSIONS` reads the
+live settings there, so leave it out of that list or turn it off. Meter (`agent/meter/`) and outcome (`agent/task-router/outcomes/`) logs of the run land there.
 Sources are overridable: `PI_BENCH_AGENT_SRC`, `PI_BENCH_AGENTS_ON`, `PI_BENCH_AGENTS_OFF`. The router base is read at
 run time (`routerBase`, `src/orch.ts`) from the live router settings `<agent source>/task-router/settings.json`: its
 model keys (`models`, `queueMaxSec`, `contextFit`, `localHealthUrl`, `cloudDailyCap`, `contextWindow`) with

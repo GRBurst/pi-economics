@@ -147,6 +147,8 @@ export function materializeAgentDir(o: { dir: string; arm: Arm; paths: Paths; na
 		t0Limits: T0_LIMITS[on(f.t0Widened) ? "on" : "off"],
 	}), null, 2) + "\n");
 	put("actor-subagents/settings.json", JSON.stringify({ childExtensions: finalExtensions(extensionsOf(CHILD_EXTENSIONS, paths.baseExtensions, paths.orchExtensions), arm).map((n) => `${paths.extDir}/${n}`) }, null, 2) + "\n");
+	// quota-wait off in every run (spec R33, D18): a wait for a quota reset would stall the run and distort its time.
+	put("quota-wait/settings.json", JSON.stringify({ enabled: false }) + "\n");
 	copyFileSync(agents, join(dir, "AGENTS.md"));
 	const ic = join(paths.agentSrc, "infinite-context/settings.json");
 	if (existsSync(ic)) {

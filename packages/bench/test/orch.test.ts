@@ -111,6 +111,15 @@ test("materializeAgentDir: child extensions, no retry extension's keys (native r
 	assert.equal(readFileSync(join(dir, "infinite-context/settings.json"), "utf8"), '{"reminders":{}}');
 });
 
+test("bench writes quota-wait off (R33.a): a run never waits for a quota reset", () => {
+	const { paths } = fakeHome();
+	for (const id of ["orch----", "orch-++-"]) {
+		const dir = join(tmp(), "agent");
+		materializeAgentDir({ dir, arm: orchArms()[id], paths });
+		assert.deepEqual(json(join(dir, "quota-wait/settings.json")), { enabled: false }, `pi-economics: ${id} must turn quota-wait off`);
+	}
+});
+
 test("materializeAgentDir: credentials and models are linked, never copied (no secrets in the data dir)", () => {
 	const { paths, src } = fakeHome();
 	const dir = join(tmp(), "agent");
