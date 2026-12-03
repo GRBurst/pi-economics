@@ -265,3 +265,27 @@ test("PE-3 lqueue, mqueue: required fields, whole ms ≥ 0, sessionId the main's
     ["mqueue", { waitMs: "0" }, "waitMs"], ["mqueue", { rereview: "no" }, "rereview"], ["mqueue", { branch: 3 }, "branch"], ["mqueue", { target: "" }, "target"]] as const)
     assert.deepEqual(problemsOf({ ...BASE[e]!, ...bad }), [`outcomes.${field}`], `${e} ${JSON.stringify(bad)}`);
 });
+
+REQUIRED_PE3.contact = ["node", "kind", "shape", "member", "model", "class", "tier", "round", "durationMs", "outcome"];
+REQUIRED_PE3.ladder = ["node", "step", "reason", "outcome"];
+
+test("PE-3 contact, ladder: required fields, round ≥ 1, sessionId the main's; contact.model and .member may be \"\" (the router's defaults)", () => {
+  for (const e of ["contact", "ladder"]) {
+    assert.deepEqual(problemsOf(BASE[e]!), [], e);
+    assert.deepEqual(problemsOf(without(BASE[e]!, "sessionId")), [], `${e} without sessionId`);
+    requiredHold(e);
+    for (const bad of ["", 7]) assert.deepEqual(problemsOf({ ...BASE[e]!, sessionId: bad }), ["outcomes.sessionId"], `${e}.sessionId = ${JSON.stringify(bad)}`);
+  }
+  assert.deepEqual(problemsOf({ ...without(BASE.contact!, "reviewId"), kind: "worker", shape: "open", outcome: "done", durationMs: 0 }), [], "a worker contact");
+  assert.deepEqual(problemsOf(without(BASE.ladder!, "trip")), [], "a ladder line without a trip");
+  assert.deepEqual(problemsOf({ ...BASE.ladder!, reason: "check", step: "stop", outcome: "done", trip: undefined }), [], "a stop after a red check");
+  // D18: model "" for a member without a routed model (core/local/ladderdrive.ts:163, planreview.ts:104, :130, corrective.ts:93); member ""
+  // for a forced t2 package card's worker contact (core/shell.ts:532 takes the child's member, "" for a forced non-member: core/policy.ts:390)
+  assert.deepEqual(problemsOf({ ...BASE.contact!, kind: "handoff", shape: "open", model: "", reviewId: undefined, outcome: "done" }), [], "contact.model \"\"");
+  assert.deepEqual(problemsOf({ ...BASE.contact!, kind: "worker", shape: "open", member: "", reviewId: undefined, outcome: "done" }), [], "contact.member \"\"");
+  for (const [e, bad, field] of [["contact", { round: 0 }, "round"], ["contact", { round: 1.5 }, "round"], ["contact", { durationMs: -1 }, "durationMs"],
+    ["contact", { reviewId: 3 }, "reviewId"], ["contact", { reviewId: "" }, "reviewId"], ["contact", { model: 3 }, "model"], ["contact", { member: 3 }, "member"],
+    ["contact", { node: "" }, "node"], ["contact", { kind: "x" }, "kind"], ["ladder", { node: "" }, "node"], ["ladder", { trip: "churn" }, "trip"],
+    ["ladder", { step: "x" }, "step"]] as const)
+    assert.deepEqual(problemsOf({ ...BASE[e]!, ...bad }), [`outcomes.${field}`], `${e} ${JSON.stringify(bad)}`);
+});

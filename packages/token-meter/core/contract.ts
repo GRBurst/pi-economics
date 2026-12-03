@@ -165,7 +165,7 @@ const OUTCOMES: Rule[] = [
   ...optional({ overCap: bool, binding: bool, rereview: bool, of: str, batch: strs }, "review: the local-first gate (router 0.4.0)", (l) => l.event === "review"),
   ...optional({ node: str }, "merge: the node merged (router 0.4.0)", (l) => l.event === "merge"),
   ...optional({ sessionId: str }, "the main session's id (router 0.4.0)",
-    (l) => ["review", "merge", "plan", "gatebypass", "node", "split", "crossing", "lqueue", "mqueue"].includes(l.event)),
+    (l) => ["review", "merge", "plan", "gatebypass", "node", "split", "crossing", "lqueue", "mqueue", "contact", "ladder"].includes(l.event)),
   // task-router 0.5.0 (PE-3). E0 v2 (outcome-log ¤): the counterfactual and the estimate on a routed spawn, the share on a session
   // line; a spawn refused after its E0b level applied (taskId = the task, sessionId = the main session's, "" when unknown; no child).
   ...optional({ planned: str, localUp: bool, triggered: bool, estTokens: int0 }, "spawn: E0 v2's counterfactual and estimate (router 0.5.0)", (l) => l.event === "spawn"),
@@ -178,6 +178,12 @@ const OUTCOMES: Rule[] = [
   ...every({ waiter: present, waitedMs: int0, outcome: present }, "lqueue (router 0.5.0)", (l) => l.event === "lqueue"),
   ...every({ target: str, branch: s0, waitMs: int0, outcome: present }, "mqueue (router 0.5.0)", (l) => l.event === "mqueue"),
   ...optional({ rereview: bool }, "mqueue: the review read a rebased tree", (l) => l.event === "mqueue"),
+  // contacts and the ladder (taskId = the node); a contact's model is "" for a member without a routed model, its member "" for a
+  // forced non-member's worker contact
+  ...every({ node: str, kind: present, shape: present, member: s0, model: s0, class: present, tier: present, round: int1, durationMs: int0, outcome: present },
+    "contact (router 0.5.0)", (l) => l.event === "contact"),
+  ...optional({ reviewId: str }, "contact: the ticket's review id", (l) => l.event === "contact"),
+  ...every({ node: str, step: present, reason: present, outcome: present }, "ladder (router 0.5.0)", (l) => l.event === "ladder"),
   // The values of the fields v2 added (`ENUMS_V2`, "<event>.<field>"): checked when present; the event's rule requires the field. A key
   // in `ARRAY_FIELDS_V2` is a string[] field: each item is one of the values.
   ...Object.entries(LISTS.ENUMS_V2).flatMap(([key, values]) => {
