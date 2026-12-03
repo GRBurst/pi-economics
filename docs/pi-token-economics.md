@@ -300,7 +300,7 @@ old pings kept warm by accident. `packages/token-meter/LOGS.md` has the fields, 
 The change hits experiment v4's `mainCacheTtl = 1h` arms from the day 0.7.0 first runs, while its design id
 `b4d458675108` stays: analyse the periods before and after apart. That day is not the tag date (`<DATE>`, the
 earliest possible day) but the first `warming-decision` line of the meter (only 0.7.0 or later writes them),
-`jq -r 'select(.kind=="warming-decision") | .ts[0:10]' ~/.pi/agent/meter/*.jsonl | sort | head -1` = D:
+`jq -R -r 'fromjson? | select(.kind=="warming-decision") | .ts[0:10]' ~/.pi/agent/meter/*.jsonl | sort | head -1` = D:
 `pi-analyse --until <D − 1 day>` and `pi-analyse --since <D + 1 day>` (D itself mixes both).
 
 ## Running the reports and the bench

@@ -164,6 +164,16 @@ test("LOGS.md: warming-decision line examples, each one the meter writes byte fo
   passes(lines);
 });
 
+// CW review M2: pi-analyse skips an unparsable meter line; the warming recipes must too (`jq -s` aborts on one, a plain
+// filter stops there): every jq call that reads the meter reads raw lines (-R) and parses each with fromjson?.
+test("LOGS.md: the warming jq recipes skip unparsable meter lines (-R, fromjson?)", () => {
+  const ls = md.split("\n").map((l) => l.replace(/^`/, ""));
+  // A call names the kind on its line, or is the resume recipe (its program starts on the next line).
+  const warming = ls.filter((l, i) => l.startsWith("jq ") && (l.includes("warming-decision") || ls[i + 1]?.startsWith("  def sec:")));
+  assert.equal(warming.length, 4, "pi-economics: the four warming recipes (first decision day, lines, reasons, resume bands)");
+  for (const l of warming) assert.ok(/^jq -R /.test(l) && l.includes("fromjson?"), `pi-economics: recipe without -R and fromjson?: ${l}`);
+});
+
 test("LOGS.md: the cache-miss causes and the Levers section are described", () => {
   const cache = md.slice(md.indexOf("### Analysis: cache misses"), md.indexOf("## Data contract"));
   for (const c of ["ttl", "fold", "model", "prefix", "other"]) assert.ok(cache.includes(`\`${c}\` —`), `cause ${c} not described`);

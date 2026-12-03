@@ -605,7 +605,7 @@ whose requests carry the 1 h lifetime gets no idle pings any more (`retention-1h
 id `b4d458675108` stays (it hashes levers and levels only), so the two periods are one design: analyse them separately. The
 boundary is the day 0.7.0 first ran here, not its tag date (`<DATE>`, the earliest possible day): the first
 `warming-decision` line of your meter (only 0.7.0 or later writes them),
-`jq -r 'select(.kind=="warming-decision") | .ts[0:10]' ~/.pi/agent/meter/*.jsonl | sort | head -1` = D. Analyse
+`jq -R -r 'fromjson? | select(.kind=="warming-decision") | .ts[0:10]' ~/.pi/agent/meter/*.jsonl | sort | head -1` = D. Analyse
 `pi-analyse --until <D − 1 day>` and `pi-analyse --since <D + 1 day>`: D itself mixes both (and a pi started before the
 switch keeps the old rule until it restarts).
 
@@ -831,11 +831,11 @@ warming-decision lines in the period).` (no cache-lifecycle, or before 0.7.0): n
 The same by hand, per month or across files (the analyser's `ts` is the meter's clock; `jq` 1.6 or later):
 
 ```sh
-jq -c 'select(.kind=="warming-decision") | {s:.sessionId, t:.ts, role, state, phase, retention, ping, action, reason, tokens}' ~/.pi/agent/meter/2026-12.jsonl
+jq -R -c 'fromjson? | select(.kind=="warming-decision") | {s:.sessionId, t:.ts, role, state, phase, retention, ping, action, reason, tokens}' ~/.pi/agent/meter/2026-12.jsonl
 # reasons per month:
-jq -r 'select(.kind=="warming-decision") | [.role,.state,.phase,.retention,.reason,.action] | @tsv' ~/.pi/agent/meter/*.jsonl | sort | uniq -c | sort -rn
+jq -R -r 'fromjson? | select(.kind=="warming-decision") | [.role,.state,.phase,.retention,.reason,.action] | @tsv' ~/.pi/agent/meter/*.jsonl | sort | uniq -c | sort -rn
 # resume bands after 1 h idle stops (last turn send → next turn send; A3's break-even ≈ 12% in 60–90):
-jq -s -r '
+jq -R -n -r '[inputs | fromjson?] |
   def sec: .[0:19] + "Z" | fromdate;
   (map(select(.kind == "turn" and .aborted != true) | {s: .sessionId, x: ((.ts | sec) - ((.durationMs // 0) / 1000))})
    | group_by(.s) | map({key: .[0].s, value: map(.x)}) | from_entries) as $T
