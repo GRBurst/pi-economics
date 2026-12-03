@@ -231,6 +231,8 @@ in {
   # writer is the pi-task-router input's (router-extraction design §7.3), at
   # its outcome log version (v2 from task-router 0.3.0, PE-1).
   log-contract = pkgs.callPackage ./log-contract {router = routerSrc;};
+  # (quota-wait spec R29) quota-wait's real event constructors through the meter.
+  quota-wait-contract = pkgs.callPackage ./quota-wait-contract {quotaWait = pi-quota-wait;};
   home-files = import ./home-files {inherit lib pkgs hm actorEntry;};
   # (AC2) The committed package.json against the render.
   render-package = import ./render.nix {inherit lib pkgs self render;};
