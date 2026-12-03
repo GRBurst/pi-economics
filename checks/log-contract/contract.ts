@@ -15,8 +15,8 @@ import { SCHEMA_VERSION as METER_VERSION } from "../../packages/token-meter/core
 import { BRANCH_TYPE } from "../../packages/task-router/core/local/branches.ts";
 import { PLAN_TYPE } from "../../packages/task-router/core/local/plans.ts";
 import {
-  ARRAY_FIELDS_V2, crossingEvent, ENUMS_V2, EVENTS_V2, FALLBACKS, gatebypassEvent, hintEvent, mergeEvent, nodeEvent, outcomeFile, planEvent, profileEvent, reviewEvent,
-  SCHEMA_VERSION as OUTCOME_VERSION, serializeEvent, sessionEvent, splitEvent,
+  ARRAY_FIELDS_V2, contactEvent, crossingEvent, ENUMS_V2, EVENTS_V2, FALLBACKS, gatebypassEvent, hintEvent, ladderEvent, lqueueEvent, mergeEvent, mqueueEvent, nodeEvent,
+  outcomeFile, planEvent, profileEvent, quotaEvent, refuseEvent, reviewEvent, SCHEMA_VERSION as OUTCOME_VERSION, serializeEvent, sessionEvent, splitEvent,
 } from "../../packages/task-router/core/outcome.ts";
 import { ROLES } from "../../packages/task-router/core/local/overseer.ts";
 import { REASONS } from "../../packages/task-router/core/local/merge.ts";
@@ -290,7 +290,9 @@ const afterDecisions = otherLines();
 // outcome file. These lines are synthetic: they prove that the reader knows every value, not that the router writes it; the real path
 // (the local-first gate, work tree and size hints) is the block after this one. The values are the router's exports (outcome.ts,
 // local/*.ts), not core/router-lists.json: a value that the render lacks fails `pi-analyse --check` below (R14), so a later router
-// value is a render, not an edit here. Fields the router does not write yet (rereview, of, sample, batch) are covered only here.
+// value is a render, not an edit here. The review fields rereview, of, sample and batch are written by the router from 0.5.0; their values are
+// covered here. Router 0.5.0 (PE-3) added six events: refuse, lqueue, contact, ladder, quota, mqueue; their real paths are in later blocks
+// where a scenario exists (E0b refuse; the local-first sessions mqueue and contact lines).
 const LF = "contract-lf";
 {
   const lf = harness({ agentDir, settings: { localFirst: { experimental: true } } as never });
@@ -324,6 +326,17 @@ const LF = "contract-lf";
     plan: (o) => planEvent({ now: now(), slug: "contract", action: "trigger", trigger: "regression", sessionId: LF, ...o } as never),
     hint: (o) => hintEvent({ now: now(), taskId: "main", trip: "churn", stage: "hint", sessionId: LF, ...o } as never),
     gatebypass: (o) => gatebypassEvent({ now: now(), branch: "main", from: "c".repeat(40), to: "d".repeat(40), repo: "/r", sessionId: LF, ...o } as never),
+    // log.ts adds a refuse line's arms after the builder; the contract requires them
+    refuse: (o) => ({ ...refuseEvent({ now: now(), taskId: `contract-refuse-${n++}`, card: { kind: "implement" }, importance: "normal", ability: "write",
+      reason: "no-member-up", cf: { planned: "qwen-local", localUp: true, triggered: true }, estTokens: 4200, sessionId: LF, ...o } as never), arms: ["E0b=cloud-only"] }),
+    lqueue: (o) => lqueueEvent({ now: now(), name: "main", waiter: "main", holder: "child", waitedMs: 1200, outcome: "granted", sessionId: LF, ...o } as never),
+    contact: (o) => contactEvent({ now: now(), node: "contract.a", kind: "review", shape: "bounded", member: "opus", model: "anthropic/claude-opus-5-5",
+      class: "standard", tier: "standard", round: 1, durationMs: 1000, reviewId: "rv-pe3", outcome: "approve", sessionId: LF, ...o } as never),
+    ladder: (o) => ladderEvent({ now: now(), node: "contract.a", step: "retry-xhigh", reason: "breaker", trip: "turns", outcome: "started", sessionId: LF, ...o } as never),
+    quota: (o) => quotaEvent({ now: now(), name: "main", provider: "anthropic", window: "5h", source: "headers", kind: "fallback", utilization: 0.85,
+      outcome: "deny", sessionId: LF, ...o } as never),
+    mqueue: (o) => mqueueEvent({ now: now(), node: "contract.a", target: "lm/contract", branch: "lm/contract.a", waitMs: 0, outcome: "merged", rereview: false,
+      sessionId: LF, ...o } as never),
   };
   const lists: Record<string, readonly (string | number)[]> = {
     ...ENUMS_V2, "review.fallback": FALLBACKS, "review.role": ROLES, "merge.reason": REASONS, "plan.trigger": TRIGGERS, "hint.trip": TRIPS,
@@ -342,6 +355,12 @@ const LF = "contract-lf";
   write(LINE.merge!({ outcome: "merged", reason: undefined, class: "inert", tier: "inert", commit: "a".repeat(40), base: "b".repeat(40), target: "main" }));
   write(LINE.crossing!({ stage: 100, kind: "plan", lines: 160, budget: 120 }));
   write(LINE.gatebypass!({}));
+  // what a 0.5.0 line may also be: a worker contact (no review id), a ladder step for a check (no trip), a reading with its reset,
+  // the router's view of a quota-wait wait (no window, waitedMs)
+  write(LINE.contact!({ kind: "worker", shape: "open", outcome: "done", reviewId: undefined }));
+  write(LINE.ladder!({ reason: "check", trip: undefined }));
+  write(LINE.quota!({ kind: "threshold", outcome: undefined, resetAt: new Date(clock.t + 3_600_000).toISOString() }));
+  write(LINE.quota!({ source: "quota-wait", kind: "end", window: undefined, utilization: undefined, outcome: undefined, waitedMs: 5000, name: "s-qw" }));
   clock.t = Math.max(clock.t, lf.clock.t);
 }
 
