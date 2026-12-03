@@ -128,6 +128,14 @@ State the unit with every number; the report labels them, keep the labels.
   quote the blocked ratios. E1 is before/after, not randomized. A line `routing profile switched in n sessions` lists sessions that ran `/profile`
   (router 0.4.0): they stay in the stratum and arms of their session line, so their later work is counted under the start profile; say so
   and do not pick a stratum for them (an open decision of the analysis plan).
+  `### E0b (triggered task chains)` (router ≥ 0.5.0, E0 v2) compares the arms per task chain, not per session: a unit is a chain
+  from its first line carrying `E0b=…`, kept in that arm whatever happens next (intention to treat; a refused chain is a unit of its
+  arm). Read the **gate line** first (`E0b gate (≥ 30 units per arm): met | not met (…)`): below it, report counts, not a verdict.
+  A share block flagged `trigger may differ between arms` prints no ratios: say the allocation failed its check, never estimate
+  around it. Quote the Lin-adjusted ratio with its session-bootstrap interval and the unadjusted one beside it; with a warning
+  (fewer than 20 main sessions) quote the unit-level interval too and say it ignores the clustering; the risk differences are
+  descriptive below 200 units per arm, and main $/unit is a model (equal shares), secondary. An estimate holds at the share it was
+  measured at; availability (uptime, trigger rate) says how often the reference could apply at all.
 - **Router quality** (`## Router quality`, *Analysis: router quality (PA-2)*): review runs and the first-attempt approve rate per role and
   whether the verdict binds (an advisory review's revise does not stop a merge: do not read its rate as the gate's), merge
   branches, reverts within 7 days per repository (a revert is a commit saying `This reverts commit` or the exact inverse patch;
@@ -171,8 +179,8 @@ State the unit with every number; the report labels them, keep the labels.
   $ over the accepted tasks, an unjudged task counting as zero yield, as a range excl. – incl. the unresolved cards' $. It is not
   comparable with reports written before: the old figure was about the judged-only one (author's log: old 4.13, judged-only 4.21, new
   6.87 – 11.72). Compare two reports only if both are of the new kind; for a judged-only figure use the *By profile and tier* cells.
-- **Router 0.5.0**: the local-queue, ladder and quota lines have been seen in synthetic logs only; E0 v2's per-chain draw
-  (`E0b`) is not analysed yet (*Router arms* › *Factors* lists it as `not analysed yet`): never read it as no effect.
+- **Router 0.5.0**: the local-queue, ladder and quota lines and the E0b chains have been seen in synthetic logs only: say so
+  when you quote them.
 - A resumed child session of a run before the v2 engine lacks its arm (known gap in LOGS.md); such lines are
   unattributed. Newer child runtimes derive their root's arm.
 ## Decision menu (propose; apply only after the user approves)

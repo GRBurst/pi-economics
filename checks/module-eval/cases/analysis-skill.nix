@@ -114,6 +114,8 @@ in {
       # (PE-3 T24) the Local-first events of Router quality, read as counts, and the router's quota lines apart from the meter's.
       "### Local-first events"
       "router's `quota` lines"
+      # (PE-3 T21c) E0 v2 per task chain: its section, read by the gate line and the allocation flag first.
+      "### E0b (triggered task chains)"
     ]
     ++ lib.concatMap (s: holds "the skill no longer says ${s}" (!has s))
     [
