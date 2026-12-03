@@ -219,9 +219,9 @@ function interleave(meter: any[], extra: any[], seed: number): any[] {
   for (const l of extra) out.splice(Math.floor(rng() * (out.length + 1)), 0, l);
   return out;
 }
-/** The analysis without the meter log's line and version counts (D17: they count every line of the log). */
+/** The analysis without the meter log's line and version counts (D17: they count every line of the log) and the Budget's waits (R31). */
 const sansMeterLines = (a: ReturnType<typeof analyse>) =>
-  ({ ...a, quality: { ...a.quality, logs: a.quality.logs.map((x) => (x.log === "meter" ? { ...x, lines: 0, versions: {} } : x)) } });
+  ({ ...a, budget: { ...a.budget, waits: undefined }, quality: { ...a.quality, logs: a.quality.logs.map((x) => (x.log === "meter" ? { ...x, lines: 0, versions: {} } : x)) } });
 
 test("analysis unchanged by quota-wait lines (property): 50 seeded sets over the v1, v2 and mixed worlds", () => {
   const worlds: Record<string, Logs> = { v1: v1World(), ...variants() };

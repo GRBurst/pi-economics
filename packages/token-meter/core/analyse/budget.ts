@@ -1,5 +1,6 @@
 // The Budget section's data (design §6.1, §9.2, redesign M4): quota windows of a subscription provider from the meter lines — peak, lockout, time
 // to cap, the window's API-eq $ by token component, 429 requests and retry wait. The calibration (calibration.ts) fits them. Pure.
+import type { WaitRow } from "./waits.ts";
 import { billingOfLine, billingTold, plansAbsent, type Billing, type Plans } from "../plans.ts";
 import { calibrate, type Fit } from "./calibration.ts";
 import { isError, isLine, isRequest } from "./logs.ts";
@@ -118,7 +119,8 @@ export type CurrencyRow = { currency: string; amount: number; converted?: number
 export type BudgetSection = { /** The last line's ts: the calibration's "now" (reproducible: the clock is not read). */ now?: string; plansAbsent: boolean;
   groups: Array<{ provider: string; kind: "5h" | "7d"; windows: Window[]; fit: Fit }>; spend: SpendRow[]; local: LocalRow[];
   /** Cash $ of the api class (USD) and the local cost of each rate's currency: one row per currency, never summed across them. */ costs: CurrencyRow[];
-  /** The costs in one currency: the only currency there is, else USD when every currency converts with `currency.rates`. `guessed`: the USD part is cash $ of requests whose billing class was guessed (an upper bound). */ total?: { currency: string; amount: number; guessed: boolean } };
+  /** The costs in one currency: the only currency there is, else USD when every currency converts with `currency.rates`. `guessed`: the USD part is cash $ of requests whose billing class was guessed (an upper bound). */ total?: { currency: string; amount: number; guessed: boolean };
+  /** quota-wait's waits (core/analyse/waits.ts); absent = no quota-wait line in the period (not observable). */ waits?: WaitRow[] };
 const REPORT_CURRENCY = "USD" as const;
 
 const BILLINGS: readonly Billing[] = ["subscription", "api", "free", "local"];

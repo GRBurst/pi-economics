@@ -176,6 +176,19 @@ function budgetLogs(): Logs {
   for (const [k, ms] of [[0, 600_000], [1, 1_200_000], [2, undefined]] as const) meter.push({ v: 2, ts: iso(end - 3_600_000 + k * 60_000), sessionId: "ll", provider: "llama", model: "qwen3.8", kind: "turn", billing: "local", status: 200, input: 5000, output: 500, costUsd: 0, ...(k === 0 ? { genMs: 8_000, cacheN: 4_000, promptN: 1_000 } : {}), ...(ms ? { durationMs: ms } : {}) });
   // M8: a second model id of the same provider (the q4 profile), well after the others: no overlap, the same rate
   meter.push({ v: 2, ts: iso(end - 1_800_000), sessionId: "ll", provider: "llama", model: "qwen3.8-q4", kind: "turn", billing: "local", status: 200, input: 2000, output: 900, costUsd: 0, durationMs: 900_000, genMs: 18_000, cacheN: 500, promptN: 1_500 });
+  // quota-wait (its spec R31): w6's capped window held as lead and one follower, both resumed after the reset; a wait the
+  // run's quit interrupted; a 429 without a known reset
+  const qw = (phase: string, sessionId: string, at: number, extra: Record<string, unknown>) => ({ v: 1, ts: iso(at), sessionId, kind: "quota-wait", phase,
+    provider: "anthropic", model: "claude-opus-5-5", billing: "subscription", ...extra });
+  const held = { window: "5h", resetAt: iso(end), mode: "hold" };
+  meter.push(
+    qw("start", "w6", end - 7_190_000, { ...held, waitId: "qw-1", wakeAt: iso(end + 15_000), source: "failure-headers", role: "lead" }),
+    qw("start", "w6c", end - 3_600_000, { ...held, waitId: "qw-2", wakeAt: iso(end + 15_000), source: "episode", role: "follower" }),
+    qw("start", "w6d", end - 1_800_000, { ...held, waitId: "qw-3", wakeAt: iso(end + 15_000), source: "last-known", role: "follower" }),
+    qw("end", "w6", end + 20_000, { ...held, waitId: "qw-1", waitedMs: 7_210_000, rearms: 0, role: "lead", outcome: "resumed" }),
+    qw("end", "w6c", end + 21_000, { ...held, waitId: "qw-2", waitedMs: 3_621_000, rearms: 0, role: "follower", outcome: "resumed" }),
+    qw("skip", "or", end - 600_000, { reason: "no-reset" }),
+  );
   const plans = { anthropic: { billing: "subscription" as const, windows: ["5h" as const, "7d" as const] }, llama: { billing: "local" as const, windows: [], rate: { amount: 0.25, currency: "EUR", per: "hour" as const } }, openrouter: { billing: "api" as const, windows: [] } };
   return { meter, outcomes: [], assignments: [], guards: [], plans, currencyRates: { "USD/EUR": 0.9 } };
 }

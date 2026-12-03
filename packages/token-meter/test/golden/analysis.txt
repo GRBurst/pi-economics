@@ -15,6 +15,8 @@ plans absent (token-meter's `plans` setting is missing or has no usable entry): 
 | anthropic | 5h | 1 (0) | 13.00 / 13 | 0 | 0.0 min | – | 0 | 0.0 min |
 | anthropic | 7d | 1 (0) | 27.00 / 27 | 0 | 0.0 min | – | 0 | 0.0 min |
 
+Quota waits: not observable
+
 ### Quota calibration
 
 Per complete window, peak quota ≈ Σ β_c × API-eq $ of component c (a non-negative least-squares fit; no intercept: a window starts at 0). β = quota points per API-eq $ of the component: 1 would mean the quota weighs a token as its list price does. A flag says the quota now weighs tokens differently from the API prices — the signal to revisit the objective, never an automatic change.

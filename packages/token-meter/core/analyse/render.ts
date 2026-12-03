@@ -6,6 +6,7 @@ import { sum } from "./logs.ts";
 import { ci, f2, pc, table } from "./fmt.ts";
 import { renderRouterArms, renderRouterQuality } from "./render-router.ts";
 import { type CostSection } from "./cost.ts";
+import { type WaitRow } from "./waits.ts";
 import { type CacheSection } from "./cache.ts";
 import { REFUSAL_LIMIT, type DesignResult, type StratumResult } from "./experiment.ts";
 import { MIN_CI_N, type CostPerAccepted, type DelegationSection, type Randomized, type Row, type RouterFactor, type SpotChecks } from "./delegation.ts";
@@ -31,6 +32,15 @@ const pts = (parts: { write: number; read: number }, beta?: Beta): string => (be
  * The Budget section (design §6.1, §9.2): the quota windows of subscription providers with their calibration, the spend by billing class and the
  * local cost. Quota is the budget, not the comparison metric of experiments (API-eq $ for cloud, local cost for local).
  */
+/** quota-wait's waits (quota-wait spec R31): one row per provider, window, scope and final reset; none = not observable, never 0. */
+function renderWaits(waits: WaitRow[] | undefined): string[] {
+  if (waits === undefined) return ["\nQuota waits: not observable"];
+  return ["\n### Quota waits\n", "quota-wait's pauses for an exhausted quota window, by the reset they ended at (a re-armed wait counts under its final reset). Waited = the union of the waits' intervals (wall time); session time = their sum (concurrent sessions add up). Interrupted = a start without an end in the period (a quit or crash): counted, not timed. Skips: a 429 quota-wait did not wait for, by reason (? = no window known).\n",
+    table(["provider", "window", "reset", "waited", "session time", "resumed", "cancelled", "interrupted", "skips"], waits.map((w) => [w.provider, w.scope === undefined ? w.window : `${w.window} ${w.scope}`, w.resetAt ?? "–",
+      hours(w.wallMs), hours(w.sessionMs), String(w.resumed), String(w.cancelled), String(w.interrupted),
+      Object.entries(w.skips).map(([r, n]) => `${r} ${n}`).join(", ") || "–"]))];
+}
+
 export function renderBudget(b: BudgetSection): string {
   const out: string[] = [
     "The quota is the budget, not an experiment's comparison metric: it arrives in whole percent (about 460–560 requests per 1% step in 2026-11) and is shared by every session, subagent and other client of the account, so no session or arm is charged quota points. A window is one provider's `q5h` or `q7d` reset period; its peak is the highest reading, its lockout the time from the cap (a reading of 100, or a rate-limit error after a reading of 99) to the reset, its time to cap the time from the window's start to the cap. Complete = the window is over and the log reaches back to its start. Retry wait is the sum of the `retryWaitMs` of the window's lines (pi-retry's totals on v1 lines, pi's native retries on v2 lines), whatever failed.",
@@ -48,6 +58,7 @@ export function renderBudget(b: BudgetSection): string {
     if (capped.length) out.push("\nWindows that hit the cap (latest 10):\n", table(["provider", "window", "reset", "peak", "time to cap", "lockout", "429 requests", "retry wait"], capped.map((w: Window) =>
       [w.provider, w.kind, w.reset, String(w.peak), hours(w.timeToCapMs!), hours(w.lockoutMs), String(w.r429), w.retryWaitMs === undefined ? "not observable" : hours(w.retryWaitMs)])));
   }
+  out.push(...renderWaits(b.waits));
   out.push("\n### Quota calibration\n", "Per complete window, peak quota ≈ Σ β_c × API-eq $ of component c (a non-negative least-squares fit; no intercept: a window starts at 0). β = quota points per API-eq $ of the component: 1 would mean the quota weighs a token as its list price does. A flag says the quota now weighs tokens differently from the API prices — the signal to revisit the objective, never an automatic change.");
   for (const g of b.groups) {
     out.push(`\n#### ${g.provider} ${g.kind}\n`);

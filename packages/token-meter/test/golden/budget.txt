@@ -13,6 +13,15 @@ Windows that hit the cap (latest 10):
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | anthropic | 5h | 2026-11-12T15:00:00.000Z | 100 | 2.0 h | 3.0 h | 2 | 0.5 min |
 
+### Quota waits
+
+quota-wait's pauses for an exhausted quota window, by the reset they ended at (a re-armed wait counts under its final reset). Waited = the union of the waits' intervals (wall time); session time = their sum (concurrent sessions add up). Interrupted = a start without an end in the period (a quit or crash): counted, not timed. Skips: a 429 quota-wait did not wait for, by reason (? = no window known).
+
+| provider | window | reset | waited | session time | resumed | cancelled | interrupted | skips |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| anthropic | 5h | 2026-11-12T15:00:00.000Z | 2.0 h | 3.0 h | 2 | 0 | 1 | – |
+| anthropic | ? | – | 0.0 min | 0.0 min | 0 | 0 | 0 | no-reset 1 |
+
 ### Quota calibration
 
 Per complete window, peak quota ≈ Σ β_c × API-eq $ of component c (a non-negative least-squares fit; no intercept: a window starts at 0). β = quota points per API-eq $ of the component: 1 would mean the quota weighs a token as its list price does. A flag says the quota now weighs tokens differently from the API prices — the signal to revisit the objective, never an automatic change.

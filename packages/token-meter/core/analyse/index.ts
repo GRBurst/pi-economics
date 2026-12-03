@@ -12,6 +12,7 @@ import { guards, type GuardsSection } from "./guards.ts";
 import { quality, type QualitySection } from "./quality.ts";
 import { leverStates, levers, type LeversSection } from "./levers.ts";
 import { budget, type BudgetSection } from "./budget.ts";
+import { waitsOf } from "./waits.ts";
 import { routerArms, routerBase, routerQualitySection, type RouterArms } from "./router-section.ts";
 import { type RouterQuality } from "./router-quality.ts";
 import { type Plans } from "../plans.ts";
@@ -26,6 +27,7 @@ export { type GuardsSection, type StratumGuard } from "./guards.ts";
 export { type QualitySection } from "./quality.ts";
 export { type LeverRow, type LeversSection } from "./levers.ts";
 export { budget, windowsOf, type BudgetSection, type LocalRow, type SpendRow, type Window } from "./budget.ts";
+export { waitsOf, type WaitRow } from "./waits.ts";
 export { betaOf, calibrate, estPoints, nnls, type Beta, type Fit, type Flag } from "./calibration.ts";
 export { routerArms, routerQualitySection, type RouterArms } from "./router-section.ts";
 export { type RouterQuality } from "./router-quality.ts";
@@ -43,7 +45,9 @@ export function fitsOf(meter: readonly any[], plans: Plans | undefined, bud: Bud
 export function analyse(all: Logs, period: Period = {}): Analysis {
   const logs = inPeriod(all, period);
   const meter = logs.meter.filter(isRequestLine); // levers lines record settings, no request (quality counts them as log lines)
-  const bud = budget(meter, all.plans, all.currencyRates);
+  // quota-wait spec R31: the waits read the unfiltered meter of the period (isRequestLine drops their lines)
+  const waits = waitsOf(logs.meter);
+  const bud: BudgetSection = { ...budget(meter, all.plans, all.currencyRates), ...(waits === undefined ? {} : { waits }) };
   const fits = fitsOf(meter, all.plans, bud);
   const designs = experiment(meter, all.assignments, all.expSettings, all.plans, leverStates(all.meter, period), fits, all.currencyRates, everConfirmed(all.meter.filter((l) => period.until === undefined || l.ts.slice(0, 10) <= period.until)));
   const router = routerBase(all); // snapshots and the tree, shared by both router sections
