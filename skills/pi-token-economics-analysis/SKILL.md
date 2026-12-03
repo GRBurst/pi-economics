@@ -158,8 +158,9 @@ State the unit with every number; the report labels them, keep the labels.
   (waited = wall time, session time = the sum over sessions, interrupted = started, no end in the period: a quit, a crash or
   a wait still running). Without its lines a wait shows only as `429` error lines and a gap, and the Budget says "Quota waits: not observable": never read as no waits.
 - **Experiment v4 across 0.7.0**: from that release the `mainCacheTtl = 1h` arms send no idle warming pings, while the
-  design id stays; when the period spans the release, run `pi-analyse --until` and `--since` around its date (LOGS.md,
-  *Designs*) and compare those arms within each period only.
+  design id stays; when the period spans the switch, run `pi-analyse --until` and `--since` around the day 0.7.0 first
+  ran (the first `warming-decision` line of the meter, not the tag date; LOGS.md, *Designs*), leave that day out and
+  compare those arms within each period only.
 - **The $/accepted headline was redefined** (Cost section, same function as the *all* row of the tier table): every routed task's
   $ over the accepted tasks, an unjudged task counting as zero yield, as a range excl. – incl. the unresolved cards' $. It is not
   comparable with reports written before: the old figure was about the judged-only one (author's log: old 4.13, judged-only 4.21, new

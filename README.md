@@ -115,8 +115,8 @@ the 1 h cache lifetime, as pi's own 1 h tier would (under both `warmPolicy` leve
 its own 60-minute warming cap, which pi's limits always beat. Every warming decision becomes a
 `warming-decision` line of the meter (no request), and the report's Cache section gains
 *Warming by state*. Experiment v4's `mainCacheTtl = 1h` arms change with this release while
-the design id stays: analyse across the release date with `pi-analyse --until` and `--since`
-(`docs/pi-token-economics.md`, *Warming decisions*).
+the design id stays: analyse with `pi-analyse --until` and `--since` around the day 0.7.0
+first ran, its first `warming-decision` line (`packages/token-meter/LOGS.md`, *Designs*).
 
 >>>>>>> 95e98bb (docs: warming follows retention; warming-decision lines)
 ## Upgrading to 0.5.0

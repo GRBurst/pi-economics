@@ -150,8 +150,9 @@ An explicit stratum states `match`, `objective` and `factors` (`name`, `lever`, 
 repaired. The first level of a factor is its baseline. A factor's `lever` is an add-on's id or a
 data-only kind (below); the design id is the content hash of the levers, levels and generators, so
 a changed design is a new design and analyses never pool two. A level whose effect changes keeps its
-id: from 0.7.0 (tag date `<DATE>`) the `mainCacheTtl = 1h` arms of v4 (`b4d458675108`, both `warmPolicy`
-levels) send no idle pings (*Warming decisions*); analyse the two periods apart (`--until`, `--since`).
+id: from 0.7.0 the `mainCacheTtl = 1h` arms of v4 (`b4d458675108`, both `warmPolicy` levels) send no
+idle pings (*Warming decisions*); analyse the periods before and after the day it first ran apart
+(`--until`, `--since`).
 
 **Objective** per stratum, per active hour: `apiUsd` (cloud classes, children and warming
 included), `localCost` (request hours × rate; cloud children are a secondary column), `wallMs`,
@@ -296,9 +297,11 @@ prompt size, ping number, pi's answer and cache-lifecycle's, the reason; no requ
 every 1 h idle stop the time to the session's next turn (≤60 / 60–90 / >90 min): the 60–90 band is what the
 old pings kept warm by accident. `packages/token-meter/LOGS.md` has the fields, the definitions and `jq` recipes.
 
-The change hits experiment v4's `mainCacheTtl = 1h` arms from 0.7.0 (tag date `<DATE>`) while its design id
-`b4d458675108` stays: analyse the periods before and after apart, with `pi-analyse --until <day before DATE>`
-and `pi-analyse --since <DATE>`.
+The change hits experiment v4's `mainCacheTtl = 1h` arms from the day 0.7.0 first runs, while its design id
+`b4d458675108` stays: analyse the periods before and after apart. That day is not the tag date (`<DATE>`, the
+earliest possible day) but the first `warming-decision` line of the meter (only 0.7.0 or later writes them),
+`jq -r 'select(.kind=="warming-decision") | .ts[0:10]' ~/.pi/agent/meter/*.jsonl | sort | head -1` = D:
+`pi-analyse --until <D − 1 day>` and `pi-analyse --since <D + 1 day>` (D itself mixes both).
 
 ## Running the reports and the bench
 

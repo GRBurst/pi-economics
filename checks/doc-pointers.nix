@@ -89,6 +89,8 @@
 
   # (redesign M11) The prose of the redesign: per document the headings and the terms it must carry.
   tokenEconomics = lines "/docs/pi-token-economics.md";
+  # (CW review M1) The day 0.7.0 first ran: the first warming-decision line of the meter.
+  firstDecision = "select(.kind==\"warming-decision\") | .ts[0:10]'";
   required = [
     {
       f = "skills/pi-token-economics-analysis/SKILL.md";
@@ -100,7 +102,7 @@
       f = "docs/pi-token-economics.md";
       ls = tokenEconomics;
       headings = ["## Units and money" "### Local cost and currencies" "## Strata, designs and objectives" "## Levers, add-ons and read-back" "### Bench process levers" "## Load order" "## Quota waits" "## Warming decisions"];
-      terms = ["API-eq $" "cash $" "est. points" "machine hours" "currencyRates" "not measurable" "intention to treat" "per-protocol" "refusal rate" "`confirmed`" "`refused`" "`unverified`" "`session-entry(" "`target`" "`infinite-context.nudgeAtTokens`" "`pi.compaction.reserveTokens`" "`ensurePrefix`" "quota waiter"];
+      terms = ["API-eq $" "cash $" "est. points" "machine hours" "currencyRates" "not measurable" "intention to treat" "per-protocol" "refusal rate" "`confirmed`" "`refused`" "`unverified`" "`session-entry(" "`target`" "`infinite-context.nudgeAtTokens`" "`pi.compaction.reserveTokens`" "`ensurePrefix`" "quota waiter" firstDecision];
     }
     {
       f = "docs/pi-economics.md";
@@ -129,7 +131,7 @@
       # A fetch does not move the local target branch, which is all the revert analysis reads (pa-cd mi8). (PE-2 review L4) The JSON of the
       # review rows and E3's units is documented.
       # (CW) the warming decisions: the line's reason of the 1 h rule, its no-request kind list, the v4 split by date.
-      terms = ["quota waiter" "Only the local target branch is read" "`routerQuality.reviews[].binding`" "`routerQuality.reviews[].retries`" "`routerQuality.e3`" "`retention-1h-idle`" "`NON_REQUEST_KINDS`" "`b4d458675108` stays"];
+      terms = ["quota waiter" "Only the local target branch is read" "`routerQuality.reviews[].binding`" "`routerQuality.reviews[].retries`" "`routerQuality.e3`" "`retention-1h-idle`" "`NON_REQUEST_KINDS`" "`b4d458675108` stays" firstDecision];
     }
   ];
   # What the redesign replaced, said nowhere as present: (document, phrase) pairs.
@@ -291,6 +293,23 @@
       {
         f = "packages/cache-lifecycle/core/settings.ts";
         t = "native: pi's own idle-warming rule;";
+      }
+      # (CW review M1) v4 splits at the first warming-decision line (0.7.0 running), not at the tag date.
+      {
+        f = "packages/token-meter/LOGS.md";
+        t = "<day before DATE>";
+      }
+      {
+        f = "docs/pi-token-economics.md";
+        t = "<day before DATE>";
+      }
+      {
+        f = "README.md";
+        t = "across the release date";
+      }
+      {
+        f = "skills/pi-token-economics-analysis/SKILL.md";
+        t = "around its date";
       }
     ]
     ++ lib.concatMap (f: [

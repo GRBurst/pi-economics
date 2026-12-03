@@ -600,10 +600,14 @@ The v1 engine's last assignments carried `design: "v4"`; resumed v1–v4 session
 and flags (the v2 engine never counts them in its blocks). A row without
 `design` whose arm has 3 characters counts as v4.
 
-A v4 boundary: 0.7.0 (tag date `<DATE>`) changes the idle warming of the `mainCacheTtl = 1h` arms (both `warmPolicy` levels):
-an idle session whose requests carry the 1 h lifetime gets no idle pings any more (`retention-1h-idle`, *Warming decision
-lines*). The design id `b4d458675108` stays (it hashes levers and levels only), so the two periods are one design: analyse them
-separately with `pi-analyse --until <day before DATE>` and `pi-analyse --since <DATE>`.
+A v4 boundary: 0.7.0 changes the idle warming of the `mainCacheTtl = 1h` arms (both `warmPolicy` levels): an idle session
+whose requests carry the 1 h lifetime gets no idle pings any more (`retention-1h-idle`, *Warming decision lines*). The design
+id `b4d458675108` stays (it hashes levers and levels only), so the two periods are one design: analyse them separately. The
+boundary is the day 0.7.0 first ran here, not its tag date (`<DATE>`, the earliest possible day): the first
+`warming-decision` line of your meter (only 0.7.0 or later writes them),
+`jq -r 'select(.kind=="warming-decision") | .ts[0:10]' ~/.pi/agent/meter/*.jsonl | sort | head -1` = D. Analyse
+`pi-analyse --until <D − 1 day>` and `pi-analyse --since <D + 1 day>`: D itself mixes both (and a pi started before the
+switch keeps the old rule until it restarts).
 
 A v4 caveat (0.3.0 to 0.3.2, fixed in 0.3.3): with `maskOnCold` on, a session with
 infinite-context folds had its first request on a cold cache stopped (infinite-context's
