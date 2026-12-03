@@ -149,8 +149,8 @@ State the unit with every number; the report labels them, keep the labels.
   got easy sessions. Effects need balanced, repeated sessions.
 - API-eq $ are pi's API-price estimates, not the subscription bill.
 - **Quota waits** are measured only where the quota waiter (its own extension) ran: the Budget's `### Quota waits` table
-  (waited = wall time, session time = the sum over sessions, interrupted = started, never ended). Without its lines a wait
-  shows only as `429` error lines and a gap, and the Budget says "Quota waits: not observable": never read as no waits.
+  (waited = wall time, session time = the sum over sessions, interrupted = started, no end in the period: a quit, a crash or
+  a wait still running). Without its lines a wait shows only as `429` error lines and a gap, and the Budget says "Quota waits: not observable": never read as no waits.
 - **The $/accepted headline was redefined** (Cost section, same function as the *all* row of the tier table): every routed task's
   $ over the accepted tasks, an unjudged task counting as zero yield, as a range excl. – incl. the unresolved cards' $. It is not
   comparable with reports written before: the old figure was about the judged-only one (author's log: old 4.13, judged-only 4.21, new

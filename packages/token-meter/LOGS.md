@@ -793,8 +793,8 @@ Window start 09:00, cap at 12:30: time to cap 3.5 h, lockout 1.5 h, peak 100, on
 **Quota waits** (after the quota windows): the period's quota-wait lines (*Quota-wait lines*), from the whole meter, one row per
 provider, window, scope and final reset (an end's `resetAt`; a re-armed wait counts under the reset it ended at). **Waited** = the
 measure of the union of the ended waits' intervals (wall time); **session time** = Σ `waitedMs` (concurrent sessions add up);
-resumed and cancelled ends; **interrupted** = a start without an end in the period (a quit or a crash), counted under its start's
-reset and never timed; skips by reason, a skip without a window in a row `?`. Without any quota-wait line the report says
+resumed and cancelled ends; **interrupted** = a start without an end in the period (a quit, a crash, or a wait still running at the
+period's end), counted under its start's reset and never timed; skips by reason, a skip without a window in a row `?`. Without any quota-wait line the report says
 *Quota waits: not observable*, never 0.
 
 ### Analysis: experiments

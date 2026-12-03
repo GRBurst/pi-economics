@@ -35,7 +35,7 @@ const pts = (parts: { write: number; read: number }, beta?: Beta): string => (be
 /** quota-wait's waits (quota-wait spec R31): one row per provider, window, scope and final reset; none = not observable, never 0. */
 function renderWaits(waits: WaitRow[] | undefined): string[] {
   if (waits === undefined) return ["\nQuota waits: not observable"];
-  return ["\n### Quota waits\n", "quota-wait's pauses for an exhausted quota window, by the reset they ended at (a re-armed wait counts under its final reset). Waited = the union of the waits' intervals (wall time); session time = their sum (concurrent sessions add up). Interrupted = a start without an end in the period (a quit or crash): counted, not timed. Skips: a 429 quota-wait did not wait for, by reason (? = no window known).\n",
+  return ["\n### Quota waits\n", "quota-wait's pauses for an exhausted quota window, by the reset they ended at (a re-armed wait counts under its final reset). Waited = the union of the waits' intervals (wall time); session time = their sum (concurrent sessions add up). Interrupted = a start without an end in the period (a quit, a crash, or a wait still running at the period's end): counted, not timed. Skips: a 429 quota-wait did not wait for, by reason (? = no window known).\n",
     table(["provider", "window", "reset", "waited", "session time", "resumed", "cancelled", "interrupted", "skips"], waits.map((w) => [w.provider, w.scope === undefined ? w.window : `${w.window} ${w.scope}`, w.resetAt ?? "–",
       hours(w.wallMs), hours(w.sessionMs), String(w.resumed), String(w.cancelled), String(w.interrupted),
       Object.entries(w.skips).map(([r, n]) => `${r} ${n}`).join(", ") || "–"]))];

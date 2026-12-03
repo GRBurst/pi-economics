@@ -12,7 +12,7 @@ export type WaitRow = {
   /** Σ `waitedMs` of the ended waits: concurrent waits add up. */
   sessionMs: number;
   resumed: number; cancelled: number;
-  /** Starts without an end in the period (a quit without restart, a crash): counted, never timed. */
+  /** Starts without an end in the period (a quit without restart, a crash, or a wait still running at the period's end): counted, never timed. */
   interrupted: number;
   skips: Partial<Record<SkipReason, number>>;
 };
