@@ -1,7 +1,8 @@
 // PA1-13 to PA1-19 (E0 v2, factor E0b): units of triggered task chains, their outcomes, the estimators, SRM, availability.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { apportionMain, e0v2, e0v2Units, type E0v2Unit } from "../core/analyse/e0v2.ts";
+import { createHash } from "node:crypto";
+import { apportionMain, availability, e0v2, e0v2Units, srm, type E0v2Unit } from "../core/analyse/e0v2.ts";
 import { type RevertRow } from "../core/analyse/reverts.ts";
 import { snapshots, treeOf } from "../core/analyse/router-sessions.ts";
 import { newcombe } from "../core/stats.ts";
@@ -183,4 +184,49 @@ test("estimate: binary risk differences as-used − cloud-only with Newcombe and
   assert.ok(r.binary.accepted.cluster[0] < -0.1 && -0.1 < r.binary.accepted.cluster[1]);
   assert.deepEqual([r.binary.escalated.diff, r.binary.revised.diff, r.binary.refused.diff].map((x) => Math.round(x * 1e9) / 1e9), [-0.1, 0.2, 1 / 30].map((x) => Math.round(x * 1e9) / 1e9));
   assert.ok(r.warnings.some((w) => w.startsWith("fewer than 200 units per arm")), r.warnings.join(" | "));
+});
+
+/** The router's draw and pick (task-router core/strategy/draw.ts, D61), re-implemented here and pinned by its known answers below. */
+const draw = (seed: string, id: string, u: string): number =>
+  Number(BigInt("0x" + createHash("sha256").update(`${seed}\0${id}\0${u}`).digest("hex").slice(0, 16)) >> 11n) / 2 ** 53;
+const assign = (share: number, u: string): E0v2Unit["arm"] => (draw("task-router", "E0b", u) < 1 - share ? "as-used" : "cloud-only");
+
+test("srm: units drawn with the router's own assign at s are never flagged (P6); per share block, its units' main session line's", () => {
+  assert.equal(draw("task-router", "E0", "s-main"), 0.0924791663625033, "pi-economics: the draw re-implemented: the router's known answer");
+  assert.equal(draw("", "", ""), 0.5884184134528798, "pi-economics: the draw re-implemented: the router's known answer (empty)");
+  const drawn = (share: number, from: number) => Array.from({ length: 200 }, (_, i) => {
+    const u = `m${(from + i) % 40}:t${from + i}`;
+    return { ...unit(from + i, assign(share, u), 1), u, share };
+  });
+  const blocks = srm([...drawn(0.1, 0), ...drawn(0.3, 200), { ...unit(999, "cloud-only", 1), share: NaN }]);
+  assert.deepEqual(blocks.map((b) => [b.block, b.n]), [[0.1, 200], [0.3, 200]], "pi-economics: one block per share, in share order; a unit without a share in none");
+  for (const b of blocks) {
+    assert.ok(b.cloudOnly > 0 && b.cloudOnly < b.n, `pi-economics: block ${b.block} drew both arms`);
+    assert.ok(!b.flagged && b.p >= 0.001, `pi-economics: block ${b.block}: ${b.cloudOnly} of ${b.n} cloud-only flagged (p ${b.p})`);
+  }
+  const skew = srm(Array.from({ length: 200 }, (_, i) => ({ ...unit(i, i < 60 ? "cloud-only" : "as-used", 1), share: 0.5 })));
+  assert.deepEqual(skew.map((b) => [b.n, b.cloudOnly, b.flagged]), [[200, 60, true]], "pi-economics: an arm-dependent trigger (60 of 200 at 0.5) is flagged");
+  assert.ok(skew[0].p < 0.001, "pi-economics: the flag is p < 0.001");
+});
+
+test("srm: a unit of a local-first start joins the block of its main session line's share", () => {
+  const lf = { ...session("m2", 0.3), profile: "local-first" };
+  const us = unitsOf([session("m1", 0.1), lf, spawn(1, "a", "cloud-only"), spawn(2, "b", "as-used", {}, "m2")]).units;
+  assert.deepEqual(us.map((u) => [u.session, u.share]), [["m1", 0.1], ["m2", 0.3]], "pi-economics: the unit's share is its main session line's");
+  assert.deepEqual(srm(us).map((b) => [b.block, b.n, b.cloudOnly]), [[0.1, 1, 1], [0.3, 1, 0]], "pi-economics: a block per share");
+});
+
+test("availability: per week (from Monday, UTC), routed spawn and refuse lines; trigger rate and uptime over the planned-local ones", () => {
+  const day = 24 * 60;
+  const lines = [
+    spawn(1, "a", "as-used"), spawn(2, "b", undefined, { localUp: false, triggered: false }), refuse(3, "c", "cloud-only"),
+    spawn(4, "d", undefined, { planned: "cloud-big", localUp: undefined, triggered: false }),
+    spawn(6 * day, "e", undefined, { triggered: false }), // Sunday: still the first week
+    spawn(7 * day, "f", "cloud-only"),
+    { ...spawn(8 * day, "g", undefined), triggered: undefined, localUp: undefined, planned: undefined }, // unrouted: no counterfactual
+  ];
+  assert.deepEqual(availability(lines), [
+    { week: "2026-10-05", routed: 5, plannedLocal: 4, up: 3, triggered: 2 },
+    { week: "2026-10-12", routed: 1, plannedLocal: 1, up: 1, triggered: 1 },
+  ], "pi-economics: per week: routed, planned local, up, triggered");
 });

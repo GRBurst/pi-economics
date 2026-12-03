@@ -205,3 +205,15 @@ export function newcombe(k1: number, n1: number, k2: number, n2: number, z = 1.9
   const a = wilson(k1, n1, z), b = wilson(k2, n2, z), diff = a.p - b.p;
   return { diff, lo: diff - Math.sqrt((a.p - a.lo) ** 2 + (b.hi - b.p) ** 2), hi: diff + Math.sqrt((a.hi - a.p) ** 2 + (b.p - b.lo) ** 2) };
 }
+
+/** The exact two-sided binomial test of k successes in n trials at p: the summed probability of every count no likelier than k (R's
+ *  binom.test, relative tolerance 1e-7), in log space so n of thousands neither under- nor overflows. */
+export function binomTest(k: number, n: number, p: number): number {
+  if (n <= 0) return 1;
+  if (p <= 0 || p >= 1) return k === (p <= 0 ? 0 : n) ? 1 : 0;
+  const lp = [n * Math.log1p(-p)], odds = Math.log(p / (1 - p));
+  for (let i = 0; i < n; i++) lp.push(lp[i] + Math.log((n - i) / (i + 1)) + odds);
+  const top = lp.reduce((m, x) => Math.max(m, x), -Infinity), at = lp[k] + Math.log1p(1e-7);
+  const sum = (xs: number[]) => xs.reduce((a, x) => a + Math.exp(x - top), 0);
+  return Math.min(1, sum(lp.filter((x) => x <= at)) / sum(lp));
+}

@@ -1,7 +1,7 @@
 // PA1-8, PA1-9 and M3–M7, M10 (spec §5): the statistics of the router sections, closed-form values and limit properties.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deff, icc, linMeans, mTilde, nCost, newcombe, nProp, pooledSd, quantile, sd, shareTest, wilson } from "../core/stats.ts";
+import { binomTest, deff, icc, linMeans, mTilde, nCost, newcombe, nProp, pooledSd, quantile, sd, shareTest, wilson } from "../core/stats.ts";
 
 const near = (a: number, b: number, eps = 1e-3) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`);
 
@@ -92,4 +92,14 @@ test("newcombe: the hybrid score interval of a difference of proportions (Newcom
   const z = newcombe(0, 10, 0, 10);
   assert.deepEqual([z.diff, z.lo < 0, z.hi > 0], [0, true, true]);
   assert.ok(Number.isNaN(newcombe(1, 0, 1, 2).diff), "an empty arm: NaN");
+});
+
+test("binomTest: the exact two-sided binomial test (the outcomes no likelier than the observed), closed-form values", () => {
+  const near = (a: number, b: number, what: string) => assert.ok(Math.abs(a - b) < 1e-12, `pi-economics: ${what}: ${a} vs ${b}`);
+  near(binomTest(0, 10, 0.5), 2 / 1024, "0 of 10 at 1/2: both tails");
+  near(binomTest(5, 5, 0.2), 0.2 ** 5, "5 of 5 at 0.2: only the observed");
+  near(binomTest(0, 5, 0.2), 1 - 5 * 0.2 * 0.8 ** 4, "0 of 5 at 0.2: all but the likelier 1");
+  assert.equal(binomTest(3, 0, 0.3), 1, "no trials: p 1");
+  assert.equal(binomTest(1, 4, 0), 0, "an impossible count: p 0");
+  assert.equal(binomTest(4, 4, 1), 1, "the certain count: p 1");
 });

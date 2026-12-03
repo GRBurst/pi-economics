@@ -5,7 +5,7 @@ import { byTs, isRequest, push } from "./logs.ts";
 import { type RevertRow } from "./reverts.ts";
 import { parseArms, type Snapshots, type Tree } from "./router-sessions.ts";
 import { costOf } from "./router-units.ts";
-import { linMeans, mulberry32, newcombe, quantile } from "../stats.ts";
+import { binomTest, linMeans, mulberry32, newcombe, quantile } from "../stats.ts";
 
 export type E0bArm = "as-used" | "cloud-only";
 export const E0B_ARMS: readonly E0bArm[] = ["cloud-only", "as-used"];
@@ -233,4 +233,38 @@ export function e0v2(units: readonly E0v2Unit[], o: { B: number; seed: string })
   })) as E0v2Estimates["binary"];
   return { perUnit: { adjusted: ratio("adjusted"), unadjusted: ratio("unadjusted"), model: design(units).model }, perAccepted: ratio("perAccepted"), geometric: ratio("geometric"),
     clusters: G, mBar: units.length / G, warnings, binary };
+}
+
+/** PA1-17: one block per `cloudOnlyShare` s (the unit's main session line's; a unit without one is in none); its cloud-only units vs s by the
+ *  exact binomial test; p < SRM_ALPHA flags it ("trigger may differ between arms"): its ratios are not printed. */
+export type SrmBlock = { block: number; n: number; cloudOnly: number; p: number; flagged: boolean };
+export const SRM_ALPHA = 0.001;
+export function srm(units: readonly E0v2Unit[]): SrmBlock[] {
+  const by = new Map<number, E0v2Unit[]>();
+  for (const u of units) if (Number.isFinite(u.share)) push(by, u.share, u);
+  return [...by].sort(([a], [b]) => a - b).map(([s, us]) => {
+    const k = us.filter((u) => u.arm === "cloud-only").length, p = binomTest(k, us.length, s);
+    return { block: s, n: us.length, cloudOnly: k, p, flagged: p < SRM_ALPHA };
+  });
+}
+
+/** PA1-18, per week (from its Monday, UTC): routed lines (`spawn` and `refuse` lines with the counterfactual, `triggered` a boolean),
+ *  those whose `planned` is local (`localUp` is written only then), their `localUp` and `triggered` ones (a trigger needs a local plan). */
+export type Availability = { week: string; routed: number; plannedLocal: number; up: number; triggered: number };
+const weekOf = (ms: number): string => {
+  const d = new Date(ms);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+};
+export function availability(outcomes: readonly any[]): Availability[] {
+  const by = new Map<string, Availability>();
+  for (const e of outcomes) {
+    if ((e?.event !== "spawn" && e?.event !== "refuse") || typeof e.triggered !== "boolean" || typeof e.ts !== "string" || !Number.isFinite(t(e.ts))) continue;
+    const w = weekOf(t(e.ts)), a = by.get(w) ?? { week: w, routed: 0, plannedLocal: 0, up: 0, triggered: 0 };
+    by.set(w, a);
+    a.routed++;
+    if (typeof e.localUp === "boolean") { a.plannedLocal++; if (e.localUp) a.up++; }
+    if (e.triggered) a.triggered++;
+  }
+  return [...by.values()].sort((a, b) => (a.week < b.week ? -1 : 1));
 }
