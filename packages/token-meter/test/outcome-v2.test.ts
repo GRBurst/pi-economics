@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { check, EVENTS, LISTS, REASONS, renderProblems, ROLES, TRIGGERS, TRIPS } from "../core/contract.ts";
 import { iso, MIN, T0, world } from "./world.ts";
+import { PE3_EVENTS, pe3Base } from "./pe3-lines.ts";
 
 const fields = (ps: ReturnType<typeof check>) => ps.map((p) => `${p.log}.${p.field}`);
 const json = <T>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -39,6 +40,8 @@ const BASE: Record<string, Record<string, unknown>> = {
   split: { v: 2, ts: iso(T0 + 78 * MIN), event: "split", taskId: "auth", node: "auth", reason: "choice", children: 3, depth: 0, planLines: 42, sessionId: "s-main" },
   crossing: { v: 2, ts: iso(T0 + 79 * MIN), event: "crossing", taskId: "auth.login", node: "auth.login", stage: 80, lines: 130, budget: 150, estimate: 100,
     tier: "standard", class: "standard", depth: 1, kind: "code", turn: 4, call: 17, sinceStartMs: 60_000, sessionId: "s-main" },
+  // PE-3 (task-router 0.5.0): the events it added (test/pe3-lines.ts)
+  ...pe3Base(iso(T0 + 81 * MIN)),
 };
 const without = (l: Record<string, unknown>, ...keys: string[]) => Object.fromEntries(Object.entries(l).filter(([k]) => !keys.includes(k)));
 
@@ -183,4 +186,15 @@ test("PE-2 the local-first gate's review and merge fields pass; booleans, string
     assert.deepEqual(problemsOf({ ...REVIEW_LF, ...bad }), [`outcomes.${field}`], JSON.stringify(bad));
   for (const [bad, field] of [[{ node: "" }, "node"], [{ node: 3 }, "node"]] as const)
     assert.deepEqual(problemsOf({ ...MERGE_LF, ...bad }), [`outcomes.${field}`], JSON.stringify(bad));
+});
+
+// PE-3 (task-router plan §15.2, router 0.5.0): the events `refuse` (E0 v2), `lqueue`, `contact`, `ladder`, `quota`, `mqueue`
+// (local-first); merge reasons, trips and contact kinds it added; the factor E0b (one draw per triggered task chain).
+const PE3 = { events: [...PE3_EVENTS], reasons: ["conflict", "aborted-queue"],
+  trips: ["context-fold", "uncached", "budget-unsupported", "same-test", "diff-apply", "verify", "turns"], kinds: ["worker", "fit", "integration"] };
+
+test("PE-3 the lists of task-router 0.5.0: six events, merge reasons, trips, contact kinds, E0b (unit chain, from 0.5.0)", () => {
+  assert.deepEqual([lacking(snapshot.EVENTS_V2, PE3.events), lacking(REASONS, PE3.reasons), lacking(TRIPS, PE3.trips),
+    lacking(snapshot.ENUMS_V2["contact.kind"] ?? [], PE3.kinds)], [[], [], [], []]);
+  assert.deepEqual({ unit: snapshot.FACTORS.E0b?.unit, from: snapshot.FACTORS.E0b?.from }, { unit: "chain", from: "0.5.0" });
 });

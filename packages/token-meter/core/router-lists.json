@@ -4,7 +4,13 @@
     "profile",
     "node",
     "split",
-    "crossing"
+    "crossing",
+    "refuse",
+    "lqueue",
+    "contact",
+    "ladder",
+    "quota",
+    "mqueue"
   ],
   "ENUMS_V2": {
     "session.profile": [
@@ -135,6 +141,117 @@
       "coupled",
       "multi-component-config",
       "error"
+    ],
+    "refuse.reason": [
+      "no-plan",
+      "no-member-up",
+      "no-member-free"
+    ],
+    "lqueue.waiter": [
+      "main",
+      "child",
+      "review"
+    ],
+    "lqueue.holder": [
+      "main",
+      "child",
+      "review"
+    ],
+    "lqueue.outcome": [
+      "granted",
+      "aborted",
+      "timeout"
+    ],
+    "contact.kind": [
+      "review",
+      "plan-review",
+      "integration",
+      "corrective",
+      "handoff",
+      "spot",
+      "fit",
+      "worker"
+    ],
+    "contact.shape": [
+      "bounded",
+      "open"
+    ],
+    "contact.class": [
+      "inert",
+      "standard",
+      "elevated"
+    ],
+    "contact.tier": [
+      "small",
+      "standard",
+      "large",
+      "inert"
+    ],
+    "contact.outcome": [
+      "approve",
+      "revise",
+      "amend",
+      "invalid",
+      "timeout",
+      "error",
+      "done"
+    ],
+    "ladder.step": [
+      "retry-xhigh",
+      "split",
+      "corrective",
+      "handoff",
+      "steer",
+      "stop"
+    ],
+    "ladder.reason": [
+      "breaker",
+      "check",
+      "fit",
+      "conflict"
+    ],
+    "ladder.trip": [
+      "same-test",
+      "diff-apply",
+      "verify",
+      "turns",
+      "uncached"
+    ],
+    "ladder.outcome": [
+      "started",
+      "error",
+      "done"
+    ],
+    "quota.window": [
+      "5h",
+      "7d"
+    ],
+    "quota.source": [
+      "headers",
+      "quota-wait"
+    ],
+    "quota.kind": [
+      "start",
+      "end",
+      "skip",
+      "threshold",
+      "fallback"
+    ],
+    "quota.outcome": [
+      "queue",
+      "deny",
+      "wait",
+      "downgrade"
+    ],
+    "mqueue.outcome": [
+      "merged",
+      "conflict",
+      "red",
+      "aborted",
+      "left",
+      "revise",
+      "refused",
+      "error"
     ]
   },
   "ARRAY_FIELDS_V2": [
@@ -173,7 +290,9 @@
     "no-worktree",
     "review-unavailable",
     "aborted",
-    "git"
+    "git",
+    "conflict",
+    "aborted-queue"
   ],
   "TRIGGERS": [
     "non-whitelisted",
@@ -193,7 +312,14 @@
     "risky-path",
     "context-soft",
     "context-stall",
-    "outside-worktree"
+    "outside-worktree",
+    "context-fold",
+    "uncached",
+    "budget-unsupported",
+    "same-test",
+    "diff-apply",
+    "verify",
+    "turns"
   ],
   "FACTORS": {
     "E0": {
@@ -203,6 +329,14 @@
         "cloud-only"
       ],
       "from": "0.3.0"
+    },
+    "E0b": {
+      "unit": "chain",
+      "levels": [
+        "as-used",
+        "cloud-only"
+      ],
+      "from": "0.5.0"
     },
     "E2": {
       "unit": "session",
