@@ -11,6 +11,7 @@ import { analyse, renderAnalysis, renderBudget, renderCache, renderCost, renderD
 import { assignment, iso, MIN, T0, turn, turns, world } from "./world.ts";
 import { check, renderProblems } from "../core/contract.ts";
 import { pe3Lines, pe3OldValues } from "./pe3-lines.ts";
+import { armsLogs } from "./arms-logs.ts";
 
 const at = (minutes: number): number => T0 + minutes * MIN;
 
@@ -377,6 +378,15 @@ test("PE-3 non-interference: router 0.5.0's new events change no part of the rep
   assert.deepEqual([a0.routerArms.factors.notAnalysed, a1.routerArms.factors.notAnalysed], [[], [{ factor: "E0b", unit: "chain", lines: refuses }]]);
   assert.deepEqual(a1.routerArms.factors.tables, a0.routerArms.factors.tables);
   assert.ok(renderAnalysis(a1, GENERATED).split("\n").includes(`E0b: unit chain not analysed yet (${refuses} lines)`));
+});
+
+test("PE-3 non-interference over a populated router fixture: E0 sessions, routed, forced and ticket spawns, child arms (P4a, review m1)", () => {
+  const base = armsLogs(), a0 = analyse(base, PERIOD);
+  assert.ok(a0.routerArms.e0.strata.length > 0 && a0.routerArms.factors.tables.length > 0, "the router sections have units");
+  // spread over the whole span (not bunched at its start), so a line naming a task falls after its spawn too
+  const spawns = base.outcomes.filter((l: any) => l.event === "spawn"), n = pe3Lines(spawns, inside(base)).length;
+  const [first, last] = [Math.min, Math.max].map((f) => f(...base.outcomes.map((l: any) => Date.parse(l.ts))));
+  same(base, pe3Lines(spawns, (i) => new Date(first + Math.floor(((i + 1) * (last - first)) / (n + 1))).toISOString()), OWN, OWN_KEYS);
 });
 
 // PE-3 (router 0.5.0, D19): old events with the values 0.5.0 writes for the first time move only the sections that read them (P4b),
