@@ -1,9 +1,10 @@
 // E0 v2 (PA1-13 to PA1-19; e0v2-delta §4.2): the router's per-task-chain cloud-only reference, factor `E0b`, unit `chain`.
 // A unit is (main session, root of the `attemptOf` chain) from its first line that carries `E0b=…` on (ITT). Pure: it reads logs and reports.
 import { type Plans } from "../plans.ts";
-import { byTs } from "./logs.ts";
+import { byTs, isRequest, push } from "./logs.ts";
 import { type RevertRow } from "./reverts.ts";
 import { parseArms, type Snapshots, type Tree } from "./router-sessions.ts";
+import { costOf } from "./router-units.ts";
 
 export type E0bArm = "as-used" | "cloud-only";
 export const E0B_ARMS: readonly E0bArm[] = ["cloud-only", "as-used"];
@@ -14,6 +15,13 @@ export type E0v2Unit = {
   /** Covariates (PA1-15), from the chain's first E0b line: pre-treatment. */ kind: string; estTokens: number; importance: string; ability: string; planned: string;
   /** The chain's lines before its first E0b line (excluded from the outcomes). */ preTreatment: number;
   /** A `refuse` line in the chain from its start on. */ refused: boolean; /** A later line of the chain carries the other level (kept with the first arm). */ conflicting: boolean;
+  /** Outcomes (PA1-14), from the start on. Σ meter cost of every attempt's child subtree (forced and explicit re-spawns included: ITT) and of
+   *  its review children (`reviewOf`); `exact` as `costOf`. */ cost: number; exact: boolean;
+  /** The last attempt's verdict; `refused` when the chain's last line is a `refuse`; `""` without one. */ verdict: string;
+  /** As TaskUnit: judged = a judged verdict; accepted = `accepted`, the last router check passed, no spot review asked for a revision. */ judged: boolean; accepted: boolean;
+  /** An `escalate` line or a re-spawn in the chain. */ escalated: boolean; /** A `review` with `outcome: revise` naming an attempt. */ revised: boolean;
+  /** The main session's requests in [start, last verdict], each split equally over the session's units open at it (E6r: a model). */ mainCost: number;
+  /** PA-2's revert status of a merge of an attempt: `reverted` yes, `clean` no, else (none, pending, unknown) n/a. */ reverted7d: "yes" | "no" | "n/a";
 };
 export type E0v2Units = { units: E0v2Unit[]; /** Units with a `refuse` line. */ refused: number; /** Units with conflicting draws (0 expected, D109). */ conflicting: number;
   /** Forced lines that carry `E0b=…`: never a unit's start (MEAS-10 makes it structural). */ forced: number;
@@ -24,6 +32,7 @@ const levelOf = (l: any): E0bArm | undefined => {
   const v = parseArms(l?.arms).arms.E0b;
   return v === "as-used" || v === "cloud-only" ? v : undefined;
 };
+const t = (ts: string): number => Date.parse(ts);
 
 /** The main session of a chain line: a `refuse` line's `sessionId` (`""` when the router did not know it: none), a spawn's spawner
  *  (`parentSessionId`), each up the parent chain. */
@@ -32,9 +41,17 @@ const mainOf = (l: any, tree: Tree): string | undefined => {
   return s ? tree.root(s) : undefined;
 };
 
-/** The chain lines (`spawn`, `refuse`) per unit id, each group in ts order; the root follows `attemptOf` within the main session. */
-function chains(outcomes: readonly any[], tree: Tree): Map<string, { session: string; lines: any[] }> {
-  const lines = outcomes.filter((e) => (e?.event === "spawn" || e?.event === "refuse") && str(e.taskId) && typeof e.ts === "string").sort(byTs);
+type Chain = { session: string; lines: any[] };
+/** The chain lines (`spawn`, `refuse`) per unit id, each group in ts order; the root follows `attemptOf` within the main session. A review
+ *  child's spawn (`reviewOf`) is the reviewed chain's cost, never a chain line: its child sessions by `<main>\0<reviewOf>`. */
+function chains(outcomes: readonly any[], tree: Tree): { chains: Map<string, Chain>; reviews: Map<string, string[]> } {
+  const all = outcomes.filter((e) => (e?.event === "spawn" || e?.event === "refuse") && str(e.taskId) && typeof e.ts === "string").sort(byTs);
+  const reviews = new Map<string, string[]>();
+  for (const l of all) {
+    const main = mainOf(l, tree);
+    if (l.event === "spawn" && str(l.reviewOf) && str(l.sessionId) && main !== undefined) push(reviews, `${main}\0${l.reviewOf}`, l.sessionId);
+  }
+  const lines = all.filter((l) => !(l.event === "spawn" && str(l.reviewOf)));
   const prev = new Map<string, string>(); // `<main>\0<taskId>` → attemptOf (its first line's)
   const mains = lines.map((l) => mainOf(l, tree));
   lines.forEach((l, i) => {
@@ -46,7 +63,7 @@ function chains(outcomes: readonly any[], tree: Tree): Map<string, { session: st
     for (let p = prev.get(`${main}\0${id}`); p !== undefined && !seen.has(p); p = prev.get(`${main}\0${p}`)) { seen.add(p); id = p; }
     return id;
   };
-  const out = new Map<string, { session: string; lines: any[] }>();
+  const out = new Map<string, Chain>();
   lines.forEach((l, i) => {
     const main = mains[i];
     if (main === undefined) return;
@@ -54,21 +71,76 @@ function chains(outcomes: readonly any[], tree: Tree): Map<string, { session: st
     if (!out.has(u)) out.set(u, { session: main, lines: [] });
     out.get(u)!.lines.push(l);
   });
+  return { chains: out, reviews };
+}
+
+/** Each request's cost split equally over the units open at its ts (no unit open: no one's); per unit, the sum. */
+export function apportionMain(mainReqs: readonly { ts: string; cost: number }[], open: (ts: string) => string[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of mainReqs) {
+    const us = open(r.ts);
+    for (const u of us) out.set(u, (out.get(u) ?? 0) + r.cost / us.length);
+  }
   return out;
 }
 
+const JUDGED = ["accepted", "partial", "rejected"];
+const index = (outcomes: readonly any[], event: string, key: string): Map<string, any[]> => {
+  const m = new Map<string, any[]>();
+  for (const e of outcomes) if (e?.event === event && str(e[key])) push(m, e[key], e);
+  return m;
+};
+/** The lines of `es` at or after `ts`, in ts order. */
+const after = (es: readonly any[] | undefined, ts: string): any[] => (es ?? []).filter((e) => typeof e.ts === "string" && t(e.ts) >= t(ts)).sort(byTs);
+
+type Raw = { u: string; c: Chain; start: number; from: any[]; ids: Set<string>; end: string };
+
 export function e0v2Units(i: { meter: readonly any[]; outcomes: readonly any[]; snaps: Snapshots; tree: Tree; plans: Plans; rates: Readonly<Record<string, number>>; reverts: readonly RevertRow[] }): E0v2Units {
   const shares = new Map(i.snaps.sessions.map((s) => [s.id, s.share ?? NaN]));
-  const units: E0v2Unit[] = [];
+  const { chains: cs, reviews } = chains(i.outcomes, i.tree), verdicts = index(i.outcomes, "verdict", "taskId");
+  const raw: Raw[] = [], owner = new Map<string, string>(); // child session → its unit ("": a pre-treatment attempt's, no unit's)
   let forced = 0;
-  for (const [u, c] of chains(i.outcomes, i.tree)) {
+  for (const [u, c] of cs) {
     forced += c.lines.filter((l) => l.forced === true && levelOf(l) !== undefined).length;
     const start = c.lines.findIndex((l) => l.forced !== true && levelOf(l) !== undefined);
     if (start < 0) continue;
-    const s = c.lines[start], from = c.lines.slice(start);
-    units.push({ u, session: c.session, arm: levelOf(s)!, share: shares.get(c.session) ?? NaN, kind: str(s.kind), estTokens: typeof s.estTokens === "number" ? s.estTokens : 0,
-      importance: str(s.importance), ability: str(s.ability), planned: str(s.planned), preTreatment: start,
-      refused: from.some((l) => l.event === "refuse"), conflicting: from.some((l) => levelOf(l) !== undefined && levelOf(l) !== levelOf(s)) });
+    const from = c.lines.slice(start), ids = new Set(from.map((l) => String(l.taskId)));
+    for (const l of c.lines.slice(0, start)) if (l.event === "spawn" && str(l.sessionId)) owner.set(l.sessionId, "");
+    for (const l of from) if (l.event === "spawn" && str(l.sessionId)) owner.set(l.sessionId, u);
+    for (const id of ids) for (const s of reviews.get(`${c.session}\0${id}`) ?? []) owner.set(s, u);
+    const vs = [...ids].flatMap((id) => after(verdicts.get(id), from[0].ts)).sort(byTs);
+    raw.push({ u, c, start, from, ids, end: (vs.length ? vs[vs.length - 1] : from[from.length - 1]).ts });
   }
+  // A request line counts to its nearest attempt up the parent chain (a nested unit's lines are its own), the main's to mainCost.
+  const lines = new Map<string, any[]>(), mainReqs = new Map<string, { ts: string; cost: number }[]>(), mains = new Set(raw.map((r) => r.c.session));
+  for (const l of i.meter) {
+    if (!str(l?.sessionId) || typeof l.ts !== "string" || !isRequest(l)) continue;
+    if (mains.has(l.sessionId)) { push(mainReqs, l.sessionId, { ts: l.ts, cost: costOf([l], i.plans, i.rates).cost }); continue; }
+    const s = i.tree.chain(l.sessionId).find((x) => owner.has(x));
+    if (s !== undefined && owner.get(s)) push(lines, owner.get(s)!, l);
+  }
+  const mainCost = new Map<string, number>();
+  for (const m of mains) {
+    const open = raw.filter((r) => r.c.session === m);
+    for (const [u, c] of apportionMain(mainReqs.get(m) ?? [], (ts) => open.filter((r) => t(r.from[0].ts) <= t(ts) && t(ts) <= t(r.end)).map((r) => r.u))) mainCost.set(u, c);
+  }
+  const checks = index(i.outcomes, "check", "taskId"), spots = index(i.outcomes.filter((e) => e?.role === "spot"), "review", "of");
+  const revises = i.outcomes.filter((e) => e?.event === "review" && e.outcome === "revise"), escalates = i.outcomes.filter((e) => e?.event === "escalate");
+  const units = raw.map(({ u, c, start, from, ids }): E0v2Unit => {
+    const s = from[0], last = from[from.length - 1], attempt = [...from].reverse().find((l) => l.event === "spawn");
+    const since = (e: any): boolean => typeof e.ts === "string" && t(e.ts) >= t(s.ts);
+    const vs = attempt ? after(verdicts.get(attempt.taskId), attempt.ts) : [];
+    const v = last.event === "refuse" ? "refused" : vs.length ? str(vs[vs.length - 1].verdict) : "";
+    const ck = attempt ? after(checks.get(attempt.taskId), attempt.ts) : [];
+    const failed = (ck.length > 0 && ck[ck.length - 1].exit !== 0) || (attempt !== undefined && after(spots.get(attempt.taskId), attempt.ts).some((x) => x.outcome === "revise"));
+    const cost = costOf(lines.get(u) ?? [], i.plans, i.rates), rv = i.reverts.filter((r) => ids.has(r.branch)).map((r) => r.status);
+    return { u, session: c.session, arm: levelOf(s)!, share: shares.get(c.session) ?? NaN, kind: str(s.kind), estTokens: typeof s.estTokens === "number" ? s.estTokens : 0,
+      importance: str(s.importance), ability: str(s.ability), planned: str(s.planned), preTreatment: start,
+      refused: from.some((l) => l.event === "refuse"), conflicting: from.some((l) => levelOf(l) !== undefined && levelOf(l) !== levelOf(s)),
+      cost: cost.cost, exact: cost.exact, verdict: v, judged: JUDGED.includes(v), accepted: v === "accepted" && !failed,
+      escalated: from.length > 1 || escalates.some((e) => ids.has(e.taskId) && since(e)),
+      revised: revises.some((e) => (ids.has(e.taskId) || ids.has(e.of)) && since(e)), mainCost: mainCost.get(u) ?? 0,
+      reverted7d: rv.includes("reverted") ? "yes" : rv.includes("clean") ? "no" : "n/a" };
+  });
   return { units, refused: units.filter((x) => x.refused).length, conflicting: units.filter((x) => x.conflicting).length, forced, preTreatment: units.reduce((n, x) => n + x.preTreatment, 0) };
 }
