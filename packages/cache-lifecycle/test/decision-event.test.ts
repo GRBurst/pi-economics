@@ -127,3 +127,10 @@ test("idleMs is 0 when the clock steps back before the last message_end", () => 
   s.decide("main");
   assert.equal(s.events[0].idleMs, 0, "pi-economics: idleMs = max(0, now - last message_end)");
 });
+
+test("a throwing subscriber leaves the decision (R7)", () => {
+  const s = setup({ api: running() });
+  s.f.pi.events.on(WARMING_DECISION, () => { throw new Error("subscriber failed"); });
+  assert.deepEqual(s.decide("main"), { action: "warm" }, "pi-economics: a failing decision subscriber never changes the answer");
+  assert.equal(s.events.length, 1, "the other subscriber got the event");
+});
