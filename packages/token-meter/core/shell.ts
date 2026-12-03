@@ -153,7 +153,7 @@ export function install(pi: PiLike, deps: Deps): void {
 
   const sidOf = (ctx: any): string | undefined => safe(() => ctx.sessionManager.getSessionId());
 
-  // quota-wait (its spec R27): one line per event on the session's bus. The bus handler has no ctx: the parent its
+  // Lines from bus events (quota-wait, its spec R27): one line per event. A bus handler has no ctx: the parent its
   // session file names is cached at session_start (and each prompt); the assignment is asked when the event comes.
   const fileParent = new Map<string, string | undefined>();
   const cacheParent = (ctx: any): void => {
@@ -161,13 +161,16 @@ export function install(pi: PiLike, deps: Deps): void {
     if (sid !== undefined) fileParent.set(sid, parentOf(safe(() => ctx.sessionManager.getSessionFile())));
   };
   pi.on("session_start", (_e, ctx) => cacheParent(ctx));
+  /** The joins of a bus event's line for session `sid` (CW.T14): the cached file parent, else the assignment's; arm and design. */
+  const joinsOf = (sid: unknown): { parentSessionId?: string; arm?: string; design?: string } => {
+    const a = typeof sid === "string" ? assignedOf(sid) : undefined;
+    const exp = experiment(a);
+    const parentSessionId = (typeof sid === "string" ? fileParent.get(sid) : undefined) ?? (typeof a?.parentSessionId === "string" ? a.parentSessionId : undefined);
+    return { parentSessionId, arm: exp?.arm, design: exp?.design };
+  };
   pi.events.on(QUOTA_WAIT_CHANNEL, (e: unknown) => {
     try {
-      const sid = (e as { sessionId?: unknown } | null)?.sessionId;
-      const a = typeof sid === "string" ? assignedOf(sid) : undefined;
-      const exp = experiment(a);
-      const parentSessionId = (typeof sid === "string" ? fileParent.get(sid) : undefined) ?? (typeof a?.parentSessionId === "string" ? a.parentSessionId : undefined);
-      const line = toQuotaWaitLine(e, { parentSessionId, arm: exp?.arm, design: exp?.design }, (p) => billingOf(settings.plans, p));
+      const line = toQuotaWaitLine(e, joinsOf((e as { sessionId?: unknown } | null)?.sessionId), (p) => billingOf(settings.plans, p));
       if (line) append(new Date(line.ts), JSON.stringify(line) + "\n");
     } catch (err) {
       warn(err, "quota-wait");
