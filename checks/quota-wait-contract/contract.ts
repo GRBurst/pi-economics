@@ -4,6 +4,7 @@
 //
 // usage: node --experimental-strip-types contract.ts <workdir>
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { CHANNEL, endEvent, skipEvent, startEvent, type CancelReason, type QuotaWaitEvent, type SkipReason, type Source } from "../../quota-wait/core/events.ts";
@@ -46,3 +47,9 @@ events.forEach((e, i) => {
     `pi-economics: the meter line of quota-wait event ${i} (${type}) is the event with phase, kind, joins and billing`);
 });
 console.log(`quota-wait contract ok: ${events.length} events, ${lines.length} lines`);
+
+// The lines satisfy the log contract (token-meter core/contract.ts): pi-analyse --check exits 0.
+const bin = resolve(import.meta.dirname, "../../packages/token-meter/bin/pi-analyse.ts");
+const check = spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", bin, "--agent-dir", agentDir, "--check"], { encoding: "utf8" });
+assert.equal(check.status, 0, `pi-economics: pi-analyse --check accepts the quota-wait lines:\n${check.stdout}${check.stderr}`);
+console.log("quota-wait lines pass pi-analyse --check");

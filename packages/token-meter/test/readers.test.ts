@@ -15,6 +15,7 @@ import { taskCosts } from "../core/tasks.ts";
 import { isRequestLine } from "../core/analyse/logs.ts";
 import { effectiveSettings } from "../core/effective-settings.ts";
 import { leversLine } from "../core/levers.ts";
+import { mulberry32 } from "../core/stats.ts";
 import { MIN, T0, turn, turns, world } from "./world.ts";
 
 /** The world plus one error line (v1: retries 0; v2: errorKind instead). */
@@ -188,4 +189,77 @@ test("levers-only sessions: data quality reads them as sessions without meter li
   assert.deepEqual(b, a);
   assert.ok(a.find((u) => u.what === "spawns whose child session has no meter line")!.examples.includes("lv-child"));
   assert.ok(a.find((u) => u.what === "guard events of sessions without meter lines")!.examples.includes("lv-bare"));
+});
+
+// quota-wait spec R30: quota-wait lines (kind "quota-wait", their own v 1) share the meter log but are no request: every reader
+// skips them (isRequestLine); only the meter log's line and version counts in the data-quality section see them.
+const QW_PHASES = ["start", "end", "skip"] as const;
+/** `n` quota-wait lines at random times over the world's span, of its sessions (with their joins) and of one session without requests. */
+function quotaWaitLines(w: Logs, seed: number, n: number): any[] {
+  const rng = mulberry32(seed);
+  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rng() * xs.length)]!;
+  const sessions = [...new Map(w.meter.map((l) => [l.sessionId, l])).values()];
+  const span = Math.max(...w.meter.map((l) => Date.parse(l.ts))) - T0;
+  return Array.from({ length: n }, (_, i) => {
+    const s: any = rng() < 0.2 ? { sessionId: "qw-only" } : pick(sessions);
+    const phase = pick(QW_PHASES);
+    const ts = new Date(T0 + Math.floor(rng() * span)).toISOString();
+    const reset = { window: pick(["5h", "7d"]), resetAt: new Date(T0 + span + 60 * MIN).toISOString() };
+    const joins = { ...(s.parentSessionId === undefined ? {} : { parentSessionId: s.parentSessionId }), ...(s.arm === undefined ? {} : { arm: s.arm }) };
+    const base = { v: 1, ts, sessionId: s.sessionId, ...joins, kind: "quota-wait", phase, provider: pick(["anthropic", "openrouter"]), model: "claude-opus", billing: "subscription" };
+    if (phase === "skip") return { ...base, ...(rng() < 0.5 ? reset : {}), reason: pick(["beyond-max-wait", "no-reset", "loop"]) };
+    const wait = { ...base, waitId: `qw-${seed}-${i}`, ...reset, role: pick(["lead", "follower"]), mode: pick(["hold", "restart"]) };
+    return phase === "start" ? { ...wait, wakeAt: reset.resetAt, source: "failure-headers" }
+      : { ...wait, waitedMs: Math.floor(rng() * 60 * MIN), rearms: 0, outcome: "cancelled", reason: "abort" };
+  });
+}
+/** Interleaves `extra` into the meter at random positions (readers sort by ts where order matters). */
+function interleave(meter: any[], extra: any[], seed: number): any[] {
+  const rng = mulberry32(seed ^ 0x9e3779b9), out = [...meter];
+  for (const l of extra) out.splice(Math.floor(rng() * (out.length + 1)), 0, l);
+  return out;
+}
+/** The analysis without the meter log's line and version counts (D17: they count every line of the log). */
+const sansMeterLines = (a: ReturnType<typeof analyse>) =>
+  ({ ...a, quality: { ...a.quality, logs: a.quality.logs.map((x) => (x.log === "meter" ? { ...x, lines: 0, versions: {} } : x)) } });
+
+test("analysis unchanged by quota-wait lines (property): 50 seeded sets over the v1, v2 and mixed worlds", () => {
+  const worlds: Record<string, Logs> = { v1: v1World(), ...variants() };
+  for (const [name, w] of Object.entries(worlds)) {
+    const base = sansMeterLines(analyse(w));
+    for (let seed = 1; seed <= 50; seed++) {
+      const qw = quotaWaitLines(w, seed, 1 + (seed % 12));
+      const logs = { ...w, meter: interleave(w.meter, qw, seed) };
+      const a = analyse(logs);
+      assert.deepEqual(sansMeterLines(a), base, `pi-economics: ${name} seed ${seed}: the analysis reads the meter as without its quota-wait lines`);
+      const meter = a.quality.logs.find((x) => x.log === "meter")!;
+      assert.equal(meter.lines, logs.meter.length, `pi-economics: ${name} seed ${seed}: data quality counts every line of the meter log`);
+    }
+  }
+});
+
+test("quota-wait lines: isRequestLine is false; meter-report's aggregate reads the meter as without them (its --arms reads the isRequestLine lines: below)", () => {
+  assert.equal(isRequestLine({ kind: "quota-wait" }), false, "pi-economics: a quota-wait line is no request line");
+  const v1 = v1World(), meter = interleave(v1.meter, quotaWaitLines(v1, 7, 20), 7);
+  assert.deepEqual(meter.filter(isRequestLine), v1.meter, "pi-economics: isRequestLine drops exactly the quota-wait lines");
+  assert.deepEqual(aggregate(meter), aggregate(v1.meter), "pi-economics: meter-report's aggregate skips quota-wait lines");
+});
+
+test("quota-wait lines: meter-report (report, --arms) and pi-analyse (tables, --check) skip them", () => {
+  const ok = (r: ReturnType<typeof node>) => (assert.equal(r.status, 0, r.stdout + r.stderr), r.stdout);
+  const v1 = v1World();
+  const both = [agentDir(v1), agentDir({ ...v1, meter: interleave(v1.meter, quotaWaitLines(v1, 11, 20), 11) })];
+  const [report, arms] = [[], ["--arms"]].map((args) => both.map((dir) => ok(node("meter-report.ts", ["--agent-dir", dir, "--dir", join(dir, "meter"), ...args]))));
+  assert.equal(report[1], report[0], "pi-economics: meter-report's text skips quota-wait lines");
+  assert.equal(arms[1], arms[0], "pi-economics: meter-report --arms skips quota-wait lines");
+  ok(node("pi-analyse.ts", ["--agent-dir", both[1], "--check"]));
+});
+
+test("quota-wait lines: pi-analyse --check names a quota-wait line without its required fields", () => {
+  const v1 = v1World();
+  const [line] = quotaWaitLines(v1, 3, 1).map((l) => ({ ...l, phase: "start", wakeAt: l.resetAt ?? l.ts, source: "failure-headers" }));
+  const { waitId: _w, ...noWait } = { waitId: "x", ...line };
+  const r = node("pi-analyse.ts", ["--agent-dir", agentDir({ ...v1, meter: [...v1.meter, noWait] }), "--check"]);
+  assert.notEqual(r.status, 0, "pi-economics: --check fails on a quota-wait start without waitId");
+  assert.ok(r.stdout.includes("miss waitId"), `pi-economics: --check names the missing waitId: ${r.stdout}${r.stderr}`);
 });

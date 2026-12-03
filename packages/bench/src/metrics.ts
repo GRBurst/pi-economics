@@ -73,6 +73,7 @@ export function meterMetrics(agentDir: string): MeterMetrics {
 				if (o.parentSessionId === undefined && typeof o.sessionId === "string" && o.levers && typeof o.levers === "object") last.set(o.sessionId, o.levers);
 				continue;
 			}
+			if (o.kind === "quota-wait") continue; // a wait, no request (quota-wait spec R30)
 			m.requests++;
 			if (typeof o.costUsd === "number") m.costUsd += o.costUsd;
 			if (o.kind === "compaction") m.compactions++;

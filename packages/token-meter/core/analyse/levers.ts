@@ -16,7 +16,8 @@ const inert = (id: string): boolean => id.startsWith("pi.compaction.") && id !==
 
 /** `all` = the whole meter log (a session's levers line may precede the period), `period` = its lines in the period. */
 export function levers(all: any[], period: any[], p: Period = {}): LeversSection {
-  const units = new Set(period.filter((l) => typeof l?.sessionId === "string").map((l) => l.sessionId as string));
+  // a session of a request or a levers line; a quota-wait line (quota-wait spec R30) makes no session
+  const units = new Set(period.filter((l) => typeof l?.sessionId === "string" && l.kind !== "quota-wait").map((l) => l.sessionId as string));
   const last = new Map<string, any>();
   for (const l of all.filter((l) => isLine(l) && isLevers(l) && units.has(l.sessionId) && (p.until === undefined || l.ts.slice(0, 10) <= p.until)).sort(byTs)) last.set(l.sessionId, l);
   const lines = [...last.values()];

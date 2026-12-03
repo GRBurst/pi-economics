@@ -62,7 +62,21 @@ const versioned: Rule = { field: "v", why: "schema version, an integer when pres
 
 /** Levers lines (design §5.3) record settings, no request: the request rules skip them. */
 const isLevers = (l: any) => l.kind === "levers";
-const requests = (rules: Rule[]): Rule[] => rules.map((r) => ({ ...r, when: (l) => !isLevers(l) && (!r.when || r.when(l)) }));
+/** Quota-wait lines (quota-wait design §6.3, their own `v: 1`) record a wait, no request: the request rules skip them too. */
+const isQuotaWait = (l: any) => l.kind === "quota-wait";
+const requests = (rules: Rule[]): Rule[] => rules.map((r) => ({ ...r, when: (l) => !isLevers(l) && !isQuotaWait(l) && (!r.when || r.when(l)) }));
+const phase = (...ps: string[]) => (l: any) => isQuotaWait(l) && ps.includes(l.phase);
+const QW_WINDOW = oneOf("5h", "7d");
+const QUOTA_WAIT: Rule[] = [
+  ...every({ v: (v) => v === 1, ts: time, sessionId: str, provider: str, model: str, phase: oneOf("start", "end", "skip") }, "quota-wait line (v1)", isQuotaWait),
+  ...every({ waitId: str, window: QW_WINDOW, resetAt: time, role: oneOf("lead", "follower"), mode: oneOf("hold", "restart") }, "quota-wait start and end", phase("start", "end")),
+  ...every({ wakeAt: time, source: oneOf("failure-headers", "episode", "last-known", "usage-probe", "restart-record") }, "quota-wait start", phase("start")),
+  ...every({ waitedMs: num0, rearms: int0, outcome: oneOf("resumed", "cancelled") }, "quota-wait end", phase("end")),
+  ...every({ reason: oneOf("abort", "model-switch", "shutdown", "command", "superseded") }, "quota-wait end, cancelled", (l) => phase("end")(l) && l.outcome === "cancelled"),
+  ...every({ reason: oneOf("beyond-max-wait", "no-reset", "loop") }, "quota-wait skip", phase("skip")),
+  ...optional({ window: QW_WINDOW, resetAt: time }, "quota-wait skip", phase("skip")),
+  ...optional({ scope: str, parentSessionId: str, arm: str, design: str, billing: oneOf("subscription", "api", "free", "local") }, "quota-wait line", isQuotaWait),
+];
 const leverStates = (v: unknown) => obj(v) && Object.values(v as object).every((x) => obj(x) && leverViolations(x as LeverState).length === 0);
 
 const METER: Rule[] = [
@@ -78,6 +92,7 @@ const METER: Rule[] = [
   ]),
   ...every({ v: (v) => v === 2, ts: time, sessionId: str, eligible: bool, levers: leverStates }, "levers line (design §5.3: v2, every lever state valid)", isLevers),
   ...optional({ parentSessionId: str, arm: str, design: str, stratum: str }, "levers line", isLevers),
+  ...QUOTA_WAIT,
 ];
 const OUTCOMES: Rule[] = [
   versioned,
