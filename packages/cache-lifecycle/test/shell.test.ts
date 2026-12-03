@@ -238,3 +238,60 @@ test("no extension-side cap: 90 minutes after the last message a main with a run
   clock.now += 90 * MIN;
   assert.deepEqual(decide("main"), { action: "warm" }, "pi-economics: warming has no cap of its own (R5)");
 });
+
+// --- CW.T6: the idle decision follows the retention the session's requests carry (R1, R3b, R6) ---
+type Model = { provider: string; id: string; promptCache?: { short?: number; long?: number } };
+const ANTHROPIC: Model = { provider: "anthropic", id: "claude-opus-5-5", promptCache: { short: 300, long: 3600 } };
+const LEVERS_QUERY = "pi-economics:levers-query:v1";
+const setupRet = (settings: Partial<ReturnType<typeof defaults>>, api: ReturnType<typeof mkApi>, parents: Record<string, string> = {}) => {
+  const f = fakePi();
+  f.pi.events.on(LEVERS_QUERY, (q: any) => (parents[q.sessionId] ? q.reply({ sessionId: q.sessionId, parentSessionId: parents[q.sessionId] }) : undefined));
+  install(f.pi as never, { settings: { ...defaults(), ...settings }, now: () => 100 * MIN, api: () => api });
+  const decide = (sid: string, idle?: boolean, model: Model = ANTHROPIC) =>
+    f.call("cache_warming_decision", { type: "cache_warming_decision", action: "stop", continuationProbability: idle ? 0.15 : 1 }, fakeCtx(sid, { idle, model }));
+  const request = (sid: string, payload: unknown, model: Model = ANTHROPIC) => f.call("before_provider_request", { payload }, fakeCtx(sid, { model }));
+  return { f, api, decide, request };
+};
+const breakpoint = (ttl?: "5m" | "1h") => ({ system: [{ type: "text", text: "s", cache_control: { type: "ephemeral", ...(ttl ? { ttl } : {}) } }], messages: [] });
+const running = () => mkApi([MAIN, { name: "a", sessionId: "c1", state: "running" }]);
+
+test("idle decision follows the observed retention (R1, R3b)", () => {
+  // (i) a 1 h main after a request with a breakpoint, idle: pi's 1 h schedule, no idle pings
+  let s = setupRet({ mainCacheTtl: "1h" }, running());
+  s.request("main", breakpoint());
+  assert.deepEqual(s.decide("main", true), { action: "stop" }, "pi-economics: (i) an idle 1 h main stops");
+  // (ii) the same while streaming with a running child: today's rule
+  assert.deepEqual(s.decide("main", false), { action: "warm" }, "pi-economics: (ii) a streaming 1 h main with a running child warms");
+  // (iii) a child whose incoming payload already carries 1h (PI_CACHE_RETENTION=long), idle
+  s = setupRet({ mainCacheTtl: "1h" }, running());
+  s.api.emit({ type: "route", from: "a", to: "main", preview: "?", buffered: false, ts: 1 });
+  assert.equal(s.request("c1", breakpoint("1h")), undefined, "the child's payload is not rewritten");
+  assert.deepEqual(s.decide("c1", true), { action: "stop" }, "pi-economics: (iii) a payload that already carries 1h counts");
+  // (iv) a 5m main, idle, running child: today's rule
+  s = setupRet({}, running());
+  s.request("main", breakpoint());
+  assert.deepEqual(s.decide("main", true), { action: "warm" }, "pi-economics: (iv) a 5m main keeps its warming when idle");
+});
+
+test("idle decision follows the observed retention: (v) before any request a 1 h main decides as today", () => {
+  const s = setupRet({ mainCacheTtl: "1h" }, running());
+  assert.deepEqual(s.decide("main", true), { action: "warm" }, "pi-economics: (v) no request seen: today's decision, never the setting");
+});
+
+test("idle decision follows the observed retention: (vi) a request without cache_control (a provider without it) is not 1h", () => {
+  const s = setupRet({ mainCacheTtl: "1h" }, running());
+  s.request("main", { messages: [{ role: "user", content: "x" }] });
+  assert.deepEqual(s.decide("main", true), { action: "warm" }, "pi-economics: (vi) no breakpoint: today's decision");
+});
+
+test("a summary request without cache_control leaves the observed retention", () => {
+  const s = setupRet({ mainCacheTtl: "1h" }, running());
+  s.request("main", breakpoint());
+  s.request("main", { messages: [] });
+  assert.deepEqual(s.decide("main", true), { action: "stop" }, "pi-economics: a payload without breakpoints records nothing");
+});
+
+test("an assigned child not yet listed is a child (R6)", () => {
+  const s = setupRet({}, running(), { c9: "main" });
+  assert.equal(s.decide("c9", false), undefined, "pi-economics: c9 is a child that awaits nothing, not a main with a running child");
+});

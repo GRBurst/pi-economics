@@ -7,12 +7,21 @@ import { applyMasks, entriesOf } from "./messages.ts";
 import { registerIdentityShim } from "./identity.ts";
 import { LEVERS, LEVERS_QUERY, type Levers, type LeversQuery, type SubagentsApiV1 } from "./api.ts";
 import { actorMissing, hasSubagentsApiV1, warnOnce } from "./runtime-guard.ts";
-import { applyTtl } from "./ttl.ts";
-import { decideWarm } from "./warm.ts";
+import { applyTtl, ttlOfPayload } from "./ttl.ts";
+import { decideWarm, type Retention } from "./warm.ts";
+import { phaseOf } from "./decision.ts";
 import type { Settings } from "./settings.ts";
 import type { QuotaWaitRegistryV1 } from "./quota-wait.ts";
 
-type Ctx = { sessionManager: { getSessionId(): string; getBranch(): unknown[] }; model?: { provider: string }; hasUI?: boolean; ui?: { notify?(text: string, level: "warning"): void } };
+type Ctx = {
+  sessionManager: { getSessionId(): string; getBranch(): unknown[] };
+  /** pi's ctx.model; promptCache = the lifetimes (seconds) pi's warming tiers use. */
+  model?: { provider: string; id?: string; promptCache?: { short?: number; long?: number } };
+  /** pi's ctx.isIdle(): no agent run is active. */
+  isIdle?(): boolean;
+  hasUI?: boolean;
+  ui?: { notify?(text: string, level: "warning"): void };
+};
 export type PiLike = {
   on(name: string, handler: (event: any, ctx: Ctx) => unknown): void;
   appendEntry(customType: string, data: unknown): void;
@@ -113,7 +122,11 @@ export function install(pi: PiLike, deps: Deps) {
       if (ev.type === "kill" && "name" in ev) awaiting.delete(ev.name);
     });
   };
-  pi.on("cache_warming_decision", (_e, ctx) => {
+  // R1: the cache lifetime the session's last request carried as this extension sent it (its own 1h, or a payload that
+  // already had it). Before any request it is 5m (today's rule), never the setting: a provider may take no breakpoints.
+  const retention = new Map<string, Retention>();
+  const retentionOf = (sid: string): Retention => retention.get(sid) ?? "5m";
+  pi.on("cache_warming_decision", (e, ctx) => {
     const a = api();
     const sid = ctx.sessionManager.getSessionId();
     if (a) track(a);
@@ -123,12 +136,12 @@ export function install(pi: PiLike, deps: Deps) {
       policy: flag("warmPolicy", sid) as Settings["warmPolicy"],
       actor: a !== undefined,
       quotaWait: waitedOn(ctx.model?.provider),
-      role: self ? "child" : "main",
+      role: isChild(sid) ? "child" : "main", // R6: also an assigned child the actor does not list yet
       runningChildren: children.filter((x) => x.state === "running").length,
       awaitingReply: self !== undefined && awaiting.has(self.name),
       finished: self?.state === "paused",
-      retention: "5m", // today's rule until the shell observes the retention (CW.T6)
-      phase: "streaming",
+      retention: retentionOf(sid),
+      phase: phaseOf(e, ctx),
     });
     return d.action && { action: d.action };
   });
@@ -168,8 +181,11 @@ export function install(pi: PiLike, deps: Deps) {
   });
 
   pi.on("before_provider_request", (e, ctx) => {
-    const ttl = ttlFor(ctx.sessionManager.getSessionId());
-    return ttl === "1h" ? applyTtl(e.payload, ttl) : undefined;
+    const sid = ctx.sessionManager.getSessionId();
+    const out = ttlFor(sid) === "1h" ? applyTtl(e.payload, "1h") : undefined;
+    const seen = ttlOfPayload(out ?? e.payload);
+    if (seen) retention.set(sid, seen); // no breakpoint (a summary request): unchanged
+    return out;
   });
 
   return { lastRequestAt: (sessionId: string) => lastRequest.get(sessionId) };

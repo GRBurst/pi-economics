@@ -28,9 +28,12 @@ export function fakePi() {
   };
 }
 
-export function fakeCtx(sessionId: string, opts: { file?: string; entries?: unknown[] } = {}) {
+/** `idle`: pi's ctx.isIdle() (absent when undefined); `model`: ctx.model. */
+export function fakeCtx(sessionId: string, opts: { file?: string; entries?: unknown[]; idle?: boolean; model?: unknown } = {}) {
   return {
     mode: "interactive",
+    ...(opts.idle === undefined ? {} : { isIdle: () => opts.idle }),
+    ...(opts.model === undefined ? {} : { model: opts.model }),
     sessionManager: {
       getSessionId: () => sessionId,
       getSessionFile: () => opts.file,
