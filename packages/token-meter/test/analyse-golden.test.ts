@@ -9,6 +9,8 @@ import { readFileSync } from "node:fs";
 import { leversLine, type LeverState } from "../core/levers.ts";
 import { analyse, renderAnalysis, renderBudget, renderCache, renderCost, renderDelegation, renderExperiment, renderFolds, renderGuards, renderLevers, renderQuality, renderRandomized, renderSpotChecks, renderWarming, type Logs } from "../core/analyse.ts";
 import { assignment, iso, MIN, T0, turn, turns, world } from "./world.ts";
+import { check, renderProblems } from "../core/contract.ts";
+import { pe3Lines } from "./pe3-lines.ts";
 
 const at = (minutes: number): number => T0 + minutes * MIN;
 
@@ -312,4 +314,65 @@ test("golden budget-untimed: untimed v1 local lines have no cost, no currency ro
   const actual = renderBudget(analyse({ meter, outcomes: [], assignments: [], guards: [], plans }).budget);
   const expected = readFileSync(new URL("./golden/budget-untimed.txt", import.meta.url), "utf8");
   if (actual !== expected) assert.fail(`golden budget-untimed differs\nGOLDEN-ACTUAL budget-untimed ${JSON.stringify(actual)}`);
+});
+
+// PE-3 (router 0.5.0): its new events change no part of the report but the subsections that count them (P4a). The lines are added
+// to goldenLogs() inside its outcome span, their taskIds and nodes the fixture's spawn names (collisions on purpose), their
+// sessionIds its main sessions; a reader that takes them shows as a difference outside OWN.
+/** Subsections and JSON keys that count 0.5.0 lines by design; everything else must not move. T15 and T21b add to them. */
+// "### Factors" lists every factor some line names (PA-1): the refuse lines carry E0b arms, so E0b shows as "not analysed yet" (Group D
+// analyses it); the count is the intended effect of 0.5.0 lines there.
+const OWN: string[] = ["Factors"];
+const OWN_KEYS: string[][] = [["routerArms", "factors", "notAnalysed"]];
+/** Data quality counts every outcome line (core/analyse/quality.ts: lines and schema versions per log): normalised, nothing else (M1). */
+const normQuality = (q: any) => ({ ...q, logs: q.logs.map((l: any) => (l.log === "outcomes" ? { ...l, lines: "N", versions: "V" } : l)) });
+const norm = (text: string) => text.split("\n").map((l) => (l.startsWith("| outcomes | ") ? l.split(" | ").map((c, i) => (i === 1 ? "N" : i === 4 ? "V |" : c)).join(" | ") : l)).join("\n");
+const level = (l: string) => (l.startsWith("### ") ? 3 : l.startsWith("## ") ? 2 : l.startsWith("# ") ? 1 : 0);
+/** `text` without each `### h` (or `## h`) block, up to the next heading of its level or above. */
+const cut = (text: string, heads: readonly string[]) => {
+  const out: string[] = [];
+  let skip = 0;
+  for (const l of text.split("\n")) {
+    const lv = level(l);
+    if (skip && lv && lv <= skip) skip = 0;
+    if (!skip && lv && heads.includes(l.slice(lv + 1))) skip = lv;
+    if (!skip) out.push(l);
+  }
+  return out.join("\n");
+};
+const dropKeys = (x: any, keys: readonly string[][]) => {
+  const y = structuredClone(x);
+  for (const path of keys) {
+    let o = y;
+    for (const k of path.slice(0, -1)) o = o?.[k];
+    if (o) delete o[path.at(-1)!];
+  }
+  return { ...y, quality: normQuality(y.quality) };
+};
+/** An ISO time strictly inside the fixture's outcome span, one second apart per i. */
+const inside = (logs: Logs) => {
+  const first = Math.min(...logs.outcomes.map((l: any) => Date.parse(l.ts)).filter(Number.isFinite));
+  return (i: number) => new Date(first + (i + 1) * 1000).toISOString();
+};
+const same = (base: Logs, added: Record<string, unknown>[], own: readonly string[], keys: readonly string[][]) => {
+  const all = { ...base, outcomes: [...base.outcomes, ...added] };
+  const span = (ls: any[]) => [Math.min(...ls.map((l) => Date.parse(l.ts)).filter(Number.isFinite)), Math.max(...ls.map((l) => Date.parse(l.ts)).filter(Number.isFinite))];
+  assert.deepEqual(span(all.outcomes), span(base.outcomes), "the added lines lie inside the fixture's outcome span");
+  const ps = check({ meter: [], outcomes: added, assignments: [], guards: [] }, all);
+  assert.deepEqual(ps, [], renderProblems(ps));
+  const a0 = analyse(base, PERIOD), a1 = analyse(all, PERIOD);
+  assert.equal(norm(cut(renderAnalysis(a1, GENERATED), own)), norm(cut(renderAnalysis(a0, GENERATED), own)));
+  assert.deepEqual(dropKeys(a1, keys), dropKeys(a0, keys));
+};
+
+test("PE-3 non-interference: router 0.5.0's new events change no part of the report but their own subsections (P4a)", () => {
+  const base = goldenLogs(), added = pe3Lines(base.outcomes.filter((l: any) => l.event === "spawn"), inside(base));
+  assert.ok(added.length > 60 && new Set(added.map((l) => l.event)).size === 7, "every new event, every value, the hints");
+  same(base, added, OWN, OWN_KEYS);
+  // the one intended effect outside Router quality: the refuse lines' E0b arms in Factors' "not analysed" list, tables unchanged
+  const a0 = analyse(base, PERIOD), a1 = analyse({ ...base, outcomes: [...base.outcomes, ...added] }, PERIOD);
+  const refuses = added.filter((l) => l.event === "refuse").length;
+  assert.deepEqual([a0.routerArms.factors.notAnalysed, a1.routerArms.factors.notAnalysed], [[], [{ factor: "E0b", unit: "chain", lines: refuses }]]);
+  assert.deepEqual(a1.routerArms.factors.tables, a0.routerArms.factors.tables);
+  assert.ok(renderAnalysis(a1, GENERATED).split("\n").includes(`E0b: unit chain not analysed yet (${refuses} lines)`));
 });
