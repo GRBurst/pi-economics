@@ -218,15 +218,16 @@ const afterDecisions = otherLines();
 
 // --- task-router's E0 (outcome log v2, PE-1): a cloud-first session drawn into the cloud-only arm (share 1) writes a session
 // line with localMembers and arms at its start, and the same line again on a resume; with routing off a session is outside
-// E0: its line has neither.
+// E0: its line has neither. E0 (v1): a session whose snapshot predates 0.5.0 (router version 0.4.0; owner Q5: kept while v1 code
+// exists); from 0.5.0 a new session is E0 v2 (the block after this one).
 {
   const ectx = (sid: string) => ({ sessionManager: { getSessionId: () => sid }, model: { provider: "anthropic", id: "claude-opus-5-5" } });
-  const e0 = harness({ agentDir, settings: { experiments: { cloudOnlyShare: 1 } } as never });
+  const e0 = harness({ agentDir, routerVersion: "0.4.0", settings: { experiments: { cloudOnlyShare: 1 } } as never });
   for (const reason of ["startup", "resume"]) {
     e0.clock.t = tick(1);
     e0.f.fire("session_start", { reason }, ectx("contract-e0"));
   }
-  const off = harness({ agentDir, settings: { routing: false, experiments: { cloudOnlyShare: 1 } } as never });
+  const off = harness({ agentDir, routerVersion: "0.4.0", settings: { routing: false, experiments: { cloudOnlyShare: 1 } } as never });
   off.clock.t = tick(1);
   off.f.fire("session_start", { reason: "startup" }, ectx("contract-routing-off"));
 }
