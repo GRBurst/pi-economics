@@ -1136,6 +1136,11 @@ every report section has data.
 - Warming decisions are logged from 0.7.0 on, and only where cache-lifecycle runs; before, *Warming by state* says *not
   observable*. A decision line holds cache-lifecycle's answer and pi's, not the one sent: a later extension's handler may
   override both (only a following `warming` line shows a warm).
+- A decision's `retention` `1h` is the ttl cache-lifecycle sent, not the one the provider honoured: a provider that takes
+  Anthropic-format `cache_control` but ignores a 1 h ttl (pi: `compat.cacheControlFormat: "anthropic"` without
+  `supportsLongCacheRetention`, e.g. set in `models.json`) is still counted `1h`, and an idle main of a `mainCacheTtl: 1h`
+  setup on it gets `retention-1h-idle` stops while its cache lives 5 minutes (rare; its `warming` lines then stop, its
+  next request after the 5 minutes misses).
 - A wait for a quota reset shows only where the quota waiter ran: without it (or before it) a wait is seen only as the
   `429` error lines before it and the gap after, and the Budget says *Quota waits: not observable*.
 - Quota readings of parallel sessions interleave and are slightly stale; per-root and per-arm
