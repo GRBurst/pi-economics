@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { apportionMain, e0v2, e0v2Units, type E0v2Unit } from "../core/analyse/e0v2.ts";
 import { type RevertRow } from "../core/analyse/reverts.ts";
 import { snapshots, treeOf } from "../core/analyse/router-sessions.ts";
+import { newcombe } from "../core/stats.ts";
 import { iso, MIN, T0, turn } from "./world.ts";
 
 const at = (m: number): string => iso(T0 + m * MIN);
@@ -149,4 +150,37 @@ test("estimate: per accepted unit is a ratio of sums (Σ cost ÷ #accepted per a
     ...many(10, 4, "cloud-only", "implement", 1)];
   const r = e0v2(us, O);
   assert.deepEqual([r.perAccepted.est, r.perUnit.unadjusted.est, r.geometric.est].map((x) => Math.round(x * 1e9) / 1e9), [10, 5, 4]);
+});
+
+const width = (ci: [number, number]) => ci[1] - ci[0];
+
+test("estimate: CIs by a session-clustered bootstrap: a session's ten units widen the CI that ten sessions' would not", () => {
+  const base = [...Array.from({ length: 20 }, (_, i) => unit(i, "as-used", 2 + (i % 5))), ...Array.from({ length: 20 }, (_, i) => unit(100 + i, "cloud-only", 1 + (i % 3)))];
+  const one = [...base, ...Array.from({ length: 10 }, (_, k) => unit(200 + k, "as-used", 60, { session: "big" }))];
+  const ten = [...base, ...Array.from({ length: 10 }, (_, k) => unit(200 + k, "as-used", 60))];
+  const [a, b] = [e0v2(one, { B: 2000, seed: "w" }), e0v2(ten, { B: 2000, seed: "w" })];
+  assert.deepEqual([a.clusters, b.clusters, a.mBar], [41, 50, 50 / 41]);
+  assert.ok(width(a.perUnit.unadjusted.ci) > width(b.perUnit.unadjusted.ci), `${a.perUnit.unadjusted.ci} vs ${b.perUnit.unadjusted.ci}`);
+  assert.equal(a.perUnit.unadjusted.ciUnit, undefined, "from 20 sessions on: no unit-level CI");
+  const c = e0v2([...many(0, 16, "as-used", "big", 30), ...many(100, 5, "as-used", "small", 3), ...many(200, 5, "cloud-only", "big", 10), ...many(300, 16, "cloud-only", "small", 1)], O);
+  assert.ok(c.perUnit.adjusted.ci[0] <= 3 && 3 <= c.perUnit.adjusted.ci[1], `${c.perUnit.adjusted.ci}`);
+});
+
+test("estimate: below 20 sessions the unit-level CI and a warning beside the clustered one", () => {
+  const us = Array.from({ length: 48 }, (_, i) => unit(i, i % 2 ? "as-used" : "cloud-only", 1 + (i % 4) + (i % 2), { session: `s${i % 12}` }));
+  const r = e0v2(us, O);
+  assert.equal(r.clusters, 12);
+  for (const x of [r.perUnit.adjusted, r.perUnit.unadjusted, r.perAccepted, r.geometric]) assert.ok(x.ciUnit !== undefined && x.ciUnit.every(Number.isFinite), "a unit-level CI");
+  assert.ok(r.warnings.some((w) => w.startsWith("12 main sessions (< 20)")), r.warnings.join(" | "));
+});
+
+test("estimate: binary risk differences as-used − cloud-only with Newcombe and cluster-bootstrap CIs; descriptive below 200 units per arm", () => {
+  const us = [...Array.from({ length: 30 }, (_, i) => unit(i, "as-used", 1, { accepted: i < 24, escalated: i < 3, revised: i < 6, refused: i === 0 })),
+    ...Array.from({ length: 30 }, (_, i) => unit(100 + i, "cloud-only", 1, { accepted: i < 27, escalated: i < 6 }))];
+  const r = e0v2(us, O);
+  assert.equal(Math.round(r.binary.accepted.diff * 1e9) / 1e9, -0.1);
+  assert.deepEqual(r.binary.accepted.newcombe, (({ lo, hi }) => [lo, hi])(newcombe(24, 30, 27, 30)));
+  assert.ok(r.binary.accepted.cluster[0] < -0.1 && -0.1 < r.binary.accepted.cluster[1]);
+  assert.deepEqual([r.binary.escalated.diff, r.binary.revised.diff, r.binary.refused.diff].map((x) => Math.round(x * 1e9) / 1e9), [-0.1, 0.2, 1 / 30].map((x) => Math.round(x * 1e9) / 1e9));
+  assert.ok(r.warnings.some((w) => w.startsWith("fewer than 200 units per arm")), r.warnings.join(" | "));
 });

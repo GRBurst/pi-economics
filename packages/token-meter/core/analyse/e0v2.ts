@@ -5,7 +5,7 @@ import { byTs, isRequest, push } from "./logs.ts";
 import { type RevertRow } from "./reverts.ts";
 import { parseArms, type Snapshots, type Tree } from "./router-sessions.ts";
 import { costOf } from "./router-units.ts";
-import { linMeans } from "../stats.ts";
+import { linMeans, mulberry32, newcombe, quantile } from "../stats.ts";
 
 export type E0bArm = "as-used" | "cloud-only";
 export const E0B_ARMS: readonly E0bArm[] = ["cloud-only", "as-used"];
@@ -151,6 +151,8 @@ export type Ratio = { est: number; ci: [number, number]; ciUnit?: [number, numbe
 export type E0v2Estimates = {
   perUnit: { adjusted: Ratio; unadjusted: Ratio; /** The covariates used (D110's rule), printed. */ model: string[] };
   perAccepted: Ratio; geometric: Ratio; /** G: main sessions with a unit; m̄: units per session. */ clusters: number; mBar: number; warnings: string[];
+  /** Risk differences as-used − cloud-only over all units of each arm (refused units included: ITT). */
+  binary: Record<Binary, { diff: number; newcombe: [number, number]; cluster: [number, number] }>;
 };
 
 const MIN_LEVEL = 5, FULL_MODEL = 100;
@@ -183,11 +185,52 @@ function points(units: readonly E0v2Unit[], model: (us: readonly E0v2Unit[]) => 
   return { adjusted: a / c, unadjusted: avg(cost(A)) / avg(cost(C)), perAccepted: perAcc(A) / perAcc(C), geometric: geo(A) / geo(C) };
 }
 
-const NO_CI: [number, number] = [NaN, NaN];
-/** PA1-16 (D110): as-used ÷ cloud-only of the mean cost per unit, Lin-adjusted and unadjusted, per accepted unit (ratio of sums), geometric. */
+const BINARY = ["accepted", "escalated", "revised", "refused"] as const;
+export type Binary = (typeof BINARY)[number];
+const MIN_CLUSTERS = 20, DESCRIPTIVE = 200;
+
+/** FNV-1a of the seed text: the bootstrap's PRNG seed. */
+const seedOf = (s: string): number => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+const ciOf = (draws: number[]): [number, number] => {
+  const ok = draws.filter(Number.isFinite);
+  return ok.length ? [quantile(ok, 0.025), quantile(ok, 0.975)] : [NaN, NaN];
+};
+const diffs = (us: readonly E0v2Unit[]): Record<Binary, number> => {
+  const A = us.filter((u) => u.arm === "as-used"), C = us.filter((u) => u.arm === "cloud-only");
+  const p = (xs: E0v2Unit[], b: Binary) => xs.filter((u) => u[b]).length / xs.length;
+  return Object.fromEntries(BINARY.map((b) => [b, p(A, b) - p(C, b)])) as Record<Binary, number>;
+};
+type Stat = ReturnType<typeof points> & Record<Binary, number>;
+const stat = (us: readonly E0v2Unit[]): Stat => ({ ...points(us), ...diffs(us) });
+
+/** B resamples, each drawing `groups.length` groups with replacement (mulberry32 of the seed); each statistic's percentile CI. */
+function boot(groups: readonly (readonly E0v2Unit[])[], B: number, seed: string): Record<keyof Stat, [number, number]> {
+  const rng = mulberry32(seedOf(seed)), draws: Stat[] = [];
+  for (let b = 0; b < B; b++) draws.push(stat(groups.flatMap(() => groups[Math.floor(rng() * groups.length)])));
+  const keys = Object.keys(draws[0] ?? stat([])) as (keyof Stat)[];
+  return Object.fromEntries(keys.map((k) => [k, ciOf(draws.map((d) => d[k]))])) as Record<keyof Stat, [number, number]>;
+}
+
+/**
+ * PA1-16 (D110): as-used ÷ cloud-only of the mean cost per unit, Lin-adjusted and unadjusted, per accepted unit (ratio of sums), geometric;
+ * CIs by a bootstrap that resamples main sessions (B, seed); below MIN_CLUSTERS sessions the unit-level CI beside it and a warning.
+ * Acceptance, escalation, revision and refusal as risk differences with Newcombe and cluster CIs, descriptive below DESCRIPTIVE units per arm.
+ */
 export function e0v2(units: readonly E0v2Unit[], o: { B: number; seed: string }): E0v2Estimates {
-  void o;
-  const p = points(units), sessions = new Set(units.map((u) => u.session));
-  return { perUnit: { adjusted: { est: p.adjusted, ci: NO_CI }, unadjusted: { est: p.unadjusted, ci: NO_CI }, model: design(units).model },
-    perAccepted: { est: p.perAccepted, ci: NO_CI }, geometric: { est: p.geometric, ci: NO_CI }, clusters: sessions.size, mBar: units.length / sessions.size, warnings: [] };
+  const p = stat(units), bySession = new Map<string, E0v2Unit[]>();
+  for (const u of units) push(bySession, u.session, u);
+  const G = bySession.size, few = G < MIN_CLUSTERS;
+  const cl = boot([...bySession.values()], o.B, o.seed), un = few ? boot(units.map((u) => [u]), o.B, o.seed) : undefined;
+  const ratio = (k: "adjusted" | "unadjusted" | "perAccepted" | "geometric"): Ratio => ({ est: p[k], ci: cl[k], ...(un ? { ciUnit: un[k] } : {}) });
+  const n = (arm: E0bArm, b?: Binary) => units.filter((u) => u.arm === arm && (b === undefined || u[b])).length;
+  const warnings = [
+    ...(few ? [`${G} main sessions (< ${MIN_CLUSTERS}): the session-clustered CIs are unreliable; the unit-level CIs beside them ignore the clustering`] : []),
+    ...(Math.min(n("as-used"), n("cloud-only")) < DESCRIPTIVE ? [`fewer than ${DESCRIPTIVE} units per arm: the binary differences are descriptive`] : []),
+  ];
+  const binary = Object.fromEntries(BINARY.map((b) => {
+    const nc = newcombe(n("as-used", b), n("as-used"), n("cloud-only", b), n("cloud-only"));
+    return [b, { diff: p[b], newcombe: [nc.lo, nc.hi], cluster: cl[b] }];
+  })) as E0v2Estimates["binary"];
+  return { perUnit: { adjusted: ratio("adjusted"), unadjusted: ratio("unadjusted"), model: design(units).model }, perAccepted: ratio("perAccepted"), geometric: ratio("geometric"),
+    clusters: G, mBar: units.length / G, warnings, binary };
 }
