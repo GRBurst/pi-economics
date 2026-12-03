@@ -823,9 +823,9 @@ warming-decision lines in the period).` (no cache-lifecycle, or before 0.7.0): n
 - **Resume after 1 h idle stops** (the second table): for each decision with `reason` `retention-1h-idle` and `action` `stop`, the
   gap from *s*'s last send at or before the stop to its next send after it, in bands `≤60` (within the 1 h lifetime), `60–90`,
   `>90` min, `none` (no later turn in the period), `?` (no earlier turn in the period); rows by `role` and `state` with the stops and
-  their share. The trade-off of the 1 h rule: before it, a 1 h main waiting on its children got a 5-minute ping until pi's 30-minute
-  idle limit, which kept its cache up to about 30 min past the hour; the rule pays while the `60–90` band stays under about 12 % of
-  the stops (more ⇒ report to the owner: the rule is one line of `packages/cache-lifecycle/core/warm.ts`). Without such stops the line
+  their share of the stops with a known gap or no resume (`?` left out, its share `–`). The trade-off of the 1 h rule: before it, a
+  1 h main waiting on its children got a 5-minute ping until pi's 30-minute idle limit, which kept its cache up to about 30 min past
+  the hour; the rule pays while the `60–90` band stays under about 12 % of those stops (more ⇒ report to the owner: the rule is one line of `packages/cache-lifecycle/core/warm.ts`). Without such stops the line
   `1 h idle stops: none in the period.`
 
 The same by hand, per month or across files (the analyser's `ts` is the meter's clock; `jq` 1.6 or later):

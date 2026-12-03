@@ -146,8 +146,9 @@ export function renderFolds(f: LedgerSection, beta?: Beta): string {
  * 1 h idle stop, how long until it came back. None = not observable. */
 export function renderWarming(w: WarmingSection | undefined): string {
   if (w === undefined) return "\nWarming by state: not observable (no warming-decision lines in the period).";
-  const stops = new Map<string, number>();
-  for (const r of w.resumes) stops.set(`${r.role}\u0000${r.state}`, (stops.get(`${r.role}\u0000${r.state}`) ?? 0) + r.stops);
+  // The share's denominator: the stops with a known gap or no resume; a `?` stop's gap is unknown (CW review M3).
+  const known = new Map<string, number>();
+  for (const r of w.resumes) if (r.band !== "?") known.set(`${r.role}\u0000${r.state}`, (known.get(`${r.role}\u0000${r.state}`) ?? 0) + r.stops);
   return [
     "\n### Warming by state\n",
     "cache-lifecycle's answer to each of pi's warming questions (one warming-decision line each; pi asks about 4.5 min after a session's last request while its cache lives): by the session's role, state (awaiting = a child waiting for a reply, running-parent = a main with running children, finished, none, unknown = no actor API), phase (idle or streaming), the retention its requests carry, and the ping (the question's number since the session's last message; 6+ = the sixth and later). Warm, stop and defer (pi's own rule) are cache-lifecycle's answers. Returned = the session sent a turn (not aborted; send = ts − durationMs) after the question and before its next ping: the next question of the same run of pings (ping + 1), else the question's time plus pi's delay (delayMs; 270 s when absent). Hazard = returned ÷ decisions. Turns after the period's end are not read: returned is undercounted at the period's end.\n",
@@ -155,8 +156,8 @@ export function renderWarming(w: WarmingSection | undefined): string {
       w.rows.map((r) => [r.role, r.state, r.phase, r.retention, String(r.ping), String(r.decisions), String(r.warm), String(r.stop), String(r.defer), String(r.returned), pc(r.hazard)])),
     ...(w.resumes.length ? [
       "\nResume after 1 h idle stops\n",
-      "Each stop with reason retention-1h-idle (an idle session whose requests carry the 1 h lifetime: pi's own 1 h schedule pings no more) by the gap from the session's last turn sent at or before the stop to its next turn sent after it: ≤60 min (within the 1 h lifetime), 60–90 min (the old 4.5-min pings would have kept the cache up to about 30 min longer; the rule pays while this band stays under about 12% of the stops), >90 min, none (no later turn in the period), ? (no earlier turn in the period). Share = of the role's and state's stops.\n",
-      table(["role", "state", "gap", "stops", "share"], w.resumes.map((r) => [r.role, r.state, r.band, String(r.stops), pc(r.stops / stops.get(`${r.role}\u0000${r.state}`)!)])),
+      "Each stop with reason retention-1h-idle (an idle session whose requests carry the 1 h lifetime: pi's own 1 h schedule pings no more) by the gap from the session's last turn sent at or before the stop to its next turn sent after it: ≤60 min (within the 1 h lifetime), 60–90 min (the old 4.5-min pings would have kept the cache up to about 30 min longer; the rule pays while this band stays under about 12% of the stops), >90 min, none (no later turn in the period), ? (no earlier turn in the period). Share = of the role's and state's stops with a known gap or no resume (? left out: its gap is unknown).\n",
+      table(["role", "state", "gap", "stops", "share"], w.resumes.map((r) => [r.role, r.state, r.band, String(r.stops), r.band === "?" ? "–" : pc(r.stops / known.get(`${r.role}\u0000${r.state}`)!)])),
     ] : ["\n1 h idle stops: none in the period."]),
   ].join("\n");
 }

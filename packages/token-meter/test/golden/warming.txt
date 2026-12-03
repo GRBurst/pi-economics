@@ -17,10 +17,10 @@ cache-lifecycle's answer to each of pi's warming questions (one warming-decision
 
 Resume after 1 h idle stops
 
-Each stop with reason retention-1h-idle (an idle session whose requests carry the 1 h lifetime: pi's own 1 h schedule pings no more) by the gap from the session's last turn sent at or before the stop to its next turn sent after it: ≤60 min (within the 1 h lifetime), 60–90 min (the old 4.5-min pings would have kept the cache up to about 30 min longer; the rule pays while this band stays under about 12% of the stops), >90 min, none (no later turn in the period), ? (no earlier turn in the period). Share = of the role's and state's stops.
+Each stop with reason retention-1h-idle (an idle session whose requests carry the 1 h lifetime: pi's own 1 h schedule pings no more) by the gap from the session's last turn sent at or before the stop to its next turn sent after it: ≤60 min (within the 1 h lifetime), 60–90 min (the old 4.5-min pings would have kept the cache up to about 30 min longer; the rule pays while this band stays under about 12% of the stops), >90 min, none (no later turn in the period), ? (no earlier turn in the period). Share = of the role's and state's stops with a known gap or no resume (? left out: its gap is unknown).
 
 | role | state | gap | stops | share |
 | --- | --- | --- | --- | --- |
-| main | running-parent | 60–90 | 1 | 33% |
-| main | running-parent | none | 1 | 33% |
-| main | running-parent | ? | 1 | 33% |
+| main | running-parent | 60–90 | 1 | 50% |
+| main | running-parent | none | 1 | 50% |
+| main | running-parent | ? | 1 | – |

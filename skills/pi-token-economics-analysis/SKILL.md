@@ -73,8 +73,8 @@ State the unit with every number; the report labels them, keep the labels.
   cache-lifecycle's answers to pi's warming questions per role, state, phase, retention and ping, with the
   return hazard (the share of pings after which the session came back before the next one), and the resume bands after
   1 h idle stops (gap from the last turn to the next: ≤60 / 60–90 / >90 min / none / ?): when 60–90 holds more than
-  about 12% of a state's stops, the 1 h idle rule costs more than it saves: tell the user. Without decision lines
-  (no cache-lifecycle, or before 0.7.0) it says "Warming by state: not observable": never read as no warming.
+  about 12% of a state's stops with a known gap (its share column; `?` stops are left out), the 1 h idle rule costs
+  more than it saves: tell the user. Without decision lines (no cache-lifecycle, or before 0.7.0) it says "Warming by state: not observable": never read as no warming.
   `jq` recipes for the raw lines are in LOGS.md (*Analysis: warming by state*).
 - **Levers**: per lever (a pi setting, an extension's or pi-economics' control) the values the period's sessions ran with,
   their sources (pe = pi-economics assigned it, ext = an extension, fixed = configuration or pi default) and the refusal rate

@@ -151,6 +151,17 @@ test("render: `### Warming by state` with its table; no 1 h idle stop ⇒ one li
   assert.ok(text.split("\n").includes("| main | running-parent | streaming | 5m | 1 | 1 | 1 | 0 | 0 | 1 | 100% |"), `pi-economics: the row: ${text}`);
 });
 
+// CW review M3: a `?` stop has an unknown gap; counted, it would dilute the 60–90 share the 12% break-even reads.
+test("render: the resume share leaves `?` stops out of its denominator; their row shows –, also when every stop is `?` (R13b)", () => {
+  const idle1h = { phase: "idle", retention: "1h", action: "stop", reason: "retention-1h-idle" };
+  const rowsOf = (lines: unknown[]) => renderWarming(warmingByState(lines)).split("\n").filter((l) => l.startsWith("| main | running-parent | ") && l.split(" | ").length === 5);
+  // a: last turn at 0, stop at 4.5 min, next at 75 min (60–90); b: no later turn (none); c and d: no earlier turn (?)
+  const mixed = [sent("a", 0), decision("a", 4.5 * MIN, 1, idle1h), sent("a", 75 * MIN), sent("b", 0), decision("b", 4.5 * MIN, 1, idle1h),
+    decision("c", 4.5 * MIN, 1, idle1h), sent("c", 10 * MIN), decision("d", 4.5 * MIN, 1, idle1h), sent("d", 20 * MIN)];
+  assert.deepEqual(rowsOf(mixed), ["| main | running-parent | 60–90 | 1 | 50% |", "| main | running-parent | none | 1 | 50% |", "| main | running-parent | ? | 2 | – |"]);
+  assert.deepEqual(rowsOf([decision("c", 4.5 * MIN, 1, idle1h), sent("c", 10 * MIN)]), ["| main | running-parent | ? | 1 | – |"]);
+});
+
 test("analyse: the analysis carries warming (undefined without decision lines); the report renders it inside ## Cache after the fold ledger", () => {
   const meter = [sent("s", 0), decision("s", 270 * SEC, 1), idleStop("s", 10 * MIN)];
   const logs = { meter, outcomes: [], assignments: [], guards: [] };
