@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lfEventsOf } from "../core/analyse/lf-events.ts";
+import { renderLfEvents } from "../core/analyse/render-router.ts";
 import { LISTS } from "../core/contract.ts";
 import { iso, MIN, T0 } from "./world.ts";
 
@@ -66,4 +67,14 @@ test("PE-3 queues, quota, hints, reviews: local-queue waits, merge-queue turns, 
   assert.deepEqual([none.sessions, none.contacts.n, none.ladder.n, none.lqueue.n, none.mqueue, none.quota, none.hints, none.reviews],
     [0, 0, 0, 0, { n: 0, byOutcome: {}, rereview: 0 }, { n: 0, bySource: {}, byKind: {}, fallbacks: {} }, { n: 0, byTrip: {}, byStage: {} },
       { rereview: 0, spotBySample: {}, batches: 0, batchLeaves: 0 }]);
+});
+
+test("PE-3 render: a period whose only 0.5.0 trace is a review field (a spot-check of an ungated child, no contact) shows its counts, not the empty state", () => {
+  const spot = { v: 2, ts: at(), event: "review", taskId: "rv-9", role: "spot", member: "opus", model: "m", outcome: "approve", sample: "ungated", of: "c9" };
+  for (const lines of [[spot], [{ ...spot, role: "merge", sample: undefined, of: undefined, rereview: true }], [{ ...spot, role: "merge", sample: undefined, of: undefined, batch: ["a", "b"] }]]) {
+    const text = renderLfEvents(lfEventsOf(lines));
+    assert.ok(text.split("\n").some((l) => l.startsWith("reviews: re-reviews ")), text);
+    assert.ok(!text.includes("no contact, ladder"), text);
+  }
+  assert.ok(renderLfEvents(lfEventsOf([])).endsWith("\n\nno contact, ladder, lqueue, mqueue, quota or hint lines and no review fields of router 0.5.0 in the period (local-first)"));
 });

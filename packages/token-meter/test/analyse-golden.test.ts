@@ -287,7 +287,7 @@ test("PA2-8: `## Router quality` follows `## Router arms` and precedes Guards; i
   assert.deepEqual(body.filter((l) => l.startsWith("### ")), ["### Reviews", "### Merges", "### Reverts within 7 days", "### By arm", "### Work tree", "### Local-first events"]);
   assert.ok(body.includes("no reviews in the period") && body.includes("no merged lines in the period"));
   assert.ok(body.includes("no node, split or crossing lines in the period (local-first, router ≥ 0.4.0)"));
-  assert.ok(body.includes("no contact, ladder, lqueue, mqueue, quota or hint lines in the period (local-first, router ≥ 0.5.0)"));
+  assert.ok(body.includes("no contact, ladder, lqueue, mqueue, quota or hint lines and no review fields of router 0.5.0 in the period (local-first)"));
 });
 
 test("M4: money carries its label — API-eq $ for list prices, cash $ for what is charged, est. points for the calibrated quota", () => {

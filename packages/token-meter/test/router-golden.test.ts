@@ -233,7 +233,7 @@ test("quality: an empty period is six empty-state lines that do not start with `
   const text = renderRouterQuality(qualityOf([], []));
   for (const l of ["no reviews in the period", "no merge requests in the period", "no merged lines in the period", "no line with arms in the period",
     "no node, split or crossing lines in the period (local-first, router ≥ 0.4.0)",
-    "no contact, ladder, lqueue, mqueue, quota or hint lines in the period (local-first, router ≥ 0.5.0)"]) assert.ok(text.split("\n").includes(l), l);
+    "no contact, ladder, lqueue, mqueue, quota or hint lines and no review fields of router 0.5.0 in the period (local-first)"]) assert.ok(text.split("\n").includes(l), l);
   assert.ok(!text.includes("\n_no "));
   assert.deepEqual(text.split("\n").filter((l) => l.startsWith("### ")), ["### Reviews", "### Merges", "### Reverts within 7 days", "### By arm", "### Work tree", "### Local-first events"]);
 });

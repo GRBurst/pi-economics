@@ -167,8 +167,8 @@ export function renderWorkTree(t: WorkTree): string {
 /** Router 0.5.0's local-first lines, counted (PE-3): counts only, no rates, costs or waits. */
 export function renderLfEvents(e: LfEvents): string {
   const head = "### Local-first events";
-  if (!e.contacts.n && !e.ladder.n && !e.lqueue.n && !e.mqueue.n && !e.quota.n && !e.hints.n)
-    return `${head}\n\nno contact, ladder, lqueue, mqueue, quota or hint lines in the period (local-first, router ≥ 0.5.0)`;
+  if (!e.contacts.n && !e.ladder.n && !e.lqueue.n && !e.mqueue.n && !e.quota.n && !e.hints.n && !e.reviews.rereview && !e.reviews.batches && !Object.keys(e.reviews.spotBySample).length)
+    return `${head}\n\nno contact, ladder, lqueue, mqueue, quota or hint lines and no review fields of router 0.5.0 in the period (local-first)`;
   return [head, "",
     `contacts ${e.contacts.n} on ${e.contacts.nodes} node(s) (kind: ${counts(e.contacts.byKind)}; shape: ${counts(e.contacts.byShape)}; outcome: ${counts(e.contacts.byOutcome)})`,
     `ladder steps ${e.ladder.n} on ${e.ladder.nodes} node(s) (step: ${counts(e.ladder.byStep)}; reason: ${counts(e.ladder.byReason)}; trip: ${counts(e.ladder.byTrip)}; outcome: ${counts(e.ladder.byOutcome)})`,

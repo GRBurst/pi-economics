@@ -1177,7 +1177,7 @@ tree's (`node`, `split`, `crossing`).
   no rate, no arm, no cost, no wait time (PA-3). A router `quota` line is
   not the meter's quota-wait line: a wait's time is the Budget's *Quota waits* (*Analysis: budget*), from the meter's
   lines only. Without such lines the subsection says
-  `no contact, ladder, lqueue, mqueue, quota or hint lines in the period (local-first, router ≥ 0.5.0)`.
+  `no contact, ladder, lqueue, mqueue, quota or hint lines and no review fields of router 0.5.0 in the period (local-first)`.
 - **0.5.0's values of older events** (D19). A spot review of an ungated child (`role: spot`, joined to its task by `of`,
   written from 0.5.0) counts as a router check of that task in *Router arms* (its `revise` fails the task). E3 units come
   from `merge` and `integration` reviews only (above). A re-review round (`rereview`: a new commit) is a unit of its own,
