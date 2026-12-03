@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_DELAY_MS, warmingByState, type WarmingRow } from "../core/analyse/warming.ts";
+import { analyse, renderAnalysis, renderWarming } from "../core/analyse.ts";
 import { mulberry32 } from "../core/stats.ts";
 import { MIN, T0, iso, turn } from "./world.ts";
 
@@ -140,4 +141,22 @@ test("P7 (resumes): Σ stops = retention-1h-idle stop lines; the same rows for a
     assert.equal(resumes.reduce((s, r) => s + r.stops, 0), n, `pi-economics: seed ${seed}: every 1h idle stop counts once`);
     assert.deepEqual(warmingByState([...meter].sort(() => rng() - 0.5)), warmingByState(meter), `pi-economics: seed ${seed}: line order does not matter`);
   }
+});
+
+test("render: `### Warming by state` with its table; no 1 h idle stop ⇒ one line; no decision line ⇒ not observable (R13, R13b)", () => {
+  assert.equal(renderWarming(undefined), "\nWarming by state: not observable (no warming-decision lines in the period).");
+  const text = renderWarming(warmingByState([decision("s", 0, 1), sent("s", 1 * MIN)]));
+  assert.ok(text.startsWith("\n### Warming by state\n"), "pi-economics: the subsection's heading at the level of Quota waits and Fold ledger");
+  assert.ok(text.endsWith("\n1 h idle stops: none in the period."), `pi-economics: no retention-1h-idle stop: ${text.slice(-80)}`);
+  assert.ok(text.split("\n").includes("| main | running-parent | streaming | 5m | 1 | 1 | 1 | 0 | 0 | 1 | 100% |"), `pi-economics: the row: ${text}`);
+});
+
+test("analyse: the analysis carries warming (undefined without decision lines); the report renders it inside ## Cache after the fold ledger", () => {
+  const meter = [sent("s", 0), decision("s", 270 * SEC, 1), idleStop("s", 10 * MIN)];
+  const logs = { meter, outcomes: [], assignments: [], guards: [] };
+  assert.deepEqual(analyse(logs).warming, warmingByState(meter));
+  assert.equal(analyse({ ...logs, meter: [sent("s", 0)] }).warming, undefined);
+  const text = renderAnalysis(analyse(logs), new Date(T0));
+  const [cache, folds, warming, levers] = ["\n## Cache\n", "\n### Fold ledger", "\n### Warming by state\n", "\n## Levers\n"].map((h) => text.indexOf(h));
+  assert.ok(cache >= 0 && cache < folds && folds < warming && warming < levers, `pi-economics: order Cache, Fold ledger, Warming by state, Levers: ${[cache, folds, warming, levers]}`);
 });

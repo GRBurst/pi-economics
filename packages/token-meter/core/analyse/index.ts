@@ -13,6 +13,7 @@ import { quality, type QualitySection } from "./quality.ts";
 import { leverStates, levers, type LeversSection } from "./levers.ts";
 import { budget, type BudgetSection } from "./budget.ts";
 import { waitsOf } from "./waits.ts";
+import { warmingByState, type WarmingSection } from "./warming.ts";
 import { routerArms, routerBase, routerQualitySection, type RouterArms } from "./router-section.ts";
 import { type RouterQuality } from "./router-quality.ts";
 import { type Plans } from "../plans.ts";
@@ -28,14 +29,18 @@ export { type QualitySection } from "./quality.ts";
 export { type LeverRow, type LeversSection } from "./levers.ts";
 export { budget, windowsOf, type BudgetSection, type LocalRow, type SpendRow, type Window } from "./budget.ts";
 export { waitsOf, type WaitRow } from "./waits.ts";
+export { DEFAULT_DELAY_MS, warmingByState, type ResumeBand, type ResumeRow, type WarmingRow, type WarmingSection } from "./warming.ts";
 export { betaOf, calibrate, estPoints, nnls, type Beta, type Fit, type Flag } from "./calibration.ts";
 export { routerArms, routerQualitySection, type RouterArms } from "./router-section.ts";
 export { type RouterQuality } from "./router-quality.ts";
 export { type Clone, type Commit, type RepoHistory, type RevertRow, type RevertStatus } from "./reverts.ts";
 export { renderE0, renderE1, renderFactors, renderOverlap, renderRouterArms, renderRouterQuality } from "./render-router.ts";
-export { renderAnalysis, renderBudget, renderCache, renderCost, renderDelegation, renderExperiment, renderFolds, renderGuards, renderLevers, renderQuality, renderRandomized, renderRouterFactors, renderSpotChecks, reportName } from "./render.ts";
+export { renderAnalysis, renderBudget, renderCache, renderCost, renderDelegation, renderExperiment, renderFolds, renderGuards, renderLevers, renderQuality, renderRandomized, renderRouterFactors, renderSpotChecks, renderWarming, reportName } from "./render.ts";
 
-export type Analysis = { period: Period; budget: BudgetSection; cost: CostSection; levers: LeversSection; experiment: { designs: DesignResult[] }; delegation: DelegationSection; guards: GuardsSection; quality: QualitySection; routerArms: RouterArms; routerQuality: RouterQuality };
+export type Analysis = { period: Period; budget: BudgetSection; cost: CostSection;
+  /** Cache's warming decisions by state (CW R13, R13b); undefined without warming-decision lines in the period (not observable). */
+  warming?: WarmingSection;
+  levers: LeversSection; experiment: { designs: DesignResult[] }; delegation: DelegationSection; guards: GuardsSection; quality: QualitySection; routerArms: RouterArms; routerQuality: RouterQuality };
 
 /** The quota calibrations of the Budget by provider and window kind: the points objectives of the experiment table read them. */
 export function fitsOf(meter: readonly any[], plans: Plans | undefined, bud: BudgetSection = budget(meter, plans)): Fits {
@@ -56,6 +61,8 @@ export function analyse(all: Logs, period: Period = {}): Analysis {
     period,
     budget: bud,
     cost: cost(meter, logs.outcomes, flags, rowsBySession(all.assignments), all.plans),
+    // CW R13: the warming decisions read the unfiltered meter of the period (isRequestLine drops their lines)
+    warming: warmingByState(logs.meter),
     levers: levers(all.meter, logs.meter, period),
     experiment: { designs },
     delegation: delegation(meter, logs.outcomes, all.routerSettings),

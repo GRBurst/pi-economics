@@ -502,6 +502,8 @@ else {
     const out = JSON.parse(readFileSync(join(reports, readdirSync(reports).find((f) => REPORT.test(f) && f.endsWith(".json"))!), "utf8"));
     const arms = new Set((out.routerQuality?.byArm ?? []).map((r: { arm: string }) => r.arm));
     for (const a of ["E3=opus", "E3=sonnet"]) if (!arms.has(a)) failures.push(`report: Router quality has no ${a} row (a review line's own arms)`);
+    // CW R13, R13b: the warming decisions above give rows by state and a resume row for the 1 h idle stop
+    if (!(out.warming?.rows?.length > 0) || !(out.warming?.resumes?.length > 0)) failures.push(`report: Warming by state has no rows or no resume rows: ${JSON.stringify(out.warming)?.slice(0, 200)}`);
     // E3's unit is (sessionId, branch, commit): the opus review's two attempts are one unit, the sonnet review another
     if (out.routerQuality?.e3?.units !== 2) failures.push(`report: Router quality counts ${out.routerQuality?.e3?.units} E3 units, not 2 (two requests of one unit)`);
     // E3's merges: each unit's merge (reviewId) is its branch's episode: opus merged on its second request, sonnet on its first
@@ -509,6 +511,7 @@ else {
     if (JSON.stringify([cells["E3=opus"], cells["E3=sonnet"], out.routerQuality?.e3?.branches]) !== JSON.stringify([[1, 1, 0], [1, 1, 1], 2]))
       failures.push(`report: Router quality's E3 cells [review runs, branches, merged first] are ${JSON.stringify([cells["E3=opus"], cells["E3=sonnet"]])} and ${out.routerQuality?.e3?.branches} branches joined, not [[1,1,0],[1,1,1]] and 2`);
   }
+  if (!text.includes("\n### Warming by state\n")) failures.push("report: no subsection \"### Warming by state\" (CW R13)");
   for (const h of ["## Budget", "## Fleet", "## Cache", "## Levers", "## Experiments", "## Router", "## Guards", "## Data quality"]) {
     const at = text.indexOf(`\n${h}\n`);
     if (at < 0) { failures.push(`report: section "${h}" missing`); continue; }

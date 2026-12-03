@@ -7,6 +7,7 @@ import { ci, f2, pc, table } from "./fmt.ts";
 import { renderRouterArms, renderRouterQuality } from "./render-router.ts";
 import { type CostSection } from "./cost.ts";
 import { type WaitRow } from "./waits.ts";
+import { type WarmingSection } from "./warming.ts";
 import { type CacheSection } from "./cache.ts";
 import { REFUSAL_LIMIT, type DesignResult, type StratumResult } from "./experiment.ts";
 import { MIN_CI_N, type CostPerAccepted, type DelegationSection, type Randomized, type Row, type RouterFactor, type SpotChecks } from "./delegation.ts";
@@ -138,6 +139,25 @@ export function renderFolds(f: LedgerSection, beta?: Beta): string {
     "\nBy fold depth K/R (rewritten tokens per token removed; break-even ≈ n/11.5):\n", table(head("K/R"), rows(f.byDepth)),
     "\nBy design and foldHint level (v2 and v3 differ in what cache-aware means: never pooled):\n", table(head("group"), rows(f.byGroup)),
     "\nBy model:\n", table(head("model"), rows(f.byModel)),
+  ].join("\n");
+}
+
+/** Cache's warming decisions (CW R13, R13b): per state and ping, how often the session came back before the next ping; after each
+ * 1 h idle stop, how long until it came back. None = not observable. */
+export function renderWarming(w: WarmingSection | undefined): string {
+  if (w === undefined) return "\nWarming by state: not observable (no warming-decision lines in the period).";
+  const stops = new Map<string, number>();
+  for (const r of w.resumes) stops.set(`${r.role}\u0000${r.state}`, (stops.get(`${r.role}\u0000${r.state}`) ?? 0) + r.stops);
+  return [
+    "\n### Warming by state\n",
+    "cache-lifecycle's answer to each of pi's warming questions (one warming-decision line each; pi asks about 4.5 min after a session's last request while its cache lives): by the session's role, state (awaiting = a child waiting for a reply, running-parent = a main with running children, finished, none, unknown = no actor API), phase (idle or streaming), the retention its requests carry, and the ping (the question's number since the session's last message; 6+ = the sixth and later). Warm, stop and defer (pi's own rule) are cache-lifecycle's answers. Returned = the session sent a turn (not aborted; send = ts − durationMs) after the question and before its next ping: the next question of the same run of pings (ping + 1), else the question's time plus pi's delay (delayMs; 270 s when absent). Hazard = returned ÷ decisions. Turns after the period's end are not read: returned is undercounted at the period's end.\n",
+    table(["role", "state", "phase", "retention", "ping", "decisions", "warm", "stop", "defer", "returned", "hazard"],
+      w.rows.map((r) => [r.role, r.state, r.phase, r.retention, String(r.ping), String(r.decisions), String(r.warm), String(r.stop), String(r.defer), String(r.returned), pc(r.hazard)])),
+    ...(w.resumes.length ? [
+      "\nResume after 1 h idle stops\n",
+      "Each stop with reason retention-1h-idle (an idle session whose requests carry the 1 h lifetime: pi's own 1 h schedule pings no more) by the gap from the session's last turn sent at or before the stop to its next turn sent after it: ≤60 min (within the 1 h lifetime), 60–90 min (the old 4.5-min pings would have kept the cache up to about 30 min longer; the rule pays while this band stays under about 12% of the stops), >90 min, none (no later turn in the period), ? (no earlier turn in the period). Share = of the role's and state's stops.\n",
+      table(["role", "state", "gap", "stops", "share"], w.resumes.map((r) => [r.role, r.state, r.band, String(r.stops), pc(r.stops / stops.get(`${r.role}\u0000${r.state}`)!)])),
+    ] : ["\n1 h idle stops: none in the period."]),
   ].join("\n");
 }
 
@@ -330,7 +350,7 @@ export function renderAnalysis(a: Analysis, generated = new Date()): string {
     `\nGenerated ${generated.toISOString()} by pi-analyse; field meanings in <agentDir>/LOGS.md. Caveats: quota is the whole account's, in 1% steps; units are root sessions (small samples, task mix varies between them); $ per active hour counts gaps < 30 min as active.`,
     "\n## Budget\n", renderBudget(a.budget),
     "\n## Fleet\n", renderCost(a.cost),
-    "\n## Cache\n", renderCache(a.cost.cache, betaOf(a.budget.groups)), renderFolds(a.cost.folds, betaOf(a.budget.groups)),
+    "\n## Cache\n", renderCache(a.cost.cache, betaOf(a.budget.groups)), renderFolds(a.cost.folds, betaOf(a.budget.groups)), renderWarming(a.warming),
     "\n## Levers\n", renderLevers(a.levers),
     "\n## Experiments\n", renderExperiment(a.experiment.designs),
     "\n## Router\n", renderDelegation(a.delegation),

@@ -221,9 +221,9 @@ function interleave(meter: any[], extra: any[], seed: number): any[] {
   return out;
 }
 /** The analysis without the meter log's line and version counts and its first and last line, the period's span (D17: they
- *  read every line of the log, so a quota-wait line may be the first or last), and the Budget's waits (R31). */
+ *  read every line of the log, so a quota-wait line may be the first or last), the Budget's waits (R31) and Cache's warming (CW R13). */
 const sansMeterLines = (a: ReturnType<typeof analyse>) => ({
-  ...a, budget: { ...a.budget, waits: undefined },
+  ...a, budget: { ...a.budget, waits: undefined }, warming: undefined,
   quality: { ...a.quality, period: { ...a.quality.period, first: undefined, last: undefined },
     logs: a.quality.logs.map((x) => (x.log === "meter" ? { ...x, lines: 0, versions: {}, first: undefined, last: undefined } : x)) },
 });

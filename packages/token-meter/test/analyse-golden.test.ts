@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { leversLine, type LeverState } from "../core/levers.ts";
-import { analyse, renderAnalysis, renderBudget, renderCache, renderCost, renderDelegation, renderExperiment, renderFolds, renderGuards, renderLevers, renderQuality, renderRandomized, renderSpotChecks, type Logs } from "../core/analyse.ts";
+import { analyse, renderAnalysis, renderBudget, renderCache, renderCost, renderDelegation, renderExperiment, renderFolds, renderGuards, renderLevers, renderQuality, renderRandomized, renderSpotChecks, renderWarming, type Logs } from "../core/analyse.ts";
 import { assignment, iso, MIN, T0, turn, turns, world } from "./world.ts";
 
 const at = (minutes: number): number => T0 + minutes * MIN;
@@ -193,6 +193,28 @@ function budgetLogs(): Logs {
   return { meter, outcomes: [], assignments: [], guards: [], plans, currencyRates: { "USD/EUR": 0.9 } };
 }
 
+/**
+ * Warming decisions (CW R13, R13b): a main whose children run (5 min lifetime, streaming: pings 1 and 2, a turn after the second),
+ * then idle with the 1 h lifetime (a retention-1h-idle stop, the next turn 70 min after the last: band 60–90); a child awaiting a
+ * reply (pings 1 to 7, returned at the seventh: bucket 6+); a main stopped idle that never comes back (band none); one whose
+ * first turn in the period follows its stop (band ?).
+ */
+function warmingLogs(): Logs {
+  const d = (sessionId: string, at: number, ping: number, extra: Record<string, unknown> = {}) => ({ v: 1, ts: iso(at), sessionId, kind: "warming-decision",
+    provider: "anthropic", model: "claude-opus-5-5", role: "main", state: "running-parent", phase: "streaming", retention: "5m", piTier: "short", delayMs: 270_000,
+    ping, tokens: 40_000, idleMs: ping * 270_000, running: 1, policy: "orchestrator-aware", piAction: "warm", action: "warm", reason: "running-children", ...extra });
+  const t = (sessionId: string, sentAt: number, durationMs = 20_000) => turn(sessionId, sentAt + durationMs, { v: 3, durationMs, model: "claude-opus-5-5" });
+  const idle1h = { phase: "idle", retention: "1h", action: "stop", reason: "retention-1h-idle", continuation: 0.15 };
+  const meter: Record<string, unknown>[] = [
+    t("wm", at(600)), d("wm", at(604.5), 1), d("wm", at(609), 2), t("wm", at(610)),
+    d("wm", at(614.5), 1, idle1h), t("wm", at(680)),
+    ...Array.from({ length: 7 }, (_, i) => d("wc", at(600 + 4.5 * (i + 1)), i + 1, { role: "child", state: "awaiting", reason: "awaiting-reply" })), t("wc", at(633)),
+    t("wn", at(620)), d("wn", at(624.5), 1, idle1h),
+    d("wq", at(700), 1, idle1h), t("wq", at(720)),
+  ];
+  return { meter, outcomes: [], assignments: [], guards: [] };
+}
+
 const PERIOD = { since: "2026-10-05", until: "2026-10-05" };
 const GENERATED = new Date("2026-10-06T08:30:00Z");
 const a = analyse(goldenLogs(), PERIOD);
@@ -205,6 +227,7 @@ const sections: Record<string, () => string> = {
   cache: () => renderCache(a.cost.cache, BETA),
   levers: () => renderLevers(a.levers),
   folds: () => renderFolds(a.cost.folds, BETA),
+  warming: () => renderWarming(analyse(warmingLogs(), PERIOD).warming),
   experiment: () => renderExperiment(a.experiment.designs),
   "experiment-strata": () => renderExperiment(analyse(strataLogs()).experiment.designs),
   randomized: () => renderRandomized(a.delegation.randomized),

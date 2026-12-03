@@ -1,0 +1,26 @@
+
+### Warming by state
+
+cache-lifecycle's answer to each of pi's warming questions (one warming-decision line each; pi asks about 4.5 min after a session's last request while its cache lives): by the session's role, state (awaiting = a child waiting for a reply, running-parent = a main with running children, finished, none, unknown = no actor API), phase (idle or streaming), the retention its requests carry, and the ping (the question's number since the session's last message; 6+ = the sixth and later). Warm, stop and defer (pi's own rule) are cache-lifecycle's answers. Returned = the session sent a turn (not aborted; send = ts − durationMs) after the question and before its next ping: the next question of the same run of pings (ping + 1), else the question's time plus pi's delay (delayMs; 270 s when absent). Hazard = returned ÷ decisions. Turns after the period's end are not read: returned is undercounted at the period's end.
+
+| role | state | phase | retention | ping | decisions | warm | stop | defer | returned | hazard |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| child | awaiting | streaming | 5m | 1 | 1 | 1 | 0 | 0 | 0 | 0% |
+| child | awaiting | streaming | 5m | 2 | 1 | 1 | 0 | 0 | 0 | 0% |
+| child | awaiting | streaming | 5m | 3 | 1 | 1 | 0 | 0 | 0 | 0% |
+| child | awaiting | streaming | 5m | 4 | 1 | 1 | 0 | 0 | 0 | 0% |
+| child | awaiting | streaming | 5m | 5 | 1 | 1 | 0 | 0 | 0 | 0% |
+| child | awaiting | streaming | 5m | 6+ | 2 | 2 | 0 | 0 | 1 | 50% |
+| main | running-parent | idle | 1h | 1 | 3 | 0 | 3 | 0 | 0 | 0% |
+| main | running-parent | streaming | 5m | 1 | 1 | 1 | 0 | 0 | 0 | 0% |
+| main | running-parent | streaming | 5m | 2 | 1 | 1 | 0 | 0 | 1 | 100% |
+
+Resume after 1 h idle stops
+
+Each stop with reason retention-1h-idle (an idle session whose requests carry the 1 h lifetime: pi's own 1 h schedule pings no more) by the gap from the session's last turn sent at or before the stop to its next turn sent after it: ≤60 min (within the 1 h lifetime), 60–90 min (the old 4.5-min pings would have kept the cache up to about 30 min longer; the rule pays while this band stays under about 12% of the stops), >90 min, none (no later turn in the period), ? (no earlier turn in the period). Share = of the role's and state's stops.
+
+| role | state | gap | stops | share |
+| --- | --- | --- | --- | --- |
+| main | running-parent | 60–90 | 1 | 33% |
+| main | running-parent | none | 1 | 33% |
+| main | running-parent | ? | 1 | 33% |
