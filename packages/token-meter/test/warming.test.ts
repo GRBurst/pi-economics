@@ -91,3 +91,53 @@ test("P7 (rows): Σ decisions = decision lines; 0 ≤ returned ≤ decisions; th
     assert.deepEqual(warmingByState(shuffled), warmingByState(meter), `pi-economics: seed ${seed}: line order does not matter`);
   }
 });
+
+// CW R13b: for each retention-1h-idle stop, the gap from the session's last turn sent before it to its next, in bands.
+const idleStop = (sid: string, at: number, extra: Record<string, unknown> = {}) =>
+  decision(sid, at, 1, { phase: "idle", retention: "1h", action: "stop", reason: "retention-1h-idle", ...extra });
+const bandOf = (meter: unknown[]) => warmingByState(meter)!.resumes.map((r) => [r.band, r.stops]);
+
+test("resume bands after 1h idle stops: last turn at 0, stop at 4.5 min, next turn at 60 / 75 / 90 / 95 min, none, no earlier turn (R13b)", () => {
+  const at = (next?: number, last: number | null = 0) => [
+    ...(last === null ? [] : [sent("s", last)]), idleStop("s", 270 * SEC), ...(next === undefined ? [] : [sent("s", next * MIN)])];
+  assert.deepEqual(bandOf(at(60)), [["≤60", 1]], "pi-economics: 60 min ⇒ ≤60");
+  assert.deepEqual(bandOf(at(75)), [["60–90", 1]], "pi-economics: 75 min ⇒ 60–90");
+  assert.deepEqual(bandOf(at(90)), [["60–90", 1]], "pi-economics: 90 min ⇒ 60–90");
+  assert.deepEqual(bandOf(at(95)), [[">90", 1]], "pi-economics: 95 min ⇒ >90");
+  assert.deepEqual(bandOf(at(undefined)), [["none", 1]], "pi-economics: no later turn ⇒ none");
+  assert.deepEqual(bandOf(at(75, null)), [["?", 1]], "pi-economics: no earlier turn in the period ⇒ ?");
+});
+
+test("resume bands: only retention-1h-idle stops count; aborted turns and other sessions' turns are no send; rows by role, state, band order (R13b)", () => {
+  assert.deepEqual(warmingByState([sent("s", 0), decision("s", 270 * SEC, 1), sent("s", 70 * MIN)])!.resumes, [], "pi-economics: a running-children warm is no stop");
+  assert.deepEqual(bandOf([sent("s", 0), idleStop("s", 270 * SEC), sent("s", 30 * MIN, 0, { aborted: true }), sent("t", 40 * MIN), sent("s", 70 * MIN)]),
+    [["60–90", 1]], "pi-economics: the aborted turn at 30 min and t's turn are no resume of s");
+  const sendAt = sent("s", 0, 2 * MIN); // written at 2 min, sent at 0
+  assert.deepEqual(bandOf([sendAt, idleStop("s", 270 * SEC), sent("s", 61 * MIN)]), [["60–90", 1]], "pi-economics: gaps run between sends");
+  const meter = [sent("a", 0), idleStop("a", 1 * MIN), sent("a", 10 * MIN), idleStop("a", 15 * MIN), sent("b", 0), idleStop("b", 1 * MIN, { role: "child", state: "awaiting" }),
+    idleStop("c", 1 * MIN), sent("c", 100 * MIN)];
+  assert.deepEqual(warmingByState(meter)!.resumes, [
+    { role: "child", state: "awaiting", band: "none", stops: 1 },
+    { role: "main", state: "running-parent", band: "≤60", stops: 1 },
+    { role: "main", state: "running-parent", band: "none", stops: 1 },
+    { role: "main", state: "running-parent", band: "?", stops: 1 }]);
+});
+
+test("P7 (resumes): Σ stops = retention-1h-idle stop lines; the same rows for any order of the lines", () => {
+  for (let seed = 1; seed <= 30; seed++) {
+    const rng = mulberry32(seed);
+    const meter: any[] = [];
+    for (const sid of ["a", "b", "c"]) {
+      let at = 0;
+      for (let i = 0; i < 10; i++) {
+        at += Math.floor(rng() * 40 * MIN);
+        meter.push(rng() < 0.4 ? sent(sid, at, Math.floor(rng() * MIN), rng() < 0.2 ? { aborted: true } : {})
+          : rng() < 0.6 ? idleStop(sid, at, { role: rng() < 0.5 ? "main" : "child" }) : decision(sid, at, 1, { action: "stop", reason: "finished" }));
+      }
+    }
+    const n = meter.filter((l) => l.reason === "retention-1h-idle" && l.action === "stop").length;
+    const resumes = warmingByState(meter)?.resumes ?? [];
+    assert.equal(resumes.reduce((s, r) => s + r.stops, 0), n, `pi-economics: seed ${seed}: every 1h idle stop counts once`);
+    assert.deepEqual(warmingByState([...meter].sort(() => rng() - 0.5)), warmingByState(meter), `pi-economics: seed ${seed}: line order does not matter`);
+  }
+});

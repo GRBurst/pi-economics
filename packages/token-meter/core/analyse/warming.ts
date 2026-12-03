@@ -29,7 +29,9 @@ const pingOrder = (p: number | "6+"): number => (p === "6+" ? 6 : p);
 /**
  * The period's warming decisions by state; undefined iff no warming-decision line (not observable). For decision `d` of
  * session `s` at `t_d`: `end(d)` = the time of the next decision of `s` when that is ping + 1 (the same episode), else
- * `t_d + (delayMs ?? 270 s)`; `d` returned iff `s` sent a turn (not aborted; send = ts − durationMs) in (t_d, end(d)].
+ * `t_d + (delayMs ?? 270 s)`; `d` returned iff `s` sent a turn (not aborted; send = ts − durationMs) in (t_d, end(d)]. `resumes`
+ * (R13b): per retention-1h-idle stop, the gap from the last send at or before it to the next send after it: ≤60, 60–90, >90 min,
+ * `none` (no next send in the period), `?` (no earlier one).
  */
 export function warmingByState(meter: readonly unknown[]): WarmingSection | undefined {
   const decisions = (meter as any[]).filter((l) => isLine(l) && l.kind === "warming-decision" && str(l.sessionId) && Number.isInteger(l.ping));
@@ -63,5 +65,19 @@ export function warmingByState(meter: readonly unknown[]): WarmingSection | unde
   }
   const out = [...rows.values()].map((r) => ({ ...r, hazard: r.returned / r.decisions }))
     .sort((a, b) => cmp(a.role, b.role) || cmp(a.state, b.state) || cmp(a.phase, b.phase) || cmp(a.retention, b.retention) || pingOrder(a.ping) - pingOrder(b.ping));
-  return { rows: out, resumes: [] };
+  const BANDS: readonly ResumeBand[] = ["≤60", "60–90", ">90", "none", "?"];
+  const resumes = new Map<string, ResumeRow>();
+  for (const d of decisions) {
+    if (d.reason !== "retention-1h-idle" || d.action !== "stop") continue;
+    const t = time(d), xs = sends.get(d.sessionId) ?? [];
+    const before = xs.filter((x) => x <= t), after = xs.filter((x) => x > t);
+    const band: ResumeBand = !after.length ? "none" : !before.length ? "?" : bandOf(Math.min(...after) - Math.max(...before));
+    const key = JSON.stringify([d.role, d.state, band]);
+    (resumes.get(key) ?? resumes.set(key, { role: String(d.role), state: String(d.state), band, stops: 0 }).get(key)!).stops++;
+  }
+  const resumeRows = [...resumes.values()].sort((a, b) => cmp(a.role, b.role) || cmp(a.state, b.state) || BANDS.indexOf(a.band) - BANDS.indexOf(b.band));
+  return { rows: out, resumes: resumeRows };
 }
+
+/** The band of a gap between a session's last turn sent before a 1 h idle stop and its next (R13b). */
+const bandOf = (gapMs: number): ResumeBand => (gapMs <= 60 * 60_000 ? "≤60" : gapMs <= 90 * 60_000 ? "60–90" : ">90");
