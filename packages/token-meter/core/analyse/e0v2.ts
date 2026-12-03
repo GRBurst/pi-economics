@@ -13,8 +13,10 @@ export type E0v2Unit = {
   /** The main session line's `cloudOnlyShare` (NaN without one). */ share: number;
   /** Covariates (PA1-15), from the chain's first E0b line: pre-treatment. */ kind: string; estTokens: number; importance: string; ability: string; planned: string;
   /** The chain's lines before its first E0b line (excluded from the outcomes). */ preTreatment: number;
+  /** A `refuse` line in the chain from its start on. */ refused: boolean; /** A later line of the chain carries the other level (kept with the first arm). */ conflicting: boolean;
 };
-export type E0v2Units = { units: E0v2Unit[]; /** Forced lines that carry `E0b=…`: never a unit's start (MEAS-10 makes it structural). */ forced: number;
+export type E0v2Units = { units: E0v2Unit[]; /** Units with a `refuse` line. */ refused: number; /** Units with conflicting draws (0 expected, D109). */ conflicting: number;
+  /** Forced lines that carry `E0b=…`: never a unit's start (MEAS-10 makes it structural). */ forced: number;
   /** Σ preTreatment. */ preTreatment: number };
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -23,15 +25,16 @@ const levelOf = (l: any): E0bArm | undefined => {
   return v === "as-used" || v === "cloud-only" ? v : undefined;
 };
 
-/** The main session of a chain line: a spawn's spawner (`parentSessionId`) up the parent chain. */
+/** The main session of a chain line: a `refuse` line's `sessionId` (`""` when the router did not know it: none), a spawn's spawner
+ *  (`parentSessionId`), each up the parent chain. */
 const mainOf = (l: any, tree: Tree): string | undefined => {
-  const s = str(l.parentSessionId);
+  const s = str(l.event === "refuse" ? l.sessionId : l.parentSessionId);
   return s ? tree.root(s) : undefined;
 };
 
-/** The chain lines (`spawn`) per unit id, each group in ts order; the root follows `attemptOf` within the main session. */
+/** The chain lines (`spawn`, `refuse`) per unit id, each group in ts order; the root follows `attemptOf` within the main session. */
 function chains(outcomes: readonly any[], tree: Tree): Map<string, { session: string; lines: any[] }> {
-  const lines = outcomes.filter((e) => e?.event === "spawn" && str(e.taskId) && typeof e.ts === "string").sort(byTs);
+  const lines = outcomes.filter((e) => (e?.event === "spawn" || e?.event === "refuse") && str(e.taskId) && typeof e.ts === "string").sort(byTs);
   const prev = new Map<string, string>(); // `<main>\0<taskId>` → attemptOf (its first line's)
   const mains = lines.map((l) => mainOf(l, tree));
   lines.forEach((l, i) => {
@@ -62,9 +65,10 @@ export function e0v2Units(i: { meter: readonly any[]; outcomes: readonly any[]; 
     forced += c.lines.filter((l) => l.forced === true && levelOf(l) !== undefined).length;
     const start = c.lines.findIndex((l) => l.forced !== true && levelOf(l) !== undefined);
     if (start < 0) continue;
-    const s = c.lines[start];
+    const s = c.lines[start], from = c.lines.slice(start);
     units.push({ u, session: c.session, arm: levelOf(s)!, share: shares.get(c.session) ?? NaN, kind: str(s.kind), estTokens: typeof s.estTokens === "number" ? s.estTokens : 0,
-      importance: str(s.importance), ability: str(s.ability), planned: str(s.planned), preTreatment: start });
+      importance: str(s.importance), ability: str(s.ability), planned: str(s.planned), preTreatment: start,
+      refused: from.some((l) => l.event === "refuse"), conflicting: from.some((l) => levelOf(l) !== undefined && levelOf(l) !== levelOf(s)) });
   }
-  return { units, forced, preTreatment: units.reduce((n, x) => n + x.preTreatment, 0) };
+  return { units, refused: units.filter((x) => x.refused).length, conflicting: units.filter((x) => x.conflicting).length, forced, preTreatment: units.reduce((n, x) => n + x.preTreatment, 0) };
 }

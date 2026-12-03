@@ -41,3 +41,34 @@ test("unit: a nested spawn joins the main session of its spawner; chains of two 
   ]);
   assert.deepEqual(r.units.map((u) => [u.u, u.arm, u.share]), [["m1:a", "as-used", 0.5], ["m1:x", "cloud-only", 0.5], ["m2:a", "cloud-only", 0.1]]);
 });
+
+/** A refused spawn of the main `sid` (a `refuse` line names the main in `sessionId`; it has no child). */
+const refuse = (m: number, taskId: string, arm: string, o: Record<string, unknown> = {}, sid = "m1") => ({
+  v: 2, ts: at(m), event: "refuse", taskId, kind: "implement", importance: "normal", ability: "write", sessionId: sid, reason: "no-member-up",
+  planned: "qwen-local", localUp: true, triggered: true, estTokens: 700, arms: [`E0b=${arm}`], ...o });
+
+test("unit refused: a chain whose first triggered spawn was refused is a unit of its arm; its retry joins it", () => {
+  const r = unitsOf([
+    session("m1"),
+    refuse(1, "a", "cloud-only"),
+    spawn(2, "a-2", "cloud-only", { attemptOf: "a" }), // the retry under a new name (D109)
+    refuse(3, "b", "as-used", { estTokens: 300 }),
+    spawn(4, "c", "cloud-only"),
+    refuse(5, "z", "cloud-only", { sessionId: "" }), // the main's id unknown: no unit
+  ]);
+  assert.deepEqual(r.units.map((u) => [u.u, u.arm, u.refused, u.estTokens]), [["m1:a", "cloud-only", true, 700], ["m1:b", "as-used", true, 300], ["m1:c", "cloud-only", false, 1000]]);
+  assert.equal(r.units.filter((u) => u.arm === "cloud-only").length, 2, "the refused unit counts in its arm");
+  assert.equal(r.refused, 2);
+});
+
+test("unit conflicting: a later line with the other level keeps the unit with the first line's arm, counted", () => {
+  const r = unitsOf([
+    session("m1"),
+    spawn(1, "a", "as-used"),
+    spawn(2, "a-2", "cloud-only", { attemptOf: "a" }), // a mixed level (0 expected with the persisted root, D109)
+    spawn(3, "b", "cloud-only"),
+    spawn(4, "b-2", "cloud-only", { attemptOf: "b" }),
+  ]);
+  assert.deepEqual(r.units.map((u) => [u.u, u.arm, u.conflicting]), [["m1:a", "as-used", true], ["m1:b", "cloud-only", false]]);
+  assert.equal(r.conflicting, 1);
+});
