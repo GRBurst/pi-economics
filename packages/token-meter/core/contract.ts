@@ -165,7 +165,7 @@ const OUTCOMES: Rule[] = [
   ...optional({ overCap: bool, binding: bool, rereview: bool, of: str, batch: strs }, "review: the local-first gate (router 0.4.0)", (l) => l.event === "review"),
   ...optional({ node: str }, "merge: the node merged (router 0.4.0)", (l) => l.event === "merge"),
   ...optional({ sessionId: str }, "the main session's id (router 0.4.0)",
-    (l) => ["review", "merge", "plan", "gatebypass", "node", "split", "crossing"].includes(l.event)),
+    (l) => ["review", "merge", "plan", "gatebypass", "node", "split", "crossing", "lqueue", "mqueue"].includes(l.event)),
   // task-router 0.5.0 (PE-3). E0 v2 (outcome-log ¤): the counterfactual and the estimate on a routed spawn, the share on a session
   // line; a spawn refused after its E0b level applied (taskId = the task, sessionId = the main session's, "" when unknown; no child).
   ...optional({ planned: str, localUp: bool, triggered: bool, estTokens: int0 }, "spawn: E0 v2's counterfactual and estimate (router 0.5.0)", (l) => l.event === "spawn"),
@@ -173,6 +173,11 @@ const OUTCOMES: Rule[] = [
   ...every({ kind: str, importance: str, ability: str, sessionId: s0, reason: present, triggered: bool, arms: present }, "refuse (router 0.5.0, E0 v2)", (l) => l.event === "refuse"),
   ...optional({ attemptOf: str, planned: str, localUp: bool, estTokens: int0 }, "refuse", (l) => l.event === "refuse"),
   ...every({ parentSessionId: (v) => v === undefined, workerTier: (v) => v === undefined }, "refuse: an E0b unit without a child", (l) => l.event === "refuse"),
+  // the local queue (taskId = the waiting session's name) and the merge queue (taskId = the node; branch "" for a lock released
+  // after a restart whose node is gone); sessionId the main session's
+  ...every({ waiter: present, waitedMs: int0, outcome: present }, "lqueue (router 0.5.0)", (l) => l.event === "lqueue"),
+  ...every({ target: str, branch: s0, waitMs: int0, outcome: present }, "mqueue (router 0.5.0)", (l) => l.event === "mqueue"),
+  ...optional({ rereview: bool }, "mqueue: the review read a rebased tree", (l) => l.event === "mqueue"),
   // The values of the fields v2 added (`ENUMS_V2`, "<event>.<field>"): checked when present; the event's rule requires the field. A key
   // in `ARRAY_FIELDS_V2` is a string[] field: each item is one of the values.
   ...Object.entries(LISTS.ENUMS_V2).flatMap(([key, values]) => {

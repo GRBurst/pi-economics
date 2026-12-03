@@ -243,3 +243,25 @@ test("PE-3 refuse: an E0b unit without a child; required fields; sessionId may b
     [{ ability: "" }, "ability"], [{ attemptOf: "" }, "attemptOf"], [{ arms: ["E0b=x"] }, "arms"]] as const)
     assert.deepEqual(problemsOf({ ...BASE.refuse!, ...bad }), [`outcomes.${field}`], JSON.stringify(bad));
 });
+
+const REQUIRED_PE3: Record<string, string[]> = {
+  lqueue: ["waiter", "waitedMs", "outcome"], mqueue: ["target", "branch", "waitMs", "outcome"],
+};
+const requiredHold = (e: string) => { for (const f of REQUIRED_PE3[e]!) assert.deepEqual(problemsOf(without(BASE[e]!, f)), [`outcomes.${f}`], `${e} without ${f}`); };
+
+test("PE-3 lqueue, mqueue: required fields, whole ms ≥ 0, sessionId the main's; mqueue.branch may be \"\" (a lock released after a restart)", () => {
+  for (const e of ["lqueue", "mqueue"]) {
+    assert.deepEqual(problemsOf(BASE[e]!), [], e);
+    assert.deepEqual(problemsOf(without(BASE[e]!, "sessionId")), [], `${e} without sessionId`);
+    requiredHold(e);
+    for (const bad of ["", 7]) assert.deepEqual(problemsOf({ ...BASE[e]!, sessionId: bad }), ["outcomes.sessionId"], `${e}.sessionId = ${JSON.stringify(bad)}`);
+  }
+  assert.deepEqual(problemsOf(without(BASE.lqueue!, "holder")), [], "an lqueue line without a holder");
+  assert.deepEqual(problemsOf(without(BASE.mqueue!, "rereview")), [], "an mqueue line without rereview");
+  for (const o of snapshot.ENUMS_V2["mqueue.outcome"] as string[]) assert.deepEqual(problemsOf({ ...BASE.mqueue!, outcome: o }), [], `mqueue.outcome ${o}`);
+  // D18: core/shell.ts:407 writes branch: tree.tree().nodes[x.node]?.branch ?? "" (router follow-up: its doc row says so since 7008799)
+  assert.deepEqual(problemsOf({ ...BASE.mqueue!, branch: "" }), [], "mqueue.branch \"\"");
+  for (const [e, bad, field] of [["lqueue", { waitedMs: 1.5 }, "waitedMs"], ["lqueue", { waitedMs: -1 }, "waitedMs"], ["mqueue", { waitMs: -1 }, "waitMs"],
+    ["mqueue", { waitMs: "0" }, "waitMs"], ["mqueue", { rereview: "no" }, "rereview"], ["mqueue", { branch: 3 }, "branch"], ["mqueue", { target: "" }, "target"]] as const)
+    assert.deepEqual(problemsOf({ ...BASE[e]!, ...bad }), [`outcomes.${field}`], `${e} ${JSON.stringify(bad)}`);
+});
