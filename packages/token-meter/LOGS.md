@@ -326,7 +326,9 @@ its own `v: 1`: the event's fields, its `type` written as `phase`, `ts` the even
 `design` and the provider's `billing` when known (an event field of one of those names never overrides them). An event of
 another version or type gets no line. These lines are no requests: every request reader skips them (`pi-analyse`,
 `meter-report`, the request rules of `--check`, the bench's metrics); the Budget's *Quota waits* reads them
-(*Analysis: budget*). Only *Data quality* counts them, among the meter's lines and under `v` 1 in its version counts.
+(*Analysis: budget*). Only *Data quality* sees them: it counts them among the meter's lines and under `v` 1 in its version
+counts, and the meter log's first and last line and the period's span (first, last) may be a quota-wait line (a wait that
+ends after the last request extends them).
 
 | field | type | required | meaning |
 | --- | --- | --- | --- |

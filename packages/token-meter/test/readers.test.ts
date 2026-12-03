@@ -194,7 +194,8 @@ test("levers-only sessions: data quality reads them as sessions without meter li
 // quota-wait spec R30: quota-wait lines (kind "quota-wait", their own v 1) share the meter log but are no request: every reader
 // skips them (isRequestLine); only the meter log's line and version counts in the data-quality section see them.
 const QW_PHASES = ["start", "end", "skip"] as const;
-/** `n` quota-wait lines at random times over the world's span, of its sessions (with their joins) and of one session without requests. */
+/** `n` quota-wait lines at random times over the world's span widened by an hour on each side (a wait may start before the
+ *  first request or end after the last), of its sessions (with their joins) and of one session without requests. */
 function quotaWaitLines(w: Logs, seed: number, n: number): any[] {
   const rng = mulberry32(seed);
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rng() * xs.length)]!;
@@ -203,7 +204,7 @@ function quotaWaitLines(w: Logs, seed: number, n: number): any[] {
   return Array.from({ length: n }, (_, i) => {
     const s: any = rng() < 0.2 ? { sessionId: "qw-only" } : pick(sessions);
     const phase = pick(QW_PHASES);
-    const ts = new Date(T0 + Math.floor(rng() * span)).toISOString();
+    const ts = new Date(T0 - 60 * MIN + Math.floor(rng() * (span + 120 * MIN))).toISOString();
     const reset = { window: pick(["5h", "7d"]), resetAt: new Date(T0 + span + 60 * MIN).toISOString() };
     const joins = { ...(s.parentSessionId === undefined ? {} : { parentSessionId: s.parentSessionId }), ...(s.arm === undefined ? {} : { arm: s.arm }) };
     const base = { v: 1, ts, sessionId: s.sessionId, ...joins, kind: "quota-wait", phase, provider: pick(["anthropic", "openrouter"]), model: "claude-opus", billing: "subscription" };
@@ -219,9 +220,13 @@ function interleave(meter: any[], extra: any[], seed: number): any[] {
   for (const l of extra) out.splice(Math.floor(rng() * (out.length + 1)), 0, l);
   return out;
 }
-/** The analysis without the meter log's line and version counts (D17: they count every line of the log) and the Budget's waits (R31). */
-const sansMeterLines = (a: ReturnType<typeof analyse>) =>
-  ({ ...a, budget: { ...a.budget, waits: undefined }, quality: { ...a.quality, logs: a.quality.logs.map((x) => (x.log === "meter" ? { ...x, lines: 0, versions: {} } : x)) } });
+/** The analysis without the meter log's line and version counts and its first and last line, the period's span (D17: they
+ *  read every line of the log, so a quota-wait line may be the first or last), and the Budget's waits (R31). */
+const sansMeterLines = (a: ReturnType<typeof analyse>) => ({
+  ...a, budget: { ...a.budget, waits: undefined },
+  quality: { ...a.quality, period: { ...a.quality.period, first: undefined, last: undefined },
+    logs: a.quality.logs.map((x) => (x.log === "meter" ? { ...x, lines: 0, versions: {}, first: undefined, last: undefined } : x)) },
+});
 
 test("analysis unchanged by quota-wait lines (property): 50 seeded sets over the v1, v2 and mixed worlds", () => {
   const worlds: Record<string, Logs> = { v1: v1World(), ...variants() };
@@ -234,6 +239,8 @@ test("analysis unchanged by quota-wait lines (property): 50 seeded sets over the
       assert.deepEqual(sansMeterLines(a), base, `pi-economics: ${name} seed ${seed}: the analysis reads the meter as without its quota-wait lines`);
       const meter = a.quality.logs.find((x) => x.log === "meter")!;
       assert.equal(meter.lines, logs.meter.length, `pi-economics: ${name} seed ${seed}: data quality counts every line of the meter log`);
+      const tss = logs.meter.map((l) => l.ts as string).sort();
+      assert.deepEqual([meter.first, meter.last], [tss[0], tss.at(-1)], `pi-economics: ${name} seed ${seed}: the meter log's first and last line may be quota-wait lines`);
     }
   }
 });
