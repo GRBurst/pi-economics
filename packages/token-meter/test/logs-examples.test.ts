@@ -261,3 +261,25 @@ test("LOGS.md: outcome log v2 examples of task-router 0.4.0, one line per event 
   const ps = check({ meter: [], outcomes: lines, assignments: [], guards: [] } as Parameters<typeof check>[0]);
   assert.deepEqual(ps, [], renderProblems(ps));
 });
+
+// PE-3 (router 0.5.0): the router's E0 v2 example (a session with its share, a triggered spawn drawn cloud-only, a spawn
+// that was not triggered, a refuse line in its arm) and one line each for lqueue, contact, ladder, quota and mqueue; the
+// contact's model and the mqueue's branch are "" (D18: the writer's defaults); every line at v 2 and passing the contract.
+test("LOGS.md: outcome log v2 examples of task-router 0.5.0, one line per event it added and an E0 v2 session, triggered spawn and refuse line, passing the contract", () => {
+  const lines = parsed("### Examples: outcome log v2, task-router 0.5.0");
+  assert.ok(lines.every((l) => l.v === 2), "every example line is at v 2");
+  for (const e of ["refuse", "lqueue", "contact", "ladder", "quota", "mqueue"]) {
+    assert.equal(lines.filter((l) => l.event === e).length, 1, `pi-economics: not one ${e} example line`);
+  }
+  assert.ok(lines.some((l) => l.event === "session" && typeof l.cloudOnlyShare === "number" && !("localMembers" in l) && !("arms" in l)),
+    "pi-economics: no E0 v2 session line (cloudOnlyShare, no localMembers, no arms)");
+  const e0b = (l: any) => Array.isArray(l.arms) && l.arms.some((a: string) => a.startsWith("E0b="));
+  assert.ok(lines.some((l) => l.event === "spawn" && l.triggered === true && e0b(l)), "pi-economics: no triggered spawn with an E0b arm");
+  assert.ok(lines.some((l) => l.event === "spawn" && l.triggered === false && !("arms" in l)), "pi-economics: no spawn that was not triggered");
+  const refuse = lines.find((l) => l.event === "refuse");
+  assert.ok(e0b(refuse) && !("parentSessionId" in refuse) && !("workerTier" in refuse), "pi-economics: the refuse line has no E0b arm or has a child");
+  assert.equal(lines.find((l) => l.event === "contact").model, "", "pi-economics: the contact example's model is not \"\" (D18)");
+  assert.equal(lines.find((l) => l.event === "mqueue").branch, "", "pi-economics: the mqueue example's branch is not \"\" (D18)");
+  const ps = check({ meter: [], outcomes: lines, assignments: [], guards: [] } as Parameters<typeof check>[0]);
+  assert.deepEqual(ps, [], renderProblems(ps));
+});

@@ -331,6 +331,9 @@ another version or type gets no line. These lines are no requests: every request
 counts, and the meter log's first and last line and the period's span (first, last) may be a quota-wait line (a wait that
 ends after the last request extends them).
 
+The router's own `quota` lines (`task-router/outcomes`, `source: quota-wait`) may describe the same wait; they are
+not the meter's quota-wait line and are never added to it.
+
 | field | type | required | meaning |
 | --- | --- | --- | --- |
 | `v` | `1` | yes | schema version of the line (the event's contract version) |
@@ -428,7 +431,8 @@ pi-task-router's `docs/outcome-log.md`. This file keeps what the readers here ne
   `spotcheck` (task events, joined by `taskId` = the subagent's name), the
   events local mode adds: `force`, `hint`, `review`, `merge`, `plan`,
   `gatebypass`, and the events of version 2 (the router's `EVENTS_V2`):
-  `session`, from 0.4.0 `profile`, `node`, `split`, `crossing`.
+  `session`, from 0.4.0 `profile`, `node`, `split`, `crossing`, from 0.5.0
+  `refuse`, `lqueue`, `contact`, `ladder`, `quota`, `mqueue`.
 - **Common**: `v` (int), `ts` (ISO), `event`, `taskId` (all required).
 - **Join keys**: `spawn.sessionId` is the child's session id (the `sessionId`
   of the child's lines in `meter/`), `parentSessionId` the spawner's; `arm` on
@@ -495,6 +499,42 @@ Task-router 0.4.0 (PE-2; local-first behind `localFirst.experimental`) adds, sti
   (absent when unknown), as on `hint`. A package child's `crossing` carries its main's id. *Router quality* links a review or
   merge to its session by it (link `logged`).
 
+Task-router 0.5.0 (PE-3; E0 v2 in cloud-first, the rest local-first) adds, still at `v: 2`:
+
+- **E0 v2** (`session`, `spawn`): a cloud-first session first started under 0.5.0 draws E0 per task chain, not per session:
+  its `session` line carries `cloudOnlyShare` (the share, 0 < s ≤ 1) and no `localMembers` or `arms`. A routed `spawn`
+  carries the counterfactual `planned` (the member the as-used plan picked), `localUp` (bool), `triggered` (bool: the plan
+  picked a local member while it was up) and `estTokens` (int ≥ 0); a triggered spawn's chain is drawn, its `arms` holding
+  `E0b=<level>` (the router's `FACTORS.E0b`: `as-used`, `cloud-only`). An E0 v1 session resumed under 0.5.0 keeps its
+  per-session draw (`localMembers`, `arms`, now with `cloudOnlyShare`).
+- **`refuse`**: a spawn whose E0b level applied and that was refused after it (`taskId` = the task), written instead of a
+  `spawn` line so the unit stays in its arm: `kind`, `importance`, `ability`, `sessionId` (the main session's, `""` when
+  unknown), `reason` (`ENUMS_V2["refuse.reason"]`), `triggered`, `arms` (required); `attemptOf`, `planned`, `localUp`,
+  `estTokens` optional. No child, so no worker fields. Any other refused spawn writes no line.
+- **`lqueue`**: a wait in the local queue (`taskId` = the waiting session's name, `"main"` or the child's): `waiter`,
+  `waitedMs` (int ≥ 0), `outcome` (required), `holder` (optional; values `ENUMS_V2["lqueue.*"]`).
+- **`mqueue`**: one queued `request_merge` (`taskId` = the node): `target`, `branch` (`""` for a lock released after a
+  restart whose node is gone), `waitMs` (int ≥ 0), `outcome` (`ENUMS_V2["mqueue.outcome"]`; all required), `rereview`
+  (bool). The `merge` reasons gain `conflict` and `aborted-queue`.
+- **`contact`**: one contact the router made on a node's behalf (`taskId` = the node it is counted on): `node`, `kind`,
+  `shape`, `member`, `model`, `class`, `tier`, `round` (int ≥ 1), `durationMs` (int ≥ 0), `outcome` (required; values
+  `ENUMS_V2["contact.*"]`), `reviewId` (optional: the ticket's review, joining its `review` line). `model` is `""` for a
+  member without a routed model (a hand-off's, a plan review's, a corrective's), `member` `""` for the `worker` contact
+  of a spawn forced onto a model of no member.
+- **`ladder`**: a node's escalation ladder took a step (`taskId` = the node): `node`, `step`, `reason`, `outcome`
+  (required), `trip` (optional; values `ENUMS_V2["ladder.*"]`).
+- **`quota`**: a usage window the router saw (`taskId` = the session it concerns, on a `fallback` the contact's id):
+  `provider`, `source`, `kind` (required); `window`, `utilization` (a number, 1 = exhausted), `waitedMs`, `resetAt`,
+  `outcome` (values `ENUMS_V2["quota.*"]`). A `threshold` carries its `utilization`, a `fallback` its `outcome`; an `end`
+  of a quota-wait wait carries `waitedMs` only when quota-wait gave one. It is not the meter's quota-wait line
+  (*Quota-wait lines*).
+- **`hint`**: the trips the router exports from 0.5.0 (`TRIGGERS`): `context-fold`, `uncached`, `budget-unsupported` and
+  the local-first breakers `same-test`, `diff-apply`, `verify`, `turns` (`taskId` the package child's name, `verify`'s the
+  node id), each entering the node's ladder.
+- **`review`** of the local-first gate: `rereview`, `sample`, `of` and `batch` are written; `split.reason` gains `review`.
+- **`sessionId`** (optional) on `lqueue`, `mqueue`, `contact`, `ladder`, `quota`: the main session's id, as on the
+  0.4.0 lines.
+
 ### Examples: outcome log v2
 
 A cloud-first session drawn into E0's cloud-only arm and its repeat on a resume, one outside E0, a spawn without `arm`,
@@ -521,6 +561,29 @@ binding review with the classifier's proxies, and the merge it approved.
 {"v":2,"ts":"2026-12-01T09:20:00.000Z","event":"crossing","taskId":"auth.login","node":"auth.login","stage":80,"lines":64,"budget":80,"estimate":60,"tier":"small","class":"standard","depth":1,"kind":"code","turn":12,"call":31,"sinceStartMs":960000,"sessionId":"s-main","arms":["E2=small"]}
 {"v":2,"ts":"2026-12-01T09:30:00.000Z","event":"review","taskId":"rv-0a1b2c3d","role":"merge","member":"opus","model":"anthropic/claude-opus-5-5","outcome":"approve","attempt":1,"durationMs":120000,"findings":0,"blocking":0,"commit":"89abcde","branch":"lm/auth.login","class":"elevated","tier":"small","actualTier":"standard","reviewer":"opus","binding":true,"classBy":["public-api"],"sessionId":"s-main","arms":["E2=small"]}
 {"v":2,"ts":"2026-12-01T09:30:05.000Z","event":"merge","taskId":"lm/auth.login","outcome":"merged","commit":"89abcde","nLines":70,"nFiles":3,"reviewId":"rv-0a1b2c3d","base":"0123abc","target":"main","repo":"app","repoId":"a1b2c3d4e5f6","class":"elevated","tier":"small","actualTier":"standard","node":"auth.login","classBy":["public-api"],"sessionId":"s-main","arms":["E2=small"]}
+```
+
+### Examples: outcome log v2, task-router 0.5.0
+
+The router's E0 v2 example and one line per local-first event 0.5.0 added (`test/logs-examples.test.ts` runs each through
+the contract). A cloud-first session first started under 0.5.0, its `session` line with the share and no `localMembers` or
+`arms`: spawn `t1` was triggered (the as-used plan picked the local member while it was up) and its chain drawn cloud-only,
+`t2`'s plan picked a cloud member (not triggered, no arm), and `t3`, triggered and drawn cloud-only while every cloud member
+was down, was refused (a `refuse` line in its arm). Then a local-first session: a child that waited for the main in the
+local queue, its node's ladder entering a hand-off after a `same-test` breaker, the hand-off's contact (its member has no
+routed model: `model: ""`), quota-wait's end of a 5-hour wait as the router saw it, and a merge-queue lock held at a
+shutdown and released at the next start, its node gone (`branch: ""`).
+
+```jsonl
+{"v":2,"ts":"2026-12-03T09:00:00.000Z","event":"session","taskId":"s-main","profile":"cloud-first","mainModel":"anthropic/claude-opus-5-5","startSet":false,"routerVersion":"0.5.0","cloudOnlyShare":0.5}
+{"v":2,"ts":"2026-12-03T09:01:00.000Z","event":"spawn","taskId":"t1","cardHash":"988975daea7ef376","kind":"implement","workerTier":"haiku","workerEffort":"medium","workerMember":"haiku","workerModel":"anthropic/claude-haiku-5-5","planned":"qwen-local","localUp":true,"triggered":true,"estTokens":4200,"sessionId":"s-t1","parentSessionId":"s-main","arms":["E0b=cloud-only"]}
+{"v":2,"ts":"2026-12-03T09:05:00.000Z","event":"spawn","taskId":"t2","cardHash":"74e46dd9f1e7dcc2","kind":"lookup","workerTier":"T1","workerEffort":"high","workerMember":"sonnet","workerModel":"anthropic/claude-sonnet-5-5","planned":"sonnet","triggered":false,"estTokens":900,"sessionId":"s-t2","parentSessionId":"s-main"}
+{"v":2,"ts":"2026-12-03T09:20:00.000Z","event":"refuse","taskId":"t3","kind":"implement","importance":"normal","sessionId":"s-main","reason":"no-member-up","ability":"write","planned":"qwen-local","localUp":true,"triggered":true,"estTokens":4200,"arms":["E0b=cloud-only"]}
+{"v":2,"ts":"2026-12-03T10:00:00.000Z","event":"lqueue","taskId":"auth.login","waiter":"child","holder":"main","waitedMs":42000,"outcome":"granted","sessionId":"s-lf"}
+{"v":2,"ts":"2026-12-03T10:30:00.000Z","event":"ladder","taskId":"auth.login","node":"auth.login","step":"handoff","reason":"breaker","trip":"same-test","outcome":"started","sessionId":"s-lf"}
+{"v":2,"ts":"2026-12-03T10:50:00.000Z","event":"contact","taskId":"auth.login","node":"auth.login","kind":"handoff","shape":"open","member":"agent","model":"","class":"standard","tier":"small","round":1,"durationMs":1200000,"outcome":"done","sessionId":"s-lf"}
+{"v":2,"ts":"2026-12-03T12:00:19.000Z","event":"quota","taskId":"main","provider":"anthropic","window":"5h","source":"quota-wait","kind":"end","waitedMs":1800000,"resetAt":"2026-12-03T12:00:00.000Z","sessionId":"s-lf"}
+{"v":2,"ts":"2026-12-03T13:00:00.000Z","event":"mqueue","taskId":"auth.session","target":"lm/auth","branch":"","waitMs":0,"outcome":"aborted","sessionId":"s-lf"}
 ```
 
 ### Examples: task-router local mode
