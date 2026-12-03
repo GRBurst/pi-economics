@@ -356,3 +356,25 @@ test("meter v3: an aborted line needs no usage (a snap but no usage object); any
   w.meter.push((({ aborted, ...r }) => r)(v3));
   assert.deepEqual(fields(check(w)), ["meter.input", "meter.cacheRead", "meter.cacheWrite", "meter.output", "meter.costUsd"]);
 });
+
+// CW R11: warming-decision lines (their own v 1) carry their fields with types and enumerations; the request rules skip them.
+const DECISION = { v: 1, ts: iso(T0 + 10 * MIN), sessionId: "wd-1", kind: "warming-decision", provider: "anthropic", model: "claude-opus-5-5",
+  role: "main", state: "running-parent", phase: "idle", retention: "1h", piTier: "short", delayMs: 270_000, ping: 1, tokens: 41_000, idleMs: 271_000,
+  running: 2, policy: "orchestrator-aware", piAction: "warm", action: "stop", reason: "retention-1h-idle", warmCost: 0.01, missCost: 0.2, continuation: 0.15 };
+const REQUIRED_DECISION = ["v", "ts", "sessionId", "provider", "model", "role", "state", "phase", "retention", "piTier", "ping", "tokens", "idleMs",
+  "running", "policy", "piAction", "action", "reason"];
+
+test("warming-decision rules: a valid line passes; each required field dropped or out of its list is named; optional fields typed; no request rule fires (R11)", () => {
+  const withLine = (l: Record<string, unknown>) => { const w = world(); w.meter.push(l); return check(w); };
+  assert.deepEqual(withLine(DECISION), [], "pi-economics: a valid warming-decision line satisfies the contract (no status, usage or billing asked)");
+  const { delayMs: _d, warmCost: _w, missCost: _m, continuation: _c, ...bare } = DECISION;
+  assert.deepEqual(withLine(bare), [], "pi-economics: the optional fields may be absent");
+  for (const f of REQUIRED_DECISION.filter((f) => f !== "ts")) {
+    const l: Record<string, unknown> = { ...DECISION }; delete l[f];
+    assert.ok(fields(withLine(l)).includes(`meter.${f}`), `pi-economics: a warming-decision line without ${f} is named: ${fields(withLine(l))}`);
+  }
+  const bad: [string, unknown][] = [["v", 2], ["state", "idle"], ["role", "lead"], ["phase", "busy"], ["retention", "24h"], ["piTier", "none"], ["ping", 0],
+    ["tokens", -1], ["idleMs", "x"], ["running", 1.5], ["policy", "off"], ["piAction", "defer"], ["action", "maybe"], ["reason", "other"],
+    ["continuation", "x"], ["delayMs", -1], ["warmCost", "x"], ["missCost", null], ["arm", 3]];
+  for (const [f, v] of bad) assert.deepEqual(fields(withLine({ ...DECISION, [f]: v })), [`meter.${f}`], `pi-economics: ${f}: ${JSON.stringify(v)} is named`);
+});

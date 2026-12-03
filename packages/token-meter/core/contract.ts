@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import type { LogName, Logs } from "./analyse.ts";
 import { leverViolations, type LeverState } from "./levers.ts";
 import { isNonRequestKind } from "./kinds.ts";
+import { ACTIONS, PHASES, PI_ACTIONS, POLICIES, REASONS as DECISION_REASONS, RETENTIONS, ROLES as DECISION_ROLES, STATES, TIERS } from "./warming-decision.ts";
 
 export type Problem = { log: LogName; field: string; why: string; count: number; example: string };
 
@@ -79,6 +80,14 @@ const QUOTA_WAIT: Rule[] = [
   ...optional({ window: QW_WINDOW, resetAt: time }, "quota-wait skip", phase("skip")),
   ...optional({ scope: str, parentSessionId: str, arm: str, design: str, billing: oneOf("subscription", "api", "free", "local") }, "quota-wait line", isQuotaWait),
 ];
+/** Warming-decision lines (CW R9, R11, their own `v: 1`) record a warming decision, no request: the request rules skip them. */
+const isDecision = (l: any) => l.kind === "warming-decision";
+const WARMING_DECISION_LINES: Rule[] = [
+  ...every({ v: (v) => v === 1, ts: time, sessionId: str, provider: str, model: str, role: oneOf(...DECISION_ROLES), state: oneOf(...STATES), phase: oneOf(...PHASES),
+    retention: oneOf(...RETENTIONS), piTier: oneOf(...TIERS), ping: int1, tokens: int0, idleMs: num0, running: int0,
+    policy: oneOf(...POLICIES), piAction: oneOf(...PI_ACTIONS), action: oneOf(...ACTIONS), reason: oneOf(...DECISION_REASONS) }, "warming-decision line (v1)", isDecision),
+  ...optional({ parentSessionId: str, arm: str, design: str, delayMs: int0, warmCost: num0, missCost: num0, continuation: num0 }, "warming-decision line", isDecision),
+];
 const leverStates = (v: unknown) => obj(v) && Object.values(v as object).every((x) => obj(x) && leverViolations(x as LeverState).length === 0);
 
 const METER: Rule[] = [
@@ -95,6 +104,7 @@ const METER: Rule[] = [
   ...every({ v: (v) => v === 2, ts: time, sessionId: str, eligible: bool, levers: leverStates }, "levers line (design §5.3: v2, every lever state valid)", isLevers),
   ...optional({ parentSessionId: str, arm: str, design: str, stratum: str }, "levers line", isLevers),
   ...QUOTA_WAIT,
+  ...WARMING_DECISION_LINES,
 ];
 const OUTCOMES: Rule[] = [
   versioned,
