@@ -232,12 +232,9 @@ test("warming: without running children the main record alone defers to the nati
   assert.equal(decide("main"), undefined);
 });
 
-test("cap: 60 minutes after the last real message, warming stops; warm pings do not extend it", () => {
+test("no extension-side cap: 90 minutes after the last message a main with a running child stays warm (pi's own limits bind)", () => {
   const { f, clock, decide } = setupWarm(mkApi([{ name: "a", sessionId: "c1", state: "running" }]));
   f.fire("message_end", { message: { role: "assistant" } }, fakeCtx("main"));
-  clock.now += 59 * MIN;
-  f.fire("after_provider_response", { status: 200, headers: {} }, fakeCtx("main"));
-  assert.deepEqual(decide("main"), { action: "warm" });
-  clock.now += 1 * MIN;
-  assert.deepEqual(decide("main"), { action: "stop" });
+  clock.now += 90 * MIN;
+  assert.deepEqual(decide("main"), { action: "warm" }, "pi-economics: warming has no cap of its own (R5)");
 });

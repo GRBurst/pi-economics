@@ -34,7 +34,6 @@ export type Deps = {
 
 const MASKS = "cache-lifecycle/masks";
 const MIN = 60_000;
-const WARM_CAP_MS = 60 * MIN;
 const levels: Record<Settings["maskOnCold"], Include[]> = { off: [], tools: ["tools"], "tools+thinking": ["tools", "thinking"] };
 
 export function install(pi: PiLike, deps: Deps) {
@@ -127,8 +126,6 @@ export function install(pi: PiLike, deps: Deps) {
       runningChildren: children.filter((x) => x.state === "running").length,
       awaitingReply: self !== undefined && awaiting.has(self.name),
       finished: self?.state === "paused",
-      idleMs: now() - (lastMessage.get(sid) ?? now()),
-      capMs: WARM_CAP_MS,
     });
     return action && { action };
   });
