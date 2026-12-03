@@ -69,7 +69,13 @@ State the unit with every number; the report labels them, keep the labels.
   price ratios; a 1 h cache write weighs 2.0 × input, a 5-minute one 1.25). **Cache** (Claude models; premiums also in est. points once calibrated): new context (growth) apart from misses (the cached prefix a
   request had to write again) by cause (ttl, fold, model, prefix, other) — prefix: the system prompt, a prompt section or the
   tool list changed — and the premium of folds and cold resumes over a baseline
-  (net of what an ordinary request misses).
+  (net of what an ordinary request misses). Its last subsection `### Warming by state` (all providers) counts
+  cache-lifecycle's answers to pi's warming questions per role, state, phase, retention and ping, with the
+  return hazard (the share of pings after which the session came back before the next one), and the resume bands after
+  1 h idle stops (gap from the last turn to the next: ≤60 / 60–90 / >90 min / none / ?): when 60–90 holds more than
+  about 12% of a state's stops, the 1 h idle rule costs more than it saves: tell the user. Without decision lines
+  (no cache-lifecycle, or before 0.7.0) it says "Warming by state: not observable": never read as no warming.
+  `jq` recipes for the raw lines are in LOGS.md (*Analysis: warming by state*).
 - **Levers**: per lever (a pi setting, an extension's or pi-economics' control) the values the period's sessions ran with,
   their sources (pe = pi-economics assigned it, ext = an extension, fixed = configuration or pi default) and the refusal rate
   of assigned values (a factor whose add-on fails, refused in > 20% of its sessions, points at a broken add-on; a seed-tier rule with no range, `s: "fixed"`, is not a refusal and has its own column). A read-back is `confirmed`
@@ -151,6 +157,9 @@ State the unit with every number; the report labels them, keep the labels.
 - **Quota waits** are measured only where the quota waiter (its own extension) ran: the Budget's `### Quota waits` table
   (waited = wall time, session time = the sum over sessions, interrupted = started, no end in the period: a quit, a crash or
   a wait still running). Without its lines a wait shows only as `429` error lines and a gap, and the Budget says "Quota waits: not observable": never read as no waits.
+- **Experiment v4 across 0.7.0**: from that release the `mainCacheTtl = 1h` arms send no idle warming pings, while the
+  design id stays; when the period spans the release, run `pi-analyse --until` and `--since` around its date (LOGS.md,
+  *Designs*) and compare those arms within each period only.
 - **The $/accepted headline was redefined** (Cost section, same function as the *all* row of the tier table): every routed task's
   $ over the accepted tasks, an unjudged task counting as zero yield, as a range excl. – incl. the unresolved cards' $. It is not
   comparable with reports written before: the old figure was about the judged-only one (author's log: old 4.13, judged-only 4.21, new

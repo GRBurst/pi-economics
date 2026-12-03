@@ -233,6 +233,18 @@ session; and it decides pi's idle cache warming (orchestrator-aware: a main
 with running children, and a child awaiting a reply, stay warm). Main
 sessions and children load it.
 
+Its warming rule, the first that holds: while the quota waiter waits on the
+session's provider, pi decides; an idle session whose requests carry the 1 h
+lifetime on the provider it uses now stops, as pi's own 1 h schedule would
+(its first ping after 54 min is past pi's 30-minute idle limit), under both
+`warmPolicy` levels; `native` leaves the rest to pi; without the actor pi
+decides; a finished child stops; a main with running children and a child
+awaiting a reply stay warm; else pi decides. There is no warming cap of its
+own: pi's limits bind first. Every decision is published on the session's bus
+`pi-economics:warming-decision:v1` (role, state, phase, retention, prompt
+size, ping number, pi's answer and its own, the reason), and token-meter
+writes it as a `warming-decision` line (`packages/token-meter/LOGS.md`).
+
 | Option | Default | Effect |
 |---|---|---|
 | `enable` | `false` | registry entry `cache-lifecycle` (`forChildren = true`); the piSettings op `ops.cacheLifecycle`: `set ["cacheWarming"] "idle"`, order 1500 |

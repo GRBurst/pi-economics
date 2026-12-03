@@ -8,6 +8,7 @@ import { KEYS } from "../core/line.ts";
 import { leversLine, serializeLevers } from "../core/levers.ts";
 import { LEVER_IDS } from "../core/effective-settings.ts";
 import { toQuotaWaitLine } from "../core/quota-wait.ts";
+import { toDecisionLine } from "../core/warming-decision.ts";
 
 const HEADING = "### Examples: task-router local mode";
 /** The events the examples cover, one line each; a ticket `spawn` counts as its own kind. */
@@ -144,6 +145,21 @@ test("LOGS.md: quota-wait line examples, each one the meter writes byte for byte
     const joins = { ...(parentSessionId ? { parentSessionId } : {}), ...(arm ? { arm } : {}), ...(design ? { design } : {}) };
     const written = toQuotaWaitLine({ ...rest, type: phase }, joins, () => billing);
     assert.equal(JSON.stringify(written), block[i], `pi-economics: quota-wait example ${i + 1} is not what the meter writes`);
+  }
+  passes(lines);
+});
+
+// CW.T23: the warming-decision lines, each the one the meter writes byte for byte from cache-lifecycle's payload.
+test("LOGS.md: warming-decision line examples, each one the meter writes byte for byte, passing the contract", () => {
+  const block = exampleBlock(md, "### Warming decision lines");
+  assert.ok(block, "pi-economics: LOGS.md has no ```jsonl block under \"### Warming decision lines\"");
+  const lines = parsed("### Warming decision lines");
+  assert.deepEqual(lines.map((l) => l.reason), ["running-children", "retention-1h-idle"], "pi-economics: a warm and the 1 h idle stop");
+  for (const [i, l] of lines.entries()) {
+    const { v: _v, ts, kind: _k, parentSessionId, arm, design, ...payload } = l;
+    const joins = { ...(parentSessionId ? { parentSessionId } : {}), ...(arm ? { arm } : {}), ...(design ? { design } : {}) };
+    const written = toDecisionLine(payload, joins, new Date(ts));
+    assert.equal(JSON.stringify(written), block[i], `pi-economics: warming-decision example ${i + 1} is not what the meter writes`);
   }
   passes(lines);
 });

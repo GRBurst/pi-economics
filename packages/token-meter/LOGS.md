@@ -87,7 +87,7 @@ eligible or not; see *experiments/assignments.jsonl*. Readers keep reading v0 an
 | `arm` | string | when the root has an assignment | experiment arm id (`+`/`-` per factor) |
 | `provider`, `model` | string | yes | provider and model id |
 | `effort` | string | no | thinking level |
-| `kind` | `turn` \| `warming` \| `nested` \| `compaction` | yes | an agent turn, a cache-warming request, a request made by an extension, pi's compaction summary (*Compaction lines*); a `levers` or `quota-wait` line is no request and has fields of its own (*Levers lines*, *Quota-wait lines*) |
+| `kind` | `turn` \| `warming` \| `nested` \| `compaction` | yes | an agent turn, a cache-warming request, a request made by an extension, pi's compaction summary (*Compaction lines*); a `levers`, `quota-wait` or `warming-decision` line is no request and has fields of its own (*Levers lines*, *Quota-wait lines*, *Warming decision lines*) |
 | `input`, `cacheRead`, `cacheWrite`, `output` | number | when `status` ≠ `error` | tokens |
 | `reasoning` | number | no | reasoning tokens (subset of output) |
 | `costUsd` | number | when `status` ≠ `error` | pi's API-price cost of the request |
@@ -172,7 +172,8 @@ context overflow and a local child turn:
 | 3 | the abort mark | `aborted`; the zero-token history rule below ends at v2 |
 
 A `v: 3` line was written by a writer that marks every abort, so a v3 turn line with a numeric status and no tokens is a request
-(a provider that reports no usage, an empty completion), never an abort. Levers lines keep `v: 2` (their own shape).
+(a provider that reports no usage, an empty completion), never an abort. Levers lines keep `v: 2` (their own shape); quota-wait
+and warming-decision lines have their own `v: 1`.
 
 ### Aborted turns
 
@@ -363,6 +364,59 @@ A child's wait of the 5-hour window (start and end) and a main session's skip of
 {"v":1,"ts":"2026-11-05T10:00:00.000Z","sessionId":"s-main","kind":"quota-wait","phase":"skip","provider":"anthropic","model":"claude-opus-5-5","billing":"subscription","window":"7d","scope":"opus","resetAt":"2026-11-07T00:00:00.000Z","reason":"beyond-max-wait"}
 ```
 
+### Warming decision lines
+
+While a session's prompt cache lives, pi asks its extensions whether to warm it (`cache_warming_decision`, about 4.5 min
+after the session's last request with the 5-minute tier). cache-lifecycle answers every such question and publishes its
+answer on the session's bus `pi-economics:warming-decision:v1` (since 0.7.0); the meter writes each as one
+`kind: "warming-decision"` line with its own `v: 1`, plus the joins `parentSessionId`, `arm` and `design`. A payload that is no
+valid decision gets no line. These lines are no requests: their kind is in `NON_REQUEST_KINDS`
+(`packages/token-meter/core/kinds.ts`, the one list every request reader skips: `pi-analyse`, `meter-report`, the request rules
+of `--check`, the bench's metrics). *Cache*'s *Warming by state* reads them (*Analysis: warming by state*); *Data quality* counts
+them among the meter's lines and under `v` 1.
+
+cache-lifecycle's rule, the first that holds: a quota wait of the session's provider ⇒ `defer` (`quota-wait`); an idle session
+whose requests carry the 1 h lifetime on the provider it uses now ⇒ `stop` (`retention-1h-idle`: pi's own 1 h schedule would
+ping after 54 min, past its 30-minute idle limit, so it sends no idle ping), under both `warmPolicy` levels; `warmPolicy`
+`native` ⇒ `defer` (`native-policy`); no actor ⇒ `defer` (`no-actor`); a finished child ⇒ `stop` (`finished`); a main with
+running children ⇒ `warm` (`running-children`); a child awaiting a reply ⇒ `warm` (`awaiting-reply`); else `defer` (`none`).
+`defer` returns nothing: pi's own answer (`piAction`) stands. A streaming session (a long tool call) keeps the 5-minute
+cadence whatever its retention.
+
+| field | type | required | meaning |
+| --- | --- | --- | --- |
+| `v` | `1` | yes | schema version of the line |
+| `ts` | ISO time | yes | the meter's time when the decision arrived |
+| `sessionId` | string | yes | the session pi asked about |
+| `parentSessionId`, `arm`, `design` | string | as on request lines | joins |
+| `kind` | `warming-decision` | yes | |
+| `provider`, `model` | string | yes | the session's model at the question; `unknown` when pi gave none |
+| `role` | `main` \| `child` | yes | `child` when the actor lists the session as a child or its assignment names a parent |
+| `state` | `awaiting` \| `running-parent` \| `finished` \| `none` \| `unknown` | yes | a child awaiting a reply, a main with running children, a finished (paused) child, none of these; `unknown` without the actor |
+| `phase` | `idle` \| `streaming` | yes | `ctx.isIdle()`; without it `idle` iff `continuation` < 1; else `streaming` |
+| `retention` | `5m` \| `1h` | yes | the retention the decision used: `1h` iff the session's last request with a `cache_control` (as cache-lifecycle sent it) carried a 1 h ttl, on the provider the session uses now; else `5m` (also before any request) |
+| `piTier` | `short` \| `long` | yes | pi's own cache tier (`PI_CACHE_RETENTION=long` ⇒ `long`), which times pi's pings |
+| `delayMs` | int (ms) | when the model lists its cache lifetime | pi's delay to the next ping for `piTier`: `max(1, ⌊min(0.9·T, T − 10 s)⌋)` (270 000 for 5 min) |
+| `ping` | int ≥ 1 | yes | the question's number since the session's last message (`message_end`) |
+| `tokens` | int | yes | the prompt the warm would read: input + cacheRead + cacheWrite of the branch's last assistant message (0 without one or without usage) |
+| `idleMs` | int (ms) | yes | time since the session's last `message_end` (0 without one) |
+| `running` | int | yes | running agents in the actor's list other than `main` (0 without the actor) |
+| `policy` | `native` \| `orchestrator-aware` | yes | the session's `warmPolicy` |
+| `piAction` | `warm` \| `stop` | yes | pi's own answer before the extensions' |
+| `action` | `warm` \| `stop` \| `defer` | yes | cache-lifecycle's answer (`defer`: none, pi's stands) |
+| `reason` | `quota-wait` \| `retention-1h-idle` \| `native-policy` \| `no-actor` \| `finished` \| `running-children` \| `awaiting-reply` \| `none` | yes | the rule that decided (above) |
+| `warmCost`, `missCost`, `continuation` | number | when pi sent them | pi's estimates: a warm's cost, a miss's cost, the probability that a request arrives in time (`continuationProbability`: 0.15 idle, 1 streaming) |
+
+Another extension's handler after cache-lifecycle's may override its answer (pi takes the last); only a following `warming`
+line shows that a warm was sent.
+
+A main with running children in a 5-minute arm kept warm, and a 1 h main of a `native` arm that waits idle, stopped:
+
+```jsonl
+{"v":1,"ts":"2026-11-03T11:04:31.000Z","sessionId":"s-main","arm":"100","design":"b4d458675108","kind":"warming-decision","provider":"anthropic","model":"claude-opus-5-5","role":"main","state":"running-parent","phase":"idle","retention":"5m","piTier":"short","delayMs":270000,"ping":1,"tokens":84210,"idleMs":270400,"running":2,"policy":"orchestrator-aware","piAction":"warm","action":"warm","reason":"running-children","warmCost":0.0421,"missCost":0.5263,"continuation":0.15}
+{"v":1,"ts":"2026-11-03T12:24:30.000Z","sessionId":"s-main2","arm":"010","design":"b4d458675108","kind":"warming-decision","provider":"anthropic","model":"claude-opus-5-5","role":"main","state":"running-parent","phase":"idle","retention":"1h","piTier":"short","delayMs":270000,"ping":1,"tokens":91877,"idleMs":270000,"running":1,"policy":"native","piAction":"warm","action":"stop","reason":"retention-1h-idle","warmCost":0.0459,"missCost":0.5742,"continuation":0.15}
+```
+
 ## task-router/outcomes/YYYY-MM.jsonl
 
 Written by the router, which is a package of its own
@@ -545,6 +599,11 @@ separate guard/kill-switch figures) and never pools them.
 The v1 engine's last assignments carried `design: "v4"`; resumed v1–v4 sessions keep their rows, arms
 and flags (the v2 engine never counts them in its blocks). A row without
 `design` whose arm has 3 characters counts as v4.
+
+A v4 boundary: 0.7.0 (tag date `<DATE>`) changes the idle warming of the `mainCacheTtl = 1h` arms (both `warmPolicy` levels):
+an idle session whose requests carry the 1 h lifetime gets no idle pings any more (`retention-1h-idle`, *Warming decision
+lines*). The design id `b4d458675108` stays (it hashes levers and levels only), so the two periods are one design: analyse them
+separately with `pi-analyse --until <day before DATE>` and `pi-analyse --since <DATE>`.
 
 A v4 caveat (0.3.0 to 0.3.2, fixed in 0.3.3): with `maskOnCold` on, a session with
 infinite-context folds had its first request on a cold cache stopped (infinite-context's
@@ -743,6 +802,47 @@ request is no row of its own (it only refreshes the prefix).
   cost. Only the split of a cost by token component and the fold ledger's prices weigh 1 h writes 2.0 (they weighed every write 1.25).
 - **miss share** (`meter-report`) = missed tokens ÷ `cacheWrite` tokens of the same requests; the old "rewrite share" counted every
   non-first write as a rewrite (94.7 % on the author's log, mostly ordinary growth).
+
+### Analysis: warming by state
+
+*Warming by state* (the last subsection of *Cache*; all providers) reads the period's warming-decision lines (*Warming decision
+lines*) and the turn lines of their sessions. Without any decision line it says `Warming by state: not observable (no
+warming-decision lines in the period).` (no cache-lifecycle, or before 0.7.0): never read as no warming.
+
+- **Send** of a turn line = `ts − (durationMs ?? 0)`; aborted turns are left out.
+- **End** of a decision *d* of session *s* = the time of *s*'s next decision when that one is *d*'s `ping` + 1 (the same run of
+  pings), else *d*'s time + `delayMs` (270 000 when absent: pi's delay for 5 min).
+- **Returned** = *s* sent a turn in (*d*'s time, its end]. **Hazard** = returned ÷ decisions: the return hazard of a ping, the share of
+  questions after which the session came back before pi would ask again.
+- Rows by `role`, `state`, `phase`, `retention` and ping (1 to 5, then `6+`), with the counts of `warm`, `stop` and `defer`.
+  Turns after the period's end are not read: returned is undercounted at the period's end.
+- **Resume after 1 h idle stops** (the second table): for each decision with `reason` `retention-1h-idle` and `action` `stop`, the
+  gap from *s*'s last send at or before the stop to its next send after it, in bands `≤60` (within the 1 h lifetime), `60–90`,
+  `>90` min, `none` (no later turn in the period), `?` (no earlier turn in the period); rows by `role` and `state` with the stops and
+  their share. The trade-off of the 1 h rule: before it, a 1 h main waiting on its children got a 5-minute ping until pi's 30-minute
+  idle limit, which kept its cache up to about 30 min past the hour; the rule pays while the `60–90` band stays under about 12 % of
+  the stops (more ⇒ report to the owner: the rule is one line of `packages/cache-lifecycle/core/warm.ts`). Without such stops the line
+  `1 h idle stops: none in the period.`
+
+The same by hand, per month or across files (the analyser's `ts` is the meter's clock; `jq` 1.6 or later):
+
+```sh
+jq -c 'select(.kind=="warming-decision") | {s:.sessionId, t:.ts, role, state, phase, retention, ping, action, reason, tokens}' ~/.pi/agent/meter/2026-12.jsonl
+# reasons per month:
+jq -r 'select(.kind=="warming-decision") | [.role,.state,.phase,.retention,.reason,.action] | @tsv' ~/.pi/agent/meter/*.jsonl | sort | uniq -c | sort -rn
+# resume bands after 1 h idle stops (last turn send → next turn send; A3's break-even ≈ 12% in 60–90):
+jq -s -r '
+  def sec: .[0:19] + "Z" | fromdate;
+  (map(select(.kind == "turn" and .aborted != true) | {s: .sessionId, x: ((.ts | sec) - ((.durationMs // 0) / 1000))})
+   | group_by(.s) | map({key: .[0].s, value: map(.x)}) | from_entries) as $T
+  | .[] | select(.kind == "warming-decision" and .reason == "retention-1h-idle" and .action == "stop")
+  | (.ts | sec) as $d | ($T[.sessionId] // []) as $xs
+  | ([$xs[] | select(. <= $d)] | max) as $last | ([$xs[] | select(. > $d)] | min) as $next
+  | [.role, .state, (if $next == null then "none" elif $last == null then "?" elif $next - $last <= 3600 then "<=60"
+       elif $next - $last <= 5400 then "60-90" else ">90" end)] | @tsv' ~/.pi/agent/meter/*.jsonl | sort | uniq -c
+```
+
+The resume recipe reads whole files, not a period: its `none` and `?` count turns outside the report's period too.
 
 ### Analysis: budget
 
@@ -1014,7 +1114,9 @@ non-empty strings), and `spotcheck` is a known event. Outcome log v2 (*Version 2
 are optional and typed; every enumerated outcome field takes its values from `core/router-lists.json`, a field named in its
 `ARRAY_FIELDS_V2` per item of its list. From router 0.4.0 (PE-2) `profile`, `node`, `split` and `crossing` lines require the fields
 *Version 2* lists as required; the local-first gate's fields and `sessionId` are optional and typed. A quota-wait line
-requires the fields *Quota-wait lines* lists per phase, with their values; the request rules skip it. The repo check
+requires the fields *Quota-wait lines* lists per phase, with their values; the request rules skip it. A warming-decision line
+requires the fields *Warming decision lines* marks required, with their values (`v` 1, `ping` an integer ≥ 1, the counts
+integers ≥ 0); its optional fields are typed when present; the request rules skip it. The repo check
 `log-contract` runs every writer's real code path and asserts `--check` passes and
 every report section has data.
 
@@ -1027,6 +1129,9 @@ every report section has data.
   the v2 engine a child runtime derives its root's arm from durable state (the session file's
   `subagents/<root>/` directory, or the actor's agent list for an in-memory child), so a resumed child
   has it.
+- Warming decisions are logged from 0.7.0 on, and only where cache-lifecycle runs; before, *Warming by state* says *not
+  observable*. A decision line holds cache-lifecycle's answer and pi's, not the one sent: a later extension's handler may
+  override both (only a following `warming` line shows a warm).
 - A wait for a quota reset shows only where the quota waiter ran: without it (or before it) a wait is seen only as the
   `429` error lines before it and the gap after, and the Budget says *Quota waits: not observable*.
 - Quota readings of parallel sessions interleave and are slightly stale; per-root and per-arm

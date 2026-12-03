@@ -79,7 +79,8 @@ in {
   # (redesign M11) The skill reads the report as the redesign shapes it: budget first, one unit per number and no sum across
   # currencies, "not measurable" never read as 0, the experiments per stratum with the intention-to-treat table as the
   # randomized comparison and per-protocol as a self-selected one, a refusal rate to distrust, and where the quota waiter's
-  # waits are (QW5: the Budget's "Quota waits" table).
+  # waits are (QW5: the Budget's "Quota waits" table), and how to read the warming decisions (CW: the Cache's "Warming by
+  # state" with the return hazard and the resume bands after 1 h idle stops).
   analysis-skill-redesign = let
     has = s: contains s source;
   in
@@ -106,6 +107,9 @@ in {
       "Sensitivity"
       "quota waiter"
       "### Quota waits"
+      "### Warming by state"
+      "return hazard"
+      "resume bands"
     ]
     ++ lib.concatMap (s: holds "the skill no longer says ${s}" (!has s))
     [

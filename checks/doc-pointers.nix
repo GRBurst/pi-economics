@@ -99,14 +99,14 @@
     {
       f = "docs/pi-token-economics.md";
       ls = tokenEconomics;
-      headings = ["## Units and money" "### Local cost and currencies" "## Strata, designs and objectives" "## Levers, add-ons and read-back" "### Bench process levers" "## Load order" "## Quota waits"];
+      headings = ["## Units and money" "### Local cost and currencies" "## Strata, designs and objectives" "## Levers, add-ons and read-back" "### Bench process levers" "## Load order" "## Quota waits" "## Warming decisions"];
       terms = ["API-eq $" "cash $" "est. points" "machine hours" "currencyRates" "not measurable" "intention to treat" "per-protocol" "refusal rate" "`confirmed`" "`refused`" "`unverified`" "`session-entry(" "`target`" "`infinite-context.nudgeAtTokens`" "`pi.compaction.reserveTokens`" "`ensurePrefix`" "quota waiter"];
     }
     {
       f = "docs/pi-economics.md";
       ls = economics;
       headings = ["## Removed and moved options" "## Quota waits"];
-      terms = ["quota waiter" "`retry`" "`taskRouter`" "`actorSubagents`" "`e1SplitAt`" "`--repo`" "a whole new key: `render-package`"];
+      terms = ["quota waiter" "`retry`" "`taskRouter`" "`actorSubagents`" "`e1SplitAt`" "`--repo`" "a whole new key: `render-package`" "`pi-economics:warming-decision:v1`" "pi's own 1 h schedule"];
     }
     {
       f = "docs/scope.md";
@@ -125,10 +125,11 @@
     {
       f = "packages/token-meter/LOGS.md";
       ls = logs;
-      headings = ["### Analysis: router arms (PA-1)" "### Analysis: router quality (PA-2)"];
+      headings = ["### Analysis: router arms (PA-1)" "### Analysis: router quality (PA-2)" "### Warming decision lines" "### Analysis: warming by state"];
       # A fetch does not move the local target branch, which is all the revert analysis reads (pa-cd mi8). (PE-2 review L4) The JSON of the
       # review rows and E3's units is documented.
-      terms = ["quota waiter" "Only the local target branch is read" "`routerQuality.reviews[].binding`" "`routerQuality.reviews[].retries`" "`routerQuality.e3`"];
+      # (CW) the warming decisions: the line's reason of the 1 h rule, its no-request kind list, the v4 split by date.
+      terms = ["quota waiter" "Only the local target branch is read" "`routerQuality.reviews[].binding`" "`routerQuality.reviews[].retries`" "`routerQuality.e3`" "`retention-1h-idle`" "`NON_REQUEST_KINDS`" "`b4d458675108` stays"];
     }
   ];
   # What the redesign replaced, said nowhere as present: (document, phrase) pairs.
@@ -280,6 +281,16 @@
       {
         f = "AGENTS.md";
         t = "writes a line for each value of the router's lists";
+      }
+      # (CW) cache-lifecycle has no warming cap of its own (pi's limits bind first), and `native` is pi's rule except an idle
+      # session whose requests carry the 1 h lifetime.
+      {
+        f = "docs/pi-token-economics.md";
+        t = "warm; capped";
+      }
+      {
+        f = "packages/cache-lifecycle/core/settings.ts";
+        t = "native: pi's own idle-warming rule;";
       }
     ]
     ++ lib.concatMap (f: [

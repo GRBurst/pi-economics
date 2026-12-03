@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 
 export type Settings = {
-  /** native: pi's own idle-warming rule; orchestrator-aware: keep a main with running children and a child awaiting a reply warm. */
+  /** native: pi's rule, except an idle session whose requests carry the 1 h lifetime (pi's 1 h schedule: no idle pings); orchestrator-aware: that too, and keep a main with running children and a child awaiting a reply warm. */
   warmPolicy: "native" | "orchestrator-aware";
   /** Cache TTL requested for the main session (children always use the default 5m). */
   mainCacheTtl: "5m" | "1h";

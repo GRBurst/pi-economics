@@ -17,7 +17,7 @@ Paths are relative to this repository's root, unless noted.
 | Component | What it is | Loaded in |
 |---|---|---|
 | `packages/token-meter/` (`pi-token-meter`) | One JSONL line per provider request (tokens, cost, billing class, timing, quota headers, retries; pi's compaction summaries included) and a `levers` line per session (every lever's value, source and read-back, on change) into `<agentDir>/meter/YYYY-MM.jsonl`; no prompt/response text. Also the `meter-report` and `pi-analyse` binaries and the log manual `LOGS.md` (linked to `~/.pi/agent/LOGS.md`). | main + children |
-| `packages/cache-lifecycle/` (`pi-cache-lifecycle`) | Warming decision (main with running children, child awaiting a reply → warm; capped), elision of stale tool results/thinking after cache expiry, optional 1 h cache TTL for main, the pi-1.0.0 message-identity shim that keeps cache warming alive past custom messages, `peek-after-mask` guard log. Its three settings are levers the experiments engine can assign. | main + children |
+| `packages/cache-lifecycle/` (`pi-cache-lifecycle`) | Warming decision (main with running children, child awaiting a reply → warm; an idle session whose requests carry the 1 h cache lifetime → stop, as pi's own 1 h tier would; each decision published for the meter), elision of stale tool results/thinking after cache expiry, optional 1 h cache TTL for main, the pi-1.0.0 message-identity shim that keeps cache warming alive past custom messages, `peek-after-mask` guard log. Its three settings are levers the experiments engine can assign. | main + children |
 | `packages/experiments/` (`pi-experiments`) | The online experiment: one arm per main session, drawn per stratum from that stratum's design (explore/exploit/off); a child runtime never draws, it serves its root's arm; the engine pushes each session's levers to the extensions that ask on the internal channel `pi-economics:levers:v1` (the former global `__piExperimentsApi_v1` is removed); lever add-ons (`addons/`) apply a level and read it back; correction guard log and `/rate 1-5`. | main + children |
 | `packages/infinite-context/package.nix`, unpatched since 0.3.2 | Pinned input `inputs.pi-infinite-context` (rev `9ece149`), upstream as it is: its `settings.json` has `nudgeAtTokens` (a number or a range `[min, max]`) and `nudgeAtPercent` at the top level and per exact `provider/modelId` in `modelOverrides`; each field resolves the model's override, then the top level, then upstream's 150k / 75 %. A `model_select` re-resolves; a branch keeps its latest draw per range (a switch back to a range takes its earlier draw again) and records a range's new draw. The former `reminders` patch (provider-wide rules, a `rule` field in the record, a model follow at `turn_end`) was dropped in 0.3.2: upstream takes limits per model, and pi 1.4 announces every change of a session's model with `model_select`. Upstream's step (15k, less near the window) and fail-open parsing stay. The former `cache` patch (cost-aware fold hint, `fold_timing`, re-sync, handoff) was dropped: upstream re-syncs a snapshot and stops once when folds cannot be applied, and declined the fold hint. The former `foreign-messages` patch was dropped: upstream aligns the projection as an ordered subsequence. | main + children |
 | `modules/common.nix` (`piSettings`) | Idempotent migration of the mutable `~/.pi/agent/settings.json`: puts the registry's links first in `extensions` (`loadOrder`, op `ensurePrefix`) and sets `cacheWarming: "idle"` when `programs.piEconomics.cacheLifecycle` is enabled. | — |
@@ -89,7 +89,7 @@ version, integer; absent = 0, legacy).
 
 | Path | Contents |
 |---|---|
-| `meter/YYYY-MM.jsonl` | Meter lines (`v: 3`; v0 to v2 are read alike): `ts, sessionId, parentSessionId, arm, design, provider, model, effort, kind (turn\|warming\|nested\|compaction), billing, input, cacheRead, cacheWrite, cacheWrite1h, output, reasoning, costUsd, status (code or "error"), errorClass, errorKind, retries, retryWaitMs, durationMs, ttftMs, promptMs, genMs, cacheN, promptN, systemHash, aborted, q5h, q5hReset, q7d, q7dReset, overage, claim, fallback, rawRatelimit?`; a field is present iff it was measured (absent = unknown, never 0). `kind: "levers"` lines (the session's lever states: value, source, assigned level, read-back) have fields of their own. Errors are logged at `message_end` as `status:"error"` with `errorClass` and `errorKind` (`context_overflow`, `rate_limit`, `other`); an aborted turn has `aborted: true` and is no request. `packages/token-meter/LOGS.md` has every field. |
+| `meter/YYYY-MM.jsonl` | Meter lines (`v: 3`; v0 to v2 are read alike): `ts, sessionId, parentSessionId, arm, design, provider, model, effort, kind (turn\|warming\|nested\|compaction), billing, input, cacheRead, cacheWrite, cacheWrite1h, output, reasoning, costUsd, status (code or "error"), errorClass, errorKind, retries, retryWaitMs, durationMs, ttftMs, promptMs, genMs, cacheN, promptN, systemHash, aborted, q5h, q5hReset, q7d, q7dReset, overage, claim, fallback, rawRatelimit?`; a field is present iff it was measured (absent = unknown, never 0). `kind: "levers"` lines (the session's lever states: value, source, assigned level, read-back) have fields of their own, and so do the `quota-wait` and `warming-decision` lines (no requests). Errors are logged at `message_end` as `status:"error"` with `errorClass` and `errorKind` (`context_overflow`, `rate_limit`, `other`); an aborted turn has `aborted: true` and is no request. `packages/token-meter/LOGS.md` has every field. |
 | `task-router/outcomes/YYYY-MM.jsonl`, `task-router/member-count.json` | The router's files, written by the [pi-task-router](https://github.com/GRBurst/pi-task-router) package; the outcome schema is its `docs/outcome-log.md`. The meter observes them: `packages/token-meter/LOGS.md` keeps the reader side. |
 | `guards/events.jsonl` | Guard events, shared one-line format `{ts, sessionId, arm, design?, event, value?}`: `peek-after-mask` (cache-lifecycle), `correction` and `rating` (experiments). Never prompt text, never tool arguments. |
 | `experiments/assignments.jsonl` | One row per main session: v2 rows `{v: 2, ts, sessionId, design, mode, eligible, stratum, arm, factors, reason?}` (every main session, eligible or not; `design` is the 12-hex content id of the stratum's design); older rows (v0, v1) are the v1 engine's: `design` `"v4"` (three factors, 3-char arm ids), `"v2"`/`"v3"` (six factors) or nothing (five factors). Sticky: a session keeps its row, a resumed one too. |
@@ -112,7 +112,8 @@ Code defaults (a settings file only overrides; unknown keys are ignored):
 - **token-meter** — `enabled: true`, `dir: "meter"`, `rawRatelimit: true`; no `plans` (every provider counts as `api`; the report says "plans absent") and no currency rates.
 - **task-router** — not this repository's: its code defaults, the legacy-key map
   and the routing limits are in pi-task-router's `docs/task-router.md`.
-- **cache-lifecycle** — `warmPolicy: "orchestrator-aware"` (vs `native`),
+- **cache-lifecycle** — `warmPolicy: "orchestrator-aware"` (vs `native`: pi's rule, except
+  that an idle session whose requests carry the 1 h lifetime gets no idle pings under both levels, *Warming decisions*),
   `mainCacheTtl: "5m"` (vs `"1h"`), `maskOnCold: "off"` (vs `"tools"`,
   `"tools+thinking"`), `protectedTailTokens: 20000`, `identityShim: true`.
 - **experiments** — `mode: "explore"`; `minExplore: 0.1`; the strata (below);
@@ -148,7 +149,9 @@ An explicit stratum states `match`, `objective` and `factors` (`name`, `lever`, 
 `target` for a `session-entry` lever); a malformed stratum is dropped whole with a warning, never
 repaired. The first level of a factor is its baseline. A factor's `lever` is an add-on's id or a
 data-only kind (below); the design id is the content hash of the levers, levels and generators, so
-a changed design is a new design and analyses never pool two.
+a changed design is a new design and analyses never pool two. A level whose effect changes keeps its
+id: from 0.7.0 (tag date `<DATE>`) the `mainCacheTtl = 1h` arms of v4 (`b4d458675108`, both `warmPolicy`
+levels) send no idle pings (*Warming decisions*); analyse the two periods apart (`--until`, `--since`).
 
 **Objective** per stratum, per active hour: `apiUsd` (cloud classes, children and warming
 included), `localCost` (request hours × rate; cloud children are a secondary column), `wallMs`,
@@ -276,6 +279,26 @@ interrupted waits and the 429s the waiter did not wait for. Without such lines (
 it) a wait shows only as `429` error lines and the gap between requests, and the Budget says
 "Quota waits: not observable". cache-lifecycle leaves warming to pi while the waiter waits on the
 session's provider, and the bench turns the waiter off in its runs.
+
+## Warming decisions
+
+pi times its warming pings by its own cache tier (5 min unless `PI_CACHE_RETENTION=long`); cache-lifecycle's
+`mainCacheTtl = 1h` only rewrites the lifetime in the request. So a 1 h main that waits used to get a ping every
+4.5 min until pi's 30-minute idle limit. Since 0.7.0 cache-lifecycle answers an idle session whose requests carry
+the 1 h lifetime (on the provider it uses now) with `stop`, under both `warmPolicy` levels: what pi's own 1 h
+tier does when idle (its first ping would come after 54 min, past the idle limit). A streaming session (a long
+tool call) keeps the 5-minute cadence, and the quota waiter's rule still comes first. cache-lifecycle has no
+warming cap of its own any more: pi's limits (30 min idle, 60 min streaming) always bound first.
+
+Every warming question pi asks writes one meter line (`kind: "warming-decision"`: role, state, phase, retention,
+prompt size, ping number, pi's answer and cache-lifecycle's, the reason; no request). The *Cache* section's
+*Warming by state* gives, per state and ping, how often a session came back before the next ping, and for
+every 1 h idle stop the time to the session's next turn (≤60 / 60–90 / >90 min): the 60–90 band is what the
+old pings kept warm by accident. `packages/token-meter/LOGS.md` has the fields, the definitions and `jq` recipes.
+
+The change hits experiment v4's `mainCacheTtl = 1h` arms from 0.7.0 (tag date `<DATE>`) while its design id
+`b4d458675108` stays: analyse the periods before and after apart, with `pi-analyse --until <day before DATE>`
+and `pi-analyse --since <DATE>`.
 
 ## Running the reports and the bench
 
