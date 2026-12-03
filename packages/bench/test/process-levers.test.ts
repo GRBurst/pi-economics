@@ -107,6 +107,8 @@ test("T9.4 a run's meter lines: compactions, context overflows, active time and 
 		{ v: 2, kind: "levers", sessionId: "m", eligible: true, levers: { "pi.compaction.reserveTokens": { v: 4000, s: "fixed" } } },
 		// a quota-wait line (quota-wait spec R30) records a wait, no request
 		{ v: 1, kind: "quota-wait", phase: "skip", sessionId: "m", provider: "anthropic", model: "o", billing: "subscription", reason: "no-reset" },
+		// a warming-decision line (CW R10) records a warming decision, no request
+		{ v: 1, kind: "warming-decision", sessionId: "m", provider: "anthropic", model: "o", role: "main", state: "running-parent", phase: "idle", retention: "1h", piTier: "short", delayMs: 270000, ping: 1, tokens: 1000, idleMs: 271000, running: 1, policy: "orchestrator-aware", piAction: "warm", action: "stop", reason: "retention-1h-idle" },
 		{ v: 2, kind: "levers", sessionId: "m", eligible: true, levers: { "pi.compaction.reserveTokens": { v: 8000, s: "pe", a: 8000, rb: "confirmed", tier: "seed" }, "pi.compaction.enabled": { v: true, s: "fixed" } } },
 	];
 	writeFileSync(join(dir, "meter", "2026-11.jsonl"), L.map((l) => JSON.stringify(l)).join("\n") + "\nnot json\n");

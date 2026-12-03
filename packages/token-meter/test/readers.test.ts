@@ -270,3 +270,49 @@ test("quota-wait lines: pi-analyse --check names a quota-wait line without its r
   assert.notEqual(r.status, 0, "pi-economics: --check fails on a quota-wait start without waitId");
   assert.ok(r.stdout.includes("miss waitId"), `pi-economics: --check names the missing waitId: ${r.stdout}${r.stderr}`);
 });
+
+// CW R10: warming-decision lines (kind "warming-decision", their own v 1) share the meter log but are no request either:
+// their kind is in NON_REQUEST_KINDS (core/kinds.ts), so every reader of requests skips them.
+/** `n` warming-decision lines at random times over the world's span widened by an hour on each side, of its sessions (with
+ *  their joins) and of one session with decision lines only. */
+function warmingDecisionLines(w: Logs, seed: number, n: number): any[] {
+  const rng = mulberry32(seed);
+  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rng() * xs.length)]!;
+  const sessions = [...new Map(w.meter.map((l) => [l.sessionId, l])).values()];
+  const span = Math.max(...w.meter.map((l) => Date.parse(l.ts))) - T0;
+  return Array.from({ length: n }, () => {
+    const s: any = rng() < 0.2 ? { sessionId: "wd-only" } : pick(sessions);
+    const ts = new Date(T0 - 60 * MIN + Math.floor(rng() * (span + 120 * MIN))).toISOString();
+    const joins = { ...(s.parentSessionId === undefined ? {} : { parentSessionId: s.parentSessionId }), ...(s.arm === undefined ? {} : { arm: s.arm }) };
+    return { v: 1, ts, sessionId: s.sessionId, ...joins, kind: "warming-decision", provider: pick(["anthropic", "openrouter"]), model: "claude-opus",
+      role: pick(["main", "child"]), state: pick(["awaiting", "running-parent", "finished", "none", "unknown"]), phase: pick(["idle", "streaming"]),
+      retention: pick(["5m", "1h"]), piTier: "short", delayMs: 270_000, ping: 1 + Math.floor(rng() * 8), tokens: Math.floor(rng() * 100_000),
+      idleMs: Math.floor(rng() * 30 * MIN), running: Math.floor(rng() * 3), policy: pick(["native", "orchestrator-aware"]), piAction: pick(["warm", "stop"]),
+      action: pick(["warm", "stop", "defer"]), reason: pick(["retention-1h-idle", "no-actor", "running-children", "none"]), warmCost: rng(), missCost: rng() * 10, continuation: pick([0.15, 1]) };
+  });
+}
+
+test("analysis unchanged by warming-decision lines (property): 50 seeded sets over the v1, v2 and mixed worlds", () => {
+  const worlds: Record<string, Logs> = { v1: v1World(), ...variants() };
+  for (const [name, w] of Object.entries(worlds)) {
+    const base = sansMeterLines(analyse(w));
+    for (let seed = 1; seed <= 50; seed++) {
+      const wd = warmingDecisionLines(w, seed, 1 + (seed % 12));
+      const logs = { ...w, meter: interleave(w.meter, wd, seed) };
+      assert.deepEqual(sansMeterLines(analyse(logs)), base, `pi-economics: ${name} seed ${seed}: the analysis reads the meter as without its warming-decision lines`);
+    }
+  }
+});
+
+test("warming-decision lines: isRequestLine is false; meter-report (aggregate, report, --arms) and pi-analyse --check skip them", () => {
+  assert.equal(isRequestLine({ kind: "warming-decision" }), false, "pi-economics: a warming-decision line is no request line");
+  const v1 = v1World(), meter = interleave(v1.meter, warmingDecisionLines(v1, 7, 20), 7);
+  assert.deepEqual(meter.filter(isRequestLine), v1.meter, "pi-economics: isRequestLine drops exactly the warming-decision lines");
+  assert.deepEqual(aggregate(meter), aggregate(v1.meter), "pi-economics: meter-report's aggregate skips warming-decision lines");
+  const ok = (r: ReturnType<typeof node>) => (assert.equal(r.status, 0, r.stdout + r.stderr), r.stdout);
+  const both = [agentDir(v1), agentDir({ ...v1, meter })];
+  const [report, arms] = [[], ["--arms"]].map((args) => both.map((dir) => ok(node("meter-report.ts", ["--agent-dir", dir, "--dir", join(dir, "meter"), ...args]))));
+  assert.equal(report[1], report[0], "pi-economics: meter-report's text skips warming-decision lines");
+  assert.equal(arms[1], arms[0], "pi-economics: meter-report --arms skips warming-decision lines");
+  ok(node("pi-analyse.ts", ["--agent-dir", both[1], "--check"]));
+});
