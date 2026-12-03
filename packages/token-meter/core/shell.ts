@@ -11,6 +11,7 @@ import { buildLine, monthFile, serialize } from "./line.ts";
 import type { LineInput, Usage } from "./line.ts";
 import { billingOf } from "./plans.ts";
 import { QUOTA_WAIT_CHANNEL, toQuotaWaitLine } from "./quota-wait.ts";
+import { toDecisionLine, WARMING_DECISION } from "./warming-decision.ts";
 import type { Snapshot } from "./ratelimit.ts";
 import { defaults } from "./settings.ts";
 import type { Settings } from "./settings.ts";
@@ -174,6 +175,16 @@ export function install(pi: PiLike, deps: Deps): void {
       if (line) append(new Date(line.ts), JSON.stringify(line) + "\n");
     } catch (err) {
       warn(err, "quota-wait");
+    }
+  });
+
+  // cache-lifecycle's warming decisions (CW R9): one line per valid payload, at the meter's clock, with the same joins.
+  pi.events.on(WARMING_DECISION, (e: unknown) => {
+    try {
+      const line = toDecisionLine(e, joinsOf((e as { sessionId?: unknown } | null)?.sessionId), now());
+      if (line) append(new Date(line.ts), JSON.stringify(line) + "\n");
+    } catch (err) {
+      warn(err, "warming-decision");
     }
   });
 

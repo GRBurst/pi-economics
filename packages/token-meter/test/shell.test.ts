@@ -6,6 +6,8 @@ import { dirname, join } from "node:path";
 import { install, type PiLike } from "../core/shell.ts";
 import { parsePlans } from "../core/plans.ts";
 import { defaults } from "../core/settings.ts";
+import { NON_REQUEST_KINDS } from "../core/kinds.ts";
+import { WARMING_DECISION } from "../core/warming-decision.ts";
 import { fakeCtx, fakePi } from "./fake-pi.ts";
 
 const P = "anthropic-ratelimit-";
@@ -422,11 +424,12 @@ test("native retry: warming lines carry no retries (pi's session retry never res
   assert.ok(!("retries" in warm) && !("retryWaitMs" in warm));
 });
 
-test("two bus listeners: quota-wait's events (its spec R27) and the internal channel's levers publications (D19's retry events retired; M5b.2)", () => {
+test("bus listeners: one per non-request kind: the internal channel's levers publications (M5b.2), quota-wait's events (its spec R27), cache-lifecycle's warming decisions (CW R9)", () => {
   const names: string[] = [];
   const pi = { on: () => {}, events: { on: (n: string) => (names.push(n), () => {}), emit: () => {} } };
   install(pi as PiLike, { agentDir: mkdtempSync(join(tmpdir(), "token-meter-shell-")) });
-  assert.deepEqual(names.sort(), [LEVERS, "quota-wait:v1"].sort());
+  assert.deepEqual(names.sort(), [LEVERS, "quota-wait:v1", WARMING_DECISION].sort(), "pi-economics: the meter listens to levers, quota-wait and warming-decision channels");
+  assert.equal(names.length, NON_REQUEST_KINDS.length, "pi-economics: one bus channel per kind of NON_REQUEST_KINDS (levers, quota-wait, warming-decision)");
 });
 
 test("arm comes from the internal channel; no engine → no arm key", () => {

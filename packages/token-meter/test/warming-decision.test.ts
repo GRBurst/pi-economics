@@ -1,7 +1,12 @@
 // cache-lifecycle's warming decisions as meter lines (CW R9): one line of kind "warming-decision" per valid payload.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ACTIONS, PHASES, PI_ACTIONS, POLICIES, REASONS, RETENTIONS, ROLES, STATES, TIERS, toDecisionLine, type WarmingDecision } from "../core/warming-decision.ts";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { install } from "../core/shell.ts";
+import { ACTIONS, PHASES, PI_ACTIONS, POLICIES, REASONS, RETENTIONS, ROLES, STATES, TIERS, toDecisionLine, WARMING_DECISION, type WarmingDecision } from "../core/warming-decision.ts";
+import { fakeCtx, fakePi } from "./fake-pi.ts";
 
 const T = new Date("2026-11-03T12:00:00.000Z");
 const payload: WarmingDecision = {
@@ -65,4 +70,33 @@ test("toDecisionLine (property): every valid payload is the line minus v, ts and
     assert.ok(line, JSON.stringify(p));
     assert.deepEqual(strip(line as never), p);
   }
+});
+
+const LEVERS_QUERY = "pi-economics:levers-query:v1";
+function setup(exp?: (sid: string) => Record<string, unknown> | undefined) {
+  const agentDir = mkdtempSync(join(tmpdir(), "token-meter-warming-decision-"));
+  const f = fakePi();
+  if (exp) f.pi.events.on(LEVERS_QUERY, (q: any) => { const a = exp(q.sessionId); if (a) q.reply({ sessionId: q.sessionId, levers: {}, ...a }); });
+  install(f.pi, { agentDir, now: () => T });
+  const lines = (): any[] => { const file = join(agentDir, "meter", "2026-11.jsonl"); return existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []; };
+  return { f, lines };
+}
+
+test("decision lines with joins: a child's decision on the bus writes one line with its parent from the session file, arm and design from the assignment (R9)", () => {
+  const { f, lines } = setup((sid) => (sid === "c1" ? { arm: "a1", design: "d1" } : undefined));
+  f.fire("session_start", {}, fakeCtx("c1", { file: "/sessions/subagents/main/c1.jsonl" }));
+  const child: WarmingDecision = { ...payload, sessionId: "c1", role: "child", state: "awaiting", reason: "awaiting-reply", action: "warm" };
+  f.pi.events.emit(WARMING_DECISION, child);
+  assert.deepEqual(lines(), [toDecisionLine(child, { parentSessionId: "main", arm: "a1", design: "d1" }, T)], "pi-economics: one decision line with the child's joins");
+  assert.equal(lines()[0].parentSessionId, "main");
+  assert.equal(lines()[0].arm, "a1");
+});
+
+test("decision lines: an invalid payload writes no line and does not throw (R9)", () => {
+  const { f, lines } = setup();
+  f.fire("session_start", {}, fakeCtx("main"));
+  for (const e of [{ ...payload, ping: 0 }, { ...payload, state: "idle" }, null, "warm", { sessionId: "main" }]) assert.doesNotThrow(() => f.pi.events.emit(WARMING_DECISION, e));
+  assert.deepEqual(lines(), [], "pi-economics: no line for an invalid warming-decision payload");
+  f.pi.events.emit(WARMING_DECISION, payload);
+  assert.equal(lines().length, 1, "pi-economics: a valid payload after invalid ones still writes its line");
 });
