@@ -342,4 +342,18 @@ in {
       type = "QuotaWaitRegistryV1";
     };
   };
+  # (CW.T12) token-meter's copy of cache-lifecycle's warming decision: channel name and payload (CW R12).
+  iface-warming-decision-meter = iface.compare {
+    name = "warming-decision-meter";
+    provider = {
+      src = ../packages/cache-lifecycle;
+      file = "core/decision.ts";
+      type = "WarmingDecisionWire";
+    };
+    consumer = {
+      src = ../packages/token-meter;
+      file = "core/warming-decision.ts";
+      type = "WarmingDecisionWire";
+    };
+  };
 }
