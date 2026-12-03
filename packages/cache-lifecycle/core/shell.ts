@@ -10,8 +10,9 @@ import { actorMissing, hasSubagentsApiV1, warnOnce } from "./runtime-guard.ts";
 import { applyTtl } from "./ttl.ts";
 import { decideWarm } from "./warm.ts";
 import type { Settings } from "./settings.ts";
+import type { QuotaWaitRegistryV1 } from "./quota-wait.ts";
 
-type Ctx = { sessionManager: { getSessionId(): string; getBranch(): unknown[] }; hasUI?: boolean; ui?: { notify?(text: string, level: "warning"): void } };
+type Ctx = { sessionManager: { getSessionId(): string; getBranch(): unknown[] }; model?: { provider: string }; hasUI?: boolean; ui?: { notify?(text: string, level: "warning"): void } };
 export type PiLike = {
   on(name: string, handler: (event: any, ctx: Ctx) => unknown): void;
   appendEntry(customType: string, data: unknown): void;
@@ -26,6 +27,8 @@ export type Deps = {
   now?: () => number;
   /** The actor-subagents API; default `globalThis.__subagentsApi_v1`. */
   api?: () => Pick<SubagentsApiV1, "list" | "subscribe"> | undefined;
+  /** quota-wait's registry; default `globalThis.__quotaWait_v1`. */
+  quotaWait?: () => QuotaWaitRegistryV1 | undefined;
 };
 
 
@@ -39,6 +42,12 @@ export function install(pi: PiLike, deps: Deps) {
   const now = deps.now ?? Date.now;
   const { settings } = deps;
   const api = deps.api ?? (() => (globalThis as { __subagentsApi_v1?: SubagentsApiV1 }).__subagentsApi_v1);
+  const quotaWait = deps.quotaWait ?? (() => (globalThis as { __quotaWait_v1?: QuotaWaitRegistryV1 }).__quotaWait_v1);
+  // R32: a provider quota-wait waits on gets no warming of ours, in any session: a ping would only meet the exhausted quota.
+  const waitedOn = (provider: string | undefined) => {
+    const r = quotaWait();
+    return provider !== undefined && r?.version === 1 && r.waits().some((w) => w.provider === provider);
+  };
   // The one seam for the factors the experiments package switches: the level its engine assigned the session, read from
   // the internal channel (redesign §7.7) as the lever target, else the own setting. Asking as the target is what makes
   // the engine set and record these levers (§7.4: a lever of a target that is not loaded stays inert).
@@ -108,7 +117,7 @@ export function install(pi: PiLike, deps: Deps) {
   pi.on("cache_warming_decision", (_e, ctx) => {
     const a = api();
     const sid = ctx.sessionManager.getSessionId();
-    if (!a || flag("warmPolicy", sid) === "native") return undefined;
+    if (!a || waitedOn(ctx.model?.provider) || flag("warmPolicy", sid) === "native") return undefined;
     track(a);
     const agents = a.list();
     const children = agents.filter((x) => x.name !== "main"); // main is not a child (above)

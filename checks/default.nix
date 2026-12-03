@@ -332,4 +332,14 @@ in {
       type = "QuotaWaitEvent";
     };
   };
+  # (QW5.T6) The registry cache-lifecycle reads to defer warming per provider (spec R32).
+  iface-quota-wait-cache-lifecycle = iface.compare {
+    name = "quota-wait-cache-lifecycle";
+    provider = quotaWaitEvents // {type = "QuotaWaitRegistryV1";};
+    consumer = {
+      src = ../packages/cache-lifecycle;
+      file = "core/quota-wait.ts";
+      type = "QuotaWaitRegistryV1";
+    };
+  };
 }
