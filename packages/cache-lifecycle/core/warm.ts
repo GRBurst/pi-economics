@@ -36,3 +36,13 @@ export function decideWarm(w: WarmInput): WarmDecision {
   if (w.role === "child" && w.awaitingReply) return d("warm", "awaiting-reply");
   return d(undefined, "none");
 }
+
+/** The session's state for the decision line: what the actor API says of it (unknown without it). */
+export type WarmState = "awaiting" | "running-parent" | "finished" | "none" | "unknown";
+export function stateOf(w: Pick<WarmInput, "actor" | "role" | "runningChildren" | "awaitingReply" | "finished">): WarmState {
+  if (!w.actor) return "unknown";
+  if (w.finished) return "finished";
+  if (w.role === "child" && w.awaitingReply) return "awaiting";
+  if (w.role === "main" && w.runningChildren > 0) return "running-parent";
+  return "none";
+}

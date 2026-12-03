@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decideWarm, type WarmDecision, type WarmInput } from "../core/warm.ts";
+import { decideWarm, stateOf, type WarmDecision, type WarmInput, type WarmState } from "../core/warm.ts";
 
 const MIN = 60_000;
 const base: WarmInput = { policy: "orchestrator-aware", actor: true, quotaWait: false, role: "main", runningChildren: 0, awaitingReply: false, finished: false };
@@ -33,3 +33,16 @@ test("decideWarm: no extension cap: 90 min idle, children running => warm", () =
   const idle: object = { idleMs: 90 * MIN, capMs: 60 * MIN }; // what the removed cap read: ignored
   assert.deepEqual(decideWarm({ ...base, runningChildren: 1, ...idle }), { action: "warm", reason: "running-children" }, "pi-economics: the time since the last message does not stop warming");
 });
+
+// CW.T3: the session's state, as the decision line names it (R8).
+const states: Array<[string, Partial<WarmInput>, WarmState]> = [
+  ["no actor API: unknown", { actor: false, finished: true, runningChildren: 2 }, "unknown"],
+  ["finished", { finished: true }, "finished"],
+  ["finished beats awaiting", { role: "child", awaitingReply: true, finished: true }, "finished"],
+  ["child awaiting a reply", { role: "child", awaitingReply: true }, "awaiting"],
+  ["main with running children", { runningChildren: 1 }, "running-parent"],
+  ["child with running children: none", { role: "child", runningChildren: 2 }, "none"],
+  ["main awaiting: none", { awaitingReply: true }, "none"],
+  ["nothing: none", {}, "none"],
+];
+for (const [label, over, want] of states) test(`stateOf: ${label}`, () => assert.equal(stateOf({ ...base, ...over }), want, `pi-economics: state ${want}`));
