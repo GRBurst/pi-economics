@@ -108,7 +108,19 @@
       f = "docs/pi-economics.md";
       ls = economics;
       headings = ["## Removed and moved options" "## Quota waits"];
-      terms = ["quota waiter" "`retry`" "`taskRouter`" "`actorSubagents`" "`e1SplitAt`" "`--repo`" "a whole new key: `render-package`" "`pi-economics:warming-decision:v1`" "pi's own 1 h schedule"];
+      terms = [
+        "quota waiter"
+        "`retry`"
+        "`taskRouter`"
+        "`actorSubagents`"
+        "`e1SplitAt`"
+        "`--repo`"
+        "a whole new key: `render-package`"
+        "`pi-economics:warming-decision:v1`"
+        "pi's own 1 h schedule"
+        # (PE-3 T24) log-contract against router 0.5.0: the E0b unit chain.
+        "a triggered E0b spawn and its refuse line"
+      ];
     }
     {
       f = "docs/scope.md";
