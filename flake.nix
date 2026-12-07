@@ -28,6 +28,7 @@
       url = "github:GRBurst/pi-setup";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
+      inputs.pi-quota-wait.follows = "pi-quota-wait";
     };
     # Checks and the render only (router-extraction design §7.3, §8.4, §8.5):
     # the task router whose outcome log token-meter reads (`log-contract`; its
