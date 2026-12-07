@@ -1,7 +1,7 @@
 // PA1-8, PA1-9 and M3–M7, M10 (spec §5): the statistics of the router sections, closed-form values and limit properties.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { binomTest, deff, icc, linFit, linMeans, mTilde, nCost, newcombe, nProp, pooledSd, quantile, sd, shareTest, wilson } from "../core/stats.ts";
+import { betaCdfInt, betaPdfInt, binomTest, deff, icc, linFit, linMeans, mTilde, nCost, newcombe, nProp, pooledSd, quantile, sd, shareTest, wilson } from "../core/stats.ts";
 
 const near = (a: number, b: number, eps = 1e-3) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`);
 
@@ -104,4 +104,44 @@ test("binomTest: the exact two-sided binomial test (the outcomes no likelier tha
   assert.equal(binomTest(3, 0, 0.3), 1, "no trials: p 1");
   assert.equal(binomTest(1, 4, 0), 0, "an impossible count: p 0");
   assert.equal(binomTest(4, 4, 1), 1, "the certain count: p 1");
+});
+
+// ── PA-4 (pa34 ST-1): the regularised incomplete beta of integer parameters, the posterior's building block ──
+
+/** I_x(a, b) = P(Bin(a + b − 1, x) ≥ a), summed straight (plain floats, small n): an oracle independent of the log-space code. */
+const binomTail = (x: number, a: number, b: number): number => {
+  const n = a + b - 1, C = (k: number): number => { let c = 1; for (let i = 1; i <= k; i++) c = (c * (n - k + i)) / i; return c; };
+  let s = 0; for (let j = a; j <= n; j++) s += C(j) * x ** j * (1 - x) ** (n - j); return s;
+};
+const XS = [0.1, 0.37, 0.9], AB: Array<[number, number]> = [[1, 1], [4, 1], [1, 6], [3, 8], [40, 3]];
+
+test("betaCdfInt: the closed forms of ST-1 and the binomial tail, for the grid of x and (a, b)", () => {
+  for (const x of XS) {
+    near(betaCdfInt(x, 1, 1), x, 1e-12);
+    for (const a of [2, 4, 9]) near(betaCdfInt(x, a, 1), x ** a, 1e-12);
+    for (const b of [2, 6, 11]) near(betaCdfInt(x, 1, b), 1 - (1 - x) ** b, 1e-12);
+    for (const [a, b] of AB) near(betaCdfInt(x, a, b), binomTail(x, a, b), 1e-12);
+  }
+});
+
+test("betaCdfInt: symmetry I_x(a, b) = 1 − I_{1−x}(b, a), the edges, monotone in x", () => {
+  for (const x of XS) for (const [a, b] of AB) near(betaCdfInt(x, a, b), 1 - betaCdfInt(1 - x, b, a), 1e-12);
+  for (const [a, b] of AB) assert.deepEqual([betaCdfInt(0, a, b), betaCdfInt(-1, a, b), betaCdfInt(1, a, b), betaCdfInt(2, a, b)], [0, 0, 1, 1]);
+  for (const [a, b] of AB) {
+    let last = 0;
+    for (let i = 1; i <= 99; i++) { const v = betaCdfInt(i / 100, a, b); assert.ok(v >= last - 1e-15 && v <= 1, `pi-economics: I_x(${a},${b}) not monotone at ${i / 100}`); last = v; }
+  }
+});
+
+test("betaPdfInt: the density of Beta(a, b) integrates to 1 (Simpson), and its end values are the limits", () => {
+  for (const [a, b] of AB) {
+    const N = 20000, h = 1 / N;
+    let s = betaPdfInt(0, a, b) + betaPdfInt(1, a, b);
+    for (let i = 1; i < N; i++) s += (i % 2 ? 4 : 2) * betaPdfInt(i * h, a, b);
+    near((s * h) / 3, 1, 1e-6);
+  }
+  assert.equal(betaPdfInt(0, 1, 1), 1);
+  near(betaPdfInt(0, 1, 6), 6, 1e-12);
+  assert.equal(betaPdfInt(0, 3, 8), 0);
+  near(betaPdfInt(1, 40, 1), 40, 1e-9);
 });

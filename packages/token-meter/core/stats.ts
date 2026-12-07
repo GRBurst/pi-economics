@@ -225,3 +225,35 @@ export function binomTest(k: number, n: number, p: number): number {
   const sum = (xs: number[]) => xs.reduce((a, x) => a + Math.exp(x - top), 0);
   return Math.min(1, sum(lp.filter((x) => x <= at)) / sum(lp));
 }
+
+// ── PA-4 (pa34, spec ST-1…ST-3, M1, M2): the posterior of E17's harm rule and Fisher's exact test, integer parameters ──
+
+const LNF: number[] = [0];
+/** ln(n!) by cached partial sums. */
+export function lnFact(n: number): number {
+  for (let k = LNF.length; k <= n; k++) LNF[k] = LNF[k - 1] + Math.log(k);
+  return LNF[n];
+}
+const lnC = (n: number, k: number): number => lnFact(n) - lnFact(k) - lnFact(n - k);
+const lnB = (a: number, b: number): number => lnFact(a - 1) + lnFact(b - 1) - lnFact(a + b - 1); // integers ≥ 1
+
+/** I_x(a, b) for integers a, b ≥ 1 (spec ST-1, M1): P(Bin(a + b − 1, x) ≥ a), the shorter tail summed in log space. */
+export function betaCdfInt(x: number, a: number, b: number): number {
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  const n = a + b - 1, lx = Math.log(x), l1 = Math.log1p(-x), term = (j: number): number => Math.exp(lnC(n, j) + j * lx + (n - j) * l1);
+  let s = 0;
+  if (a - 1 <= n - a) {
+    for (let j = 0; j < a; j++) s += term(j);
+    return Math.min(1, Math.max(0, 1 - s));
+  }
+  for (let j = a; j <= n; j++) s += term(j);
+  return Math.min(1, s);
+}
+
+/** The density of Beta(a, b), integers ≥ 1; the end points take their limits. */
+export function betaPdfInt(y: number, a: number, b: number): number {
+  if (y <= 0) return a === 1 ? Math.exp(-lnB(a, b)) : 0;
+  if (y >= 1) return b === 1 ? Math.exp(-lnB(a, b)) : 0;
+  return Math.exp((a - 1) * Math.log(y) + (b - 1) * Math.log1p(-y) - lnB(a, b));
+}
