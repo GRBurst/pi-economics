@@ -188,6 +188,14 @@ test("seven days: a merge that failed review-unavailable marks its unit; a unit 
   assert.equal(timed([g, { ...fail, reason: "git" }])[0].reviewUnavailable, false);
 });
 
+test("seven days: a review id minted in two sessions joins each unit to its own session's merge (ids are 4 hex digits: they collide)", () => {
+  const a = ctx({ sessionId: "s-a", branch: "lm/a", commit: sha(11) }), b = ctx({ sessionId: "s-b", branch: "lm/b", commit: sha(12) });
+  const lines = [attempt(a, T0, { taskId: "rv-0001" }), attempt(b, T0, { taskId: "rv-0001" }), shadow(a, T0 + MIN, "rv-0001"), shadow(b, T0 + MIN, "rv-0001"),
+    merged(a, T0 + 5 * MIN, "rv-0001"), merged(b, T0 + 9 * MIN, "rv-0001")];
+  const byBranch = Object.fromEntries(timed(lines).map((u) => [u.branch, u.merged?.ts]));
+  assert.deepEqual(byBranch, { "lm/a": iso(T0 + 5 * MIN), "lm/b": iso(T0 + 9 * MIN) });
+});
+
 // ── PA4-4: the looks and the rule ──
 const FAR = iso(T0 + 365 * DAY);
 /** A stratum's countable units of `lines` (everything merged and shadowed long ago). */
