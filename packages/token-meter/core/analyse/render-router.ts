@@ -105,10 +105,10 @@ const signed = (x: number): string => (100 * x).toFixed(1).replace(/^-/, "−");
 const ppCi = (c: [number, number]): string => (Number.isFinite(c[0]) ? `${signed(c[0])} – ${signed(c[1])}` : "–");
 
 function e0bBlock(b: E0bBlock): string {
-  const e = b.estimates!;
+  const e = b.estimates!, m = b.dollars.measurable;
   const head = ["arm", "units", "$/unit", "accepted", "escalated", "revised", "refused", "main $/unit", "reverted ≤ 7 d (yes/no/n/a)"];
-  const rows = b.rows.map((r) => [r.arm, String(r.units), f2(r.cost) + (r.inexact ? ` (${r.inexact} not exact)` : ""), String(r.accepted), String(r.escalated), String(r.revised),
-    String(r.refused), f2(r.mainCost), `${r.reverted.yes}/${r.reverted.no}/${r.reverted.na}`]);
+  const rows = b.rows.map((r) => [r.arm, String(r.units), m ? f2(r.cost) : "–", String(r.accepted), String(r.escalated), String(r.revised),
+    String(r.refused), m ? f2(r.mainCost) : "–", `${r.reverted.yes}/${r.reverted.no}/${r.reverted.na}`]);
   const lines = [
     `as-used ÷ cloud-only, $/unit: ${times(e.perUnit.adjusted)} Lin-adjusted (${e.perUnit.model.join("; ") || "no covariate"}); ${times(e.perUnit.unadjusted)} unadjusted`,
     `as-used ÷ cloud-only: $/accepted unit ${times(e.perAccepted)} (Σ $ ÷ accepted units); geometric mean $/unit ${times(e.geometric)}`,
@@ -116,6 +116,7 @@ function e0bBlock(b: E0bBlock): string {
     `as-used − cloud-only (95% CI: Newcombe; session bootstrap): ${(Object.keys(e.binary) as Binary[]).map((k) => `${k} ${pp(e.binary[k].diff)} (${ppCi(e.binary[k].newcombe)}; ${ppCi(e.binary[k].cluster)})`).join(", ")}`,
     `95% CIs of the ratios: bootstrap over ${e.clusters} main sessions (m̄ ${f2(e.mBar)} units each)`,
     ...e.warnings.map((w) => `warning: ${w}`),
+    ...(m ? [] : [`$ not measurable: local cost not in $ (currency.rates)${untimed(b.dollars.untimedLocal)}`]),
   ];
   return [`#### share ${b.block}`, table(head, rows), lines.join("\n")].join("\n\n");
 }

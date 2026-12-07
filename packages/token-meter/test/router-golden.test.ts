@@ -283,7 +283,7 @@ test("the package's analyse module exports every router renderer, renderRouterAr
 /** An E0b unit of main session `s<session>` (accepted; covariates fixed but kind and estTokens). */
 const e0bUnit = (i: number, session: number, arm: E0v2Unit["arm"], cost: number, o: Partial<E0v2Unit> = {}): E0v2Unit => ({
   u: `s${session}:t${i}`, session: `s${session}`, arm, share: 0.5, kind: i % 3 ? "implement" : "test", estTokens: 800 + 50 * (i % 5), importance: "normal",
-  ability: "write", planned: "qwen-local", preTreatment: 0, refused: false, conflicting: false, cost, exact: true, verdict: "accepted", judged: true, accepted: true,
+  ability: "write", planned: "qwen-local", preTreatment: 0, refused: false, conflicting: false, cost, exact: true, untimedLocal: 0, verdict: "accepted", judged: true, accepted: true,
   escalated: false, revised: false, mainCost: 0.2, reverted7d: "n/a", ...o });
 const e0bUnits = (units: E0v2Unit[], o: Partial<E0v2Units> = {}): E0v2Units => ({ units, refused: units.filter((u) => u.refused).length,
   conflicting: units.filter((u) => u.conflicting).length, forced: 0, preTreatment: units.reduce((n, u) => n + u.preTreatment, 0), ...o });
@@ -314,7 +314,7 @@ const e0bFixture = (): E0v2Units => {
     return e0bUnit(i, i % 22, arm, arm === "as-used" ? 0.6 + 0.1 * (i % 5) : 1 + 0.1 * (i % 4), {
       ...(i === 4 || i === 10 ? { refused: true, accepted: false, verdict: "refused", judged: false } : {}),
       ...(i === 5 || i === 9 ? { escalated: true } : {}), ...(i === 7 ? { revised: true, accepted: false, verdict: "rejected" } : {}),
-      ...(i === 1 ? { reverted7d: "no" } : i === 2 ? { reverted7d: "yes" } : {}), ...(i === 6 ? { exact: false } : {}), mainCost: 0.1 + 0.05 * (i % 3) });
+      ...(i === 1 ? { reverted7d: "no" } : i === 2 ? { reverted7d: "yes" } : {}), mainCost: 0.1 + 0.05 * (i % 3) });
   });
   const skewed = Array.from({ length: 30 }, (_, i) => e0bUnit(100 + i, 100 + (i % 10), i < 20 ? "cloud-only" : "as-used", 2, { share: 0.2 }));
   return e0bUnits([...half, ...skewed, e0bUnit(200, 200, "cloud-only", 1, { share: NaN })], { forced: 1, preTreatment: 2 });
@@ -331,4 +331,15 @@ test("e0v2: a flagged block prints the flag, not its ratios; the conflicting-dra
   assert.ok(!has(text, "#### share 0.2"), "pi-economics: a flagged block has no subsection of ratios");
   assert.ok(has(text, "#### share 0.5"), "pi-economics: an unflagged block has its subsection");
   assert.ok(has(text, "E0b: 0 units with conflicting draws"), "pi-economics: the conflicting-draws line (PA1-13)");
+});
+
+test("e0v2: a block with an inexact unit prints '–' for its $ cells and ratios, says why with the untimed count, keeps the binary rows", () => {
+  const us = [...armUnits(0, 20, "cloud-only", 0.5), ...armUnits(100, 20, "as-used", 0.5)].map((u, i) => (i === 30 ? { ...u, exact: false, untimedLocal: 3 } : u));
+  const text = renderE0b(e0bSection(e0bUnits(us), [], EO));
+  assert.ok(has(text, "$ not measurable: local cost not in $ (currency.rates); 3 local requests without durationMs"), `pi-economics: the not-measurable line:\n${text}`);
+  assert.ok(text.split("\n").some((l) => l.startsWith("| cloud-only | 20 | – | 20 | 0 | 0 | 0 | – |")), `pi-economics: the $ cells of a row:\n${text}`);
+  assert.ok(text.split("\n").some((l) => l.startsWith("as-used ÷ cloud-only, $/unit: – Lin-adjusted (") && l.endsWith("; – unadjusted")), `pi-economics: the ratios:\n${text}`);
+  assert.ok(text.split("\n").some((l) => l.startsWith("as-used ÷ cloud-only: $/accepted unit – (Σ $ ÷ accepted units); geometric mean $/unit –")), `pi-economics: the per-accepted and geometric ratios:\n${text}`);
+  assert.ok(text.split("\n").some((l) => l.startsWith("as-used − cloud-only (95% CI: Newcombe; session bootstrap): accepted +0.0 pp (")), `pi-economics: the binary rows stay:\n${text}`);
+  assert.ok(!renderE0b(e0bSection(e0bFixture(), e0bAvail, EO)).includes("$ not measurable"), "pi-economics: an all-exact block has no such line");
 });

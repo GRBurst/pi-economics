@@ -17,7 +17,7 @@ share 0.2: trigger may differ between arms (p < 0.001): its ratios are not print
 
 | arm | units | $/unit | accepted | escalated | revised | refused | main $/unit | reverted ≤ 7 d (yes/no/n/a) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| cloud-only | 22 | 1.10 (1 not exact) | 20 | 0 | 0 | 2 | 0.15 | 1/0/21 |
+| cloud-only | 22 | 1.10 | 20 | 0 | 0 | 2 | 0.15 | 1/0/21 |
 | as-used | 22 | 0.80 | 21 | 2 | 1 | 0 | 0.15 | 0/1/21 |
 
 as-used ÷ cloud-only, $/unit: ×0.72 (0.70 – 0.75) Lin-adjusted (kind (test); ln(1+estTokens)); ×0.73 (0.69 – 0.76) unadjusted

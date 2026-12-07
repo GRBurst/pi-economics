@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { apportionMain, availability, e0v2, e0v2Units, srm, type E0v2Unit } from "../core/analyse/e0v2.ts";
+import { apportionMain, availability, e0bSection, e0v2, e0v2Units, srm, type E0v2Unit } from "../core/analyse/e0v2.ts";
 import { type RevertRow } from "../core/analyse/reverts.ts";
 import { snapshots, treeOf } from "../core/analyse/router-sessions.ts";
 import { newcombe } from "../core/stats.ts";
@@ -122,7 +122,7 @@ test("mainCost: the main's requests from the first triggered spawn to the last v
 /** An E0b unit of `session` with the given arm and cost (accepted, as-used's covariates by default). */
 const unit = (i: number, arm: E0v2Unit["arm"], cost: number, o: Partial<E0v2Unit> = {}): E0v2Unit => ({
   u: `s${i}:t${i}`, session: `s${i}`, arm, share: 0.5, kind: "implement", estTokens: 1000 + 37 * (i % 7), importance: "normal", ability: "write", planned: "qwen-local",
-  preTreatment: 0, refused: false, conflicting: false, cost, exact: true, verdict: "accepted", judged: true, accepted: true, escalated: false, revised: false,
+  preTreatment: 0, refused: false, conflicting: false, cost, exact: true, untimedLocal: 0, verdict: "accepted", judged: true, accepted: true, escalated: false, revised: false,
   mainCost: 0, reverted7d: "n/a", ...o });
 /** `n` units of `arm` of kind `kind` at cost `cost`, numbered from `from`. */
 const many = (from: number, n: number, arm: E0v2Unit["arm"], kind: string, cost: number, o: Partial<E0v2Unit> = {}) =>
@@ -229,4 +229,27 @@ test("availability: per week (from Monday, UTC), routed spawn and refuse lines; 
     { week: "2026-10-05", routed: 5, plannedLocal: 4, up: 3, triggered: 2 },
     { week: "2026-10-12", routed: 1, plannedLocal: 1, up: 1, triggered: 1 },
   ], "pi-economics: per week: routed, planned local, up, triggered");
+});
+
+test("unit: a request of a local provider without a duration counts untimed and makes the unit inexact; a timed one with a rate stays exact", () => {
+  const plans = { loc: { billing: "local" as const, windows: [], rate: { amount: 1, currency: "USD", per: "hour" as const } } };
+  const outcomes = [session("m1"), spawn(1, "a", "as-used"), spawn(2, "b", "as-used")];
+  const local = (sid: string, o: Record<string, unknown>) => turn(sid, T0 + 3 * MIN, { provider: "loc", model: "q", costUsd: 0, ...o });
+  const meter = [local("c-a", {}), local("c-a", { durationMs: MIN }), local("c-b", { durationMs: MIN })];
+  const r = e0v2Units({ meter, outcomes, snaps: snapshots(outcomes), tree: treeOf(meter, outcomes), plans, rates: {}, reverts: [] });
+  assert.deepEqual(r.units.map((u) => [u.u, u.exact, u.untimedLocal]), [["m1:a", false, 1], ["m1:b", true, 0]], "pi-economics: untimed local requests per unit");
+});
+
+test("e0bSection: a block with an inexact unit has no $ ratio (as-used holds the local requests, so dropping their cost would favour it); the binary rows stay", () => {
+  const mk = (inexact: boolean) => [...many(0, 8, "as-used", "implement", 1).map((u, i) => (inexact && i === 3 ? { ...u, exact: false, untimedLocal: 2 } : u)), ...many(100, 8, "cloud-only", "implement", 2)];
+  const by = (inexact: boolean) => e0bSection({ units: mk(inexact), refused: 0, conflicting: 0, forced: 0, preTreatment: 0 }, [], O).blocks[0];
+  const ok = by(false), bad = by(true);
+  assert.deepEqual([ok.dollars, ok.estimates!.perUnit.adjusted.est, ok.estimates!.geometric.est], [{ measurable: true, untimedLocal: 0 }, 0.5, 0.5], "pi-economics: all exact: measurable");
+  assert.deepEqual(bad.dollars, { measurable: false, untimedLocal: 2 }, "pi-economics: one inexact unit: not measurable, its untimed requests counted");
+  const e = bad.estimates!;
+  for (const [k, x] of Object.entries({ adjusted: e.perUnit.adjusted, unadjusted: e.perUnit.unadjusted, perAccepted: e.perAccepted, geometric: e.geometric })) {
+    assert.ok([x.est, ...x.ci, ...(x.ciUnit ?? [])].every(Number.isNaN), `pi-economics: the ${k} ratio is blank when $ is not measurable`);
+  }
+  assert.ok(Number.isFinite(e.binary.accepted.diff) && e.binary.accepted.newcombe.every(Number.isFinite), "pi-economics: the binary rows stay");
+  assert.deepEqual(bad.rows.map((r) => [r.arm, Number.isNaN(r.cost), Number.isNaN(r.mainCost)]), [["cloud-only", true, true], ["as-used", true, true]], "pi-economics: both $ columns blank");
 });

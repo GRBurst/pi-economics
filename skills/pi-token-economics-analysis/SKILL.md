@@ -132,7 +132,8 @@ State the unit with every number; the report labels them, keep the labels.
   from its first line carrying `E0b=…`, kept in that arm whatever happens next (intention to treat; a refused chain is a unit of its
   arm). Read the **gate line** first (`E0b gate (≥ 30 units per arm): met | not met (…)`): below it, report counts, not a verdict.
   A share block flagged `trigger may differ between arms` prints no ratios: say the allocation failed its check, never estimate
-  around it. Quote the Lin-adjusted ratio with its session-bootstrap interval and the unadjusted one beside it; with a warning
+  around it. Quote the Lin-adjusted ratio with its session-bootstrap interval and the unadjusted one beside it (a block that says
+  `$ not measurable` has no $ ratio: quote none, only the risk differences and the counts); with a warning
   (fewer than 20 main sessions) quote the unit-level interval too and say it ignores the clustering; the risk differences are
   descriptive below 200 units per arm, and main $/unit is a model (equal shares), secondary. An estimate holds at the share it was
   measured at; availability (uptime, trigger rate) says how often the reference could apply at all.
