@@ -11,8 +11,9 @@ import { REVIEW_UNIT_FACTORS } from "./review-unit.ts";
 import { type WorkTree } from "./work-tree.ts";
 import { type LfEvents } from "./lf-events.ts";
 import { type Binary, E0B_GATE, type E0bBlock, type E0bSection, type Ratio } from "./e0v2.ts";
-import { ci, dur, f2, pc, pvalue, table } from "./fmt.ts";
+import { ci, dur, f2, pc, pc1, pvalue, table } from "./fmt.ts";
 import { type Lqueue, type Mqueue, type QuotaMatch, type RouterWaits } from "./router-waits.ts";
+import { E17_RULE, type E17Harm, type HarmStratum, type Reverts } from "./e17-harm.ts";
 
 const num = (n: number): string => (Number.isFinite(n) ? String(n) : "–");
 /** `mean (lo – hi)`; the interval is left off below the minimum n (NaN bounds); an unbounded upper bound is ∞. */
@@ -272,4 +273,49 @@ function renderQuotaWaits(q: QuotaMatch | undefined): string {
 /** The body of `## Router waits`. */
 export function renderRouterWaits(w: RouterWaits): string {
   return [WAITS_NOTE, renderLqueue(w.lqueue), renderMqueue(w.mqueue), renderQuotaWaits(w.quota)].join("\n\n");
+}
+
+// ── `## E17 harm rule` (pa34 PA4-7, spec §4) ──
+const NO_E17 = "E17: no review line carries an E17 arm (E17 is off or not yet drawn)";
+const NO_REPOS = "not measurable (no repository configured: setting repos, --repo)";
+const STATUS_WORD = { collecting: "collecting", continue: "continue", stop: "STOP" } as const;
+const ppOf = (d: number): string => `${Math.round(d * 1000) / 10} pp`;
+const rate = (p: Prop): string => (Number.isFinite(p.p) ? `${pc1(p.p)} (${pc1(p.lo)} – ${pc1(p.hi)})` : "–");
+const p3 = (p: number): string => p.toFixed(3);
+
+function revertsLine(label: string, r: Reverts, h: E17Harm): string {
+  if (!h.reposConfigured) return `${label}: ${NO_REPOS}`;
+  const [ref, treat] = r.arms, sum = (k: "pending" | "notMeasurable" | "notMerged"): number => ref[k] + treat[k];
+  return `${label}: ${ref.arm} ${ref.reverted} of ${ref.reverted + ref.clean}, ${treat.arm} ${treat.reverted} of ${treat.reverted + treat.clean} (Fisher exact, two-sided ${pvalue(r.fisher.two)}; ${treat.arm} > ${ref.arm} ${pvalue(r.fisher.greater)}); pending ${sum("pending")}, not measurable ${sum("notMeasurable")}, not merged ${sum("notMerged")}`;
+}
+
+function statusLine(s: HarmStratum, h: E17Harm): string {
+  const [ref, treat] = [h.ref, h.treat], n = `${ref} ${s.next.n[ref]}, ${treat} ${s.next.n[treat]}`;
+  if (s.status === "collecting") return `status: collecting (first look at ${s.next.look} counted units per arm: ${n})`;
+  if (s.status === "continue") return `status: continue (look ${s.latest!.look}: P = ${p3(s.latest!.p)} ≤ ${E17_RULE.threshold}; next look at ${s.next.look}: ${n} counted)`;
+  const first = s.firstStop!;
+  return `status: STOP (first at look ${first.look}: P = ${p3(first.p)} > ${E17_RULE.threshold}; latest look ${s.latest!.look}: P = ${p3(s.latest!.p)}; ${ref} shadow-vs-gate disagreement ${rate(first.baseline)} at look ${first.look}): the owner decides (experiments.factors.E17.enabled)`;
+}
+
+function renderHarmStratum(s: HarmStratum, h: E17Harm): string {
+  const head = `### ${s.stratum} (${s.binding ? "binding" : "advisory"}, δ ${ppOf(s.delta)})`;
+  const arms = table(["arm", "units", "merged", "shadowed (share)", "shadow without verdict", "counted (7 days)", "escapes", "escape rate (95% CI)", "local-unavailable", "review-unavailable"],
+    s.arms.map((r) => [r.arm, String(r.units), String(r.merged), `${r.shadowed} (${pc(r.share.p)})`, String(r.noVerdict), String(r.counted), String(r.escapes), rate(r.rate), String(r.localUnavailable), String(r.reviewUnavailable)]));
+  const looks = s.looks.length === 0 ? [] : [table(["look", "at", `${h.ref} n`, `${h.ref} escapes`, `${h.treat} n`, `${h.treat} escapes`, `P(p_${h.treat} − p_${h.ref} > ${ppOf(s.delta)})`, `${h.ref} shadow-vs-gate disagreement (95% CI)`, "result"],
+    s.looks.map((l) => [String(l.look), l.at.slice(0, 10), String(l.n[h.ref]), String(l.escapes[h.ref]), String(l.n[h.treat]), String(l.escapes[h.treat]), p3(l.p), rate(l.baseline), l.stop ? "stop" : "continue"]))];
+  return [head, arms, ...looks, [statusLine(s, h), ...(s.shadowShare.flag ? [`shadow share differs between arms (Fisher exact ${pvalue(s.shadowShare.p)}): the shadowed subsets may not be comparable`] : []),
+    revertsLine("reverts within 7 days", s.reverts, h)].join("\n")].join("\n\n");
+}
+
+/** The body of `## E17 harm rule`; the summary comes first, so a STOP or a pause flag cannot hide below the tables (spec L5). */
+export function renderE17Harm(h: E17Harm | undefined): string {
+  if (!h) return NO_E17;
+  const { ref, treat } = h, n = h.pause.length;
+  const flag = n > 0 ? `PAUSE FOR OWNER REVIEW (${n} reverted ${treat}-arm merges)` : h.reposConfigured ? `no reverted ${treat}-arm merge` : "reverts not checked (no repository configured)";
+  const summary = `summary: ${h.strata.map((s) => `${s.stratum} ${STATUS_WORD[s.status]}`).join(", ")}; ${flag}`;
+  const note = `_Pre-registered (router spec §2.7, PA-4), over the whole log${h.asOf !== undefined ? ` as of ${h.asOf}` : ""}: per stratum, the E17 reviews with an Opus shadow review whose merge is at least 7 days old; batched reviews are never in E17. Escape = the shadow asks for a revision where the unit's review did not (binding: it approved; advisory: it approved or gave no verdict). Arms as assigned: a ${treat} review that fell back to the cloud reviewer stays ${treat}. Beta(1,1) priors; looks at ${E17_RULE.firstLook} shadow-reviewed units per arm, then every ${E17_RULE.step}; STOP when P(p_${treat} − p_${ref} > δ) > ${E17_RULE.threshold} at any look; a STOP stays (the owner's decision is the switch). The report recommends; the switch is the owner's (experiments.factors.E17.enabled)._`;
+  const l = h.leftOut;
+  const left = `left out: ${l.batched} batched review lines carrying E17, ${l.unknownStratum} units of unknown stratum, ${l.otherArm} units of an E17 level outside the router's list, ${l.unjoined} shadows joined to no review; ${l.armConflict} units whose lines disagree on E17 (counted in their first line's arm), ${l.duplicateShadows} duplicate shadows, ${l.joinDisagree} shadows whose \`of\` and own branch/commit name different units, ${l.t0FromShadow} units timed from their shadow (no merged line)`;
+  const pause = n > 0 ? [`PAUSE FOR OWNER REVIEW: ${n} ${treat}-arm merges reverted within 7 days (${h.pause.map((p) => `${p.unit} merged ${p.merged.slice(0, 10)}`).join(", ")})`] : [];
+  return [summary, ...(h.asOf === undefined ? ["analysis time unknown: no unit is counted"] : []), note, ...h.strata.map((s) => renderHarmStratum(s, h)), [revertsLine("reverts within 7 days, both strata", h.pooled, h), ...pause, left].join("\n")].join("\n\n");
 }

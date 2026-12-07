@@ -12,8 +12,10 @@ import { type SessionUnit } from "../core/analyse/router-units.ts";
 import { e1, type E1Req } from "../core/analyse/e1.ts";
 import { overlap } from "../core/analyse/overlap.ts";
 import { e0bSection, type Availability, type E0v2Unit, type E0v2Units } from "../core/analyse/e0v2.ts";
-import { renderE0, renderE0b, renderE1, renderFactors, renderOverlap, renderRouterArms, renderRouterQuality, renderRouterWaits } from "../core/analyse/render-router.ts";
+import { renderE0, renderE0b, renderE1, renderFactors, renderOverlap, renderE17Harm, renderRouterArms, renderRouterQuality, renderRouterWaits } from "../core/analyse/render-router.ts";
 import { routerWaits } from "../core/analyse/router-waits.ts";
+import { e17Harm } from "../core/analyse/e17-harm.ts";
+import { attempt, DAY, e17Lines, repos, sha, shadow, unitLines } from "./e17-kit.ts";
 import { routerQuality, type RouterQuality } from "../core/analyse/router-quality.ts";
 import { linksOf } from "../core/analyse/router-links.ts";
 import { snapshots, treeOf } from "../core/analyse/router-sessions.ts";
@@ -409,4 +411,56 @@ test("waits: untimed lines are told apart; the unmatched meter lines are split b
   assert.ok(lines.includes("mqueue lines without waitMs: 1"));
   assert.ok(lines.some((l) => l.startsWith("| skip | 1 | 0 | 0 | 1 | 0 | 0 |")), "a local-first skip with no router line");
   assert.ok(lines.some((l) => l.startsWith("| start | 2 | 1 | 1 | 0 | 1 | 0 |")), "the cloud-first session's start is meter-only, other sessions");
+});
+
+// ── pa34 PA4-7: `## E17 harm rule` (spec §4) ──
+const E17_ASOF = iso(T0 + 400 * DAY);
+const kctx = (branch: string, o: Record<string, unknown> = {}) => ({ sessionId: "s-9", branch, commit: sha(9000), stratum: "small" as const, arm: "qwen" as const, ...o });
+/** Small: look 50 stops (qwen 10 of 50, cloud none), look 75 does not (cloud 6 more); one qwen merge reverted on day 2. Inert-like: collecting. A batched line, a shadow of no review, a shadow without a merge. */
+const e17Fixture = (o: { asOf?: string | null; repos?: boolean } = {}) => {
+  const lines = [
+    ...e17Lines({ stratum: "small", arm: "cloud", n: 75, escapes: (j) => j >= 50 && j < 56 }), ...e17Lines({ stratum: "small", arm: "qwen", n: 75, escapes: (j) => j < 10, base: 1000 }),
+    ...e17Lines({ stratum: "inert-like", arm: "cloud", n: 12, escapes: 1, base: 2000 }), ...e17Lines({ stratum: "inert-like", arm: "qwen", n: 8, escapes: 0, base: 3000 }),
+    ...unitLines({ i: 3100, arm: "qwen", stratum: "inert-like", at: 0, merge: false }),
+    { ...attempt(kctx("lm/batch"), T0), batch: ["lm/x", "lm/y"] }, shadow(kctx("lm/stray", { commit: sha(9001) }), T0 + MIN, "rv-nowhere"),
+  ];
+  return e17Harm({ outcomes: lines, ...(o.asOf !== null && { asOf: o.asOf ?? E17_ASOF }), ...(o.repos !== false && { repos: repos({ [sha(1103)]: T0 + 31 * MIN + 2 * DAY }) }) });
+};
+
+test("e17: the rendered section equals the golden — a STOP that the last look no longer shows, a collecting stratum, a reverted qwen merge, the left-out counts", () => {
+  const text = renderE17Harm(e17Fixture());
+  golden("e17-harm", text);
+  const lines = text.split("\n");
+  assert.equal(lines[0], "summary: small STOP, inert-like collecting; PAUSE FOR OWNER REVIEW (1 reverted qwen-arm merges)", "STOP and PAUSE are the first line");
+  assert.ok(lines.some((l) => l.startsWith("status: STOP (first at look 50: P = 0.9") && l.includes("; latest look 75: P = ") && l.endsWith("at look 50): the owner decides (experiments.factors.E17.enabled)")), text);
+  assert.ok(lines.includes("status: collecting (first look at 50 counted units per arm: cloud 12, qwen 9)"), text);
+  assert.ok(lines.includes(`PAUSE FOR OWNER REVIEW: 1 qwen-arm merges reverted within 7 days (lm/b1003@${sha(1103).slice(0, 7)} merged 2026-10-05)`), text);
+  assert.ok(lines.some((l) => l.startsWith("reverts within 7 days, both strata: cloud 0 of 87, qwen 1 of 83 (Fisher exact, two-sided p = ")), text);
+  assert.ok(lines.includes("left out: 1 batched review lines carrying E17, 0 units of unknown stratum, 0 units of an E17 level outside the router's list, 1 shadows joined to no review; 0 units whose lines disagree on E17 (counted in their first line's arm), 0 duplicate shadows, 0 shadows whose `of` and own branch/commit name different units, 1 units timed from their shadow (no merged line)"), text);
+  assert.deepEqual(lines.filter((l) => l.startsWith("### ")), ["### small (binding, δ 3 pp)", "### inert-like (advisory, δ 5 pp)"]);
+  assert.ok(!text.includes("\n_no "));
+});
+
+test("e17: no gate line — the one no-data line; no analysis time — said under the summary, nothing counted; no repository — the revert lines say not measurable", () => {
+  assert.equal(renderE17Harm(undefined), "E17: no review line carries an E17 arm (E17 is off or not yet drawn)");
+  const noTime = renderE17Harm(e17Fixture({ asOf: null })).split("\n");
+  assert.equal(noTime[0], "summary: small collecting, inert-like collecting; PAUSE FOR OWNER REVIEW (1 reverted qwen-arm merges)", "a revert found is final: the flag needs no analysis time");
+  assert.ok(noTime.includes("analysis time unknown: no unit is counted"));
+  assert.ok(noTime.some((l) => l.startsWith("| cloud | 75 | 75 | 75 (100%) | 0 | 0 | 0 |")), noTime.join("\n"));
+  const noRepos = renderE17Harm(e17Fixture({ repos: false })).split("\n");
+  assert.equal(noRepos.filter((l) => l === "reverts within 7 days: not measurable (no repository configured: setting repos, --repo)").length, 2, "one per stratum");
+  assert.ok(noRepos.includes("reverts within 7 days, both strata: not measurable (no repository configured: setting repos, --repo)"));
+  assert.ok(noRepos[0].endsWith("; reverts not checked (no repository configured)"), noRepos[0]);
+  assert.ok(!noRepos.some((l) => l.startsWith("PAUSE FOR OWNER REVIEW:")));
+});
+
+test("e17: a continue status names the look and the next one; an unbalanced shadow share is flagged", () => {
+  const even = e17Harm({ outcomes: [...e17Lines({ stratum: "small", arm: "cloud", n: 55, escapes: 2 }), ...e17Lines({ stratum: "small", arm: "qwen", n: 52, escapes: 2, base: 1000 })], asOf: E17_ASOF, repos: repos() });
+  const lines = renderE17Harm(even).split("\n");
+  assert.ok(lines.some((l) => /^status: continue \(look 50: P = 0\.\d{3} ≤ 0\.9; next look at 75: cloud 55, qwen 52 counted\)$/.test(l)), lines.join("\n"));
+  assert.equal(lines[0], "summary: small continue, inert-like collecting; no reverted qwen-arm merge");
+  assert.ok(!lines.some((l) => l.startsWith("shadow share differs")));
+  const skew = [...Array.from({ length: 50 }, (_, j) => unitLines({ i: j, arm: "cloud", stratum: "small", at: 0, shadow: j < 40 ? "approve" : "none" })).flat(), ...Array.from({ length: 50 }, (_, j) => unitLines({ i: 500 + j, arm: "qwen", stratum: "small", at: 0, shadow: j < 10 ? "approve" : "none" })).flat()];
+  const flagged = renderE17Harm(e17Harm({ outcomes: skew, asOf: E17_ASOF, repos: repos() })).split("\n");
+  assert.ok(flagged.some((l) => /^shadow share differs between arms \(Fisher exact p < 0\.001\): the shadowed subsets may not be comparable$/.test(l)), flagged.join("\n"));
 });

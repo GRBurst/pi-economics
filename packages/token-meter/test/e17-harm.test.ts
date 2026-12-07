@@ -3,9 +3,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { armRows, E17_RULE, e17Harm, e17Units, escapeOf, joinShadows, looksOf, shareBalance, statusOf, stops, stratumOf, timeUnits } from "../core/analyse/e17-harm.ts";
-import { attempt, DAY, e17Lines, merged, shadow, sha, unitLines, type Ctx, type Kit } from "./e17-kit.ts";
+import { attempt, DAY, e17Lines, merged, repos, shadow, sha, unitLines, type Ctx, type Kit } from "./e17-kit.ts";
 import { iso } from "./world.ts";
-import { WINDOW_MS, type Clone, type RepoHistory } from "../core/analyse/reverts.ts";
+import { WINDOW_MS } from "../core/analyse/reverts.ts";
 import { fisherExact, probDiffExceeds } from "../core/stats.ts";
 import { xIntegral } from "./beta-oracle.ts";
 import { MIN, T0 } from "./world.ts";
@@ -326,16 +326,6 @@ test("context: a shadowed unit with no merge line is in `shadowed` but not in th
 
 // ── PA4-6: reverts, the pause flag, e17Harm ──
 const AS_OF = iso(T0 + 30 * DAY);
-/** A clone of repository `rid` (as reverts.test.ts fakes it): every merge's range is its commit, the commits after it are the reverts `rv` (commit → instant, ms), only `main` is a branch. */
-const repos = (rv: Record<string, number> = {}): RepoHistory => {
-  const clone: Clone = {
-    range: (from, to) => (from === sha(1) ? [{ sha: to, committed: iso(T0), body: "" }] : to === "refs/heads/main" ? (rv[from] === undefined ? [] : [{ sha: "d" + from.slice(1), committed: iso(rv[from]), body: `Revert\n\nThis reverts commit ${from}.\n` }]) : undefined),
-    onBranch: (_s, target) => (target === "main" ? true : undefined),
-    patchId: (s, inv) => `own:${s}${inv}`,
-    rangeId: (a, b, inv) => `own:${a}..${b}${inv}`,
-  };
-  return { has: (id) => id === "rid", clones: (id) => (id === "rid" ? [clone] : []) };
-};
 /** Unit `i` merged at day `d` (a minute into it); a revert `after` days later is the pair for `repos`. */
 const mergeAt = (d: number) => T0 + d * DAY + MIN;
 const rvOf = (i: number, d: number, after: number): [string, number] => [sha(100 + i), mergeAt(d) + after * DAY];
