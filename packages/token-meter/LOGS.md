@@ -469,7 +469,10 @@ What v2 adds, all checked by `pi-analyse --check`:
   `localMembers` (left out of E0).
 - **`arms`** (any line): sorted `"<factor>=<level>"` of the router's `FACTORS`;
   an absent factor ran at its default (its first level). A cloud-first session
-  carries it on its `session` line only, while E0 is drawn.
+  carries it on its `session` line only, while E0 is drawn. From 0.7.0 and 0.8.0 (PE-5, PE-6) a line of a local-first node carries
+  the factors of its request and node (E6–E10, E16), E14c/m/f/b and E15 on every line of the session, E11 on a ladder entry's lines,
+  E17 on its review lines, E18 on a `spawn`; a factor that is off is absent, and a factor inert while the plans component is off
+  (E16) is neither drawn nor listed.
 - **`merge`** (a `merged` line): `base` (the target's tip before the merge, a
   sha), `target`, `repo` (a directory name), `repoId` (12 hex of the root
   commit): what finding a revert needs.
@@ -488,9 +491,12 @@ Task-router 0.4.0 (PE-2; local-first behind `localFirst.experimental`) adds, sti
   `sinceStartMs` (all required; the enumerated ones by `ENUMS_V2["crossing.*"]`).
 - **`review`** of the local-first gate (all optional): `class`, `classBy`, `tier`, `actualTier`, `reviewer`, `sample` (values
   `ENUMS_V2["review.*"]`), `binding`, `overCap`, `rereview` (bool), `of` (a string), `batch` (string[]). `attempt` reaches 3
-  (two transient retries, on the same member: `fallback` `transient` on the last); roles `spot`, `fit`, `corrective`,
-  `integration`; fallbacks `local-unavailable`, `transient` (the lists `ROLES`, `FALLBACKS`). `sample`, `rereview`, `of`, `batch`
-  and `local-unavailable` are exported but not written yet.
+  (two transient retries, on the same member: `fallback` `transient` on the last); from 0.8.0 it reaches 4 and 5: a qwen review of E17
+  that fell back to the stratum's cloud reviewer writes a step of its own, `fallback` `local-unavailable` on that reviewer's line and on
+  every later line, the last retry's too (never `transient`); qwen's own failure stays on qwen (attempt 2, `fallback` `error`). Roles `spot`,
+  `fit`, `corrective`, `integration`, `steer` (E11), `plan-author` (E16); fallbacks `local-unavailable`, `transient` (the lists `ROLES`,
+  `FALLBACKS`). `sample` (`inert`, `ungated`, `shadow`), `rereview`, `of`, `batch` are written by the router (for E17, from 0.8.0, `shadow` is
+  a second, Opus review of a qwen review, with the shadowed review's arms; `of` names the shadowed review id).
 - **`merge`** of the local-first gate (optional): `class`, `classBy`, `tier`, `actualTier` (`ENUMS_V2["merge.*"]`), `node`.
   `reviewId` may name an advisory `revise` (`review.binding: false`) or be absent (an inert merge, a failed advisory review).
 - **`classBy`** (on `review` and `merge`) is a string[]: its keys are in the router's `ARRAY_FIELDS_V2`, so each item is one of
@@ -1150,6 +1156,13 @@ inferred for older logs.
   *By arm* (JSON `factors.notAnalysed[].analysedIn`), and so is E0b (unit `chain`) with a pointer to *E0b* below; one that nothing
   analyses yet is listed as not analysed. The factors counted by
   unit are one list in the code, `REVIEW_UNIT_FACTORS` (`core/analyse/review-unit.ts`).
+- **Factors of router 0.7.0 and 0.8.0 (PE-5, PE-6): E6, E8, E9, E10, E11, E16 and E17 are units other than a session or a child (a request,
+  node, package, ladder entry or review): listed as not analysed yet. The analysis notes, fixed before their tables exist: E7 is read on the
+  requests with E16 = `local` and E9 off, the only place where it acts (D130, D134); a review line joins its node by `branch` (its node's
+  branch: a review line carries no node id, D131); a plan author's `plan-author` review carries the root's branch, and an E16 = `opus`
+  request's cost counts those lines, the author writing no `contact`; E17 is analysed as assigned (intention to treat): a qwen review's
+  arm is its stratum's draw, whatever reviewer ran (a `local-unavailable` line keeps `E17=qwen`), and a shadow carries its shadowed
+  review's arms. E14c, E14m, E14f, E14b and E15 are session-unit factors and E18 a child-unit one: tabled like the others.
 - **E1** (re-prefill of local requests). A local request *follows another session* when the previous local request of its provider
   in end order (`ts`, one llama slot) has another session id. Cells: period (setting `e1SplitAt`) × `routerVersion` × follows,
   with the uncached input median and p90 (nearest rank), the share above 20k with a Wilson interval, the prompt time median and
@@ -1163,7 +1176,9 @@ tree's (`node`, `split`, `crossing`).
 
 - **Reviews.** One `review` line is one overseer attempt with its own `rv-…` id. A **review run** is an attempt-1 line; a line with
   `attempt` ≥ 2 is a **retry** (on the fallback member, or in local-first on the same member: two after a transient error, so
-  `attempt` reaches 3). First-attempt approve rate = approve ÷ review runs (Wilson interval); `inconsistent` verdicts
+  `attempt` reaches 3; from 0.8.0 a fall-back to the cloud reviewer of E17 adds steps, so `attempt` reaches 4 and, after qwen's own
+  first failure, 5). A **shadow** review (`sample: shadow`, E17's measurement of a qwen review) is no review run of its role: the role rows
+  leave it out (E17 is read as assigned, see *Analysis: router arms*). First-attempt approve rate = approve ÷ review runs (Wilson interval); `inconsistent` verdicts
   are counted. A row per role and `binding` (router 0.4.0): `binding`, `advisory` (`binding: false`: its `revise` does not stop
   the merge, so its approve rate is no gate's), `–` (not logged: routers before 0.4.0, legacy local mode). Roles in the router's
   `ROLES` order, then others by name.
