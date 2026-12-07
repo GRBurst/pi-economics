@@ -207,7 +207,7 @@ test("routerArms.e0v2 (review M2): `since` cuts units by their first E0b line, n
 });
 
 // pa34 H2 (T3c): Router quality's revert check follows a leaf's merge into its parent's branch up to main; the parent's line may be outside the period.
-test("routerQuality: a leaf merged into its parent node's branch (deleted since) is checked on the branch the parent merged into, though the parent's line is after the period", () => {
+test("routerQuality: a leaf merged into its parent node's branch (deleted since) is checked on the branch the parent merged into (the parent's line within the period)", () => {
   const day = 86_400_000, all = qualityLogs();
   const gone: RepoHistory = { has: history.has, clones: () => history.clones("rid").map((c): Clone => ({ ...c, onBranch: (_s, target) => (target === "main" ? true : undefined) })) };
   const lines = [...all.outcomes, mg("lm/p.a", 54, { sessionId: "au1", target: "lm/p", node: "p.a" }), { ...mg("lm/p", 0, { sessionId: "au1", base: "e0e0e0e", commit: "e1e1e1e", node: "p" }), ts: iso(T0 + 2 * day) }];
@@ -221,7 +221,7 @@ test("routerQuality (m1): under --until the git history is read as of the end of
   assert.deepEqual(q.byRepo.map((r) => [r.merged, r.reverted, r.pending]), [[2, 0, 1]], "the day-1 revert is after the cut: a is pending (b has no commit)");
 });
 
-test("E0b (m3a): a chain's leaf takes the revert of the main branch its parent merged into, though the parent's line is after the period", () => {
+test("E0b (m3a): a chain's leaf takes the revert of the main branch its parent merged into (the parent's line within the period)", () => {
   const day = 86_400_000, gone: RepoHistory = { has: history.has, clones: () => history.clones("rid").map((c): Clone => ({ ...c, onBranch: (_s, target) => (target === "main" ? true : undefined) })) };
   const base = logs();
   const all = { ...base, repos: gone, outcomes: [...base.outcomes, session("v2", 8, [], { routerVersion: "0.5.0", cloudOnlyShare: 0.5, arms: undefined }),
