@@ -11,10 +11,9 @@ import { REVIEW_UNIT_FACTORS } from "./review-unit.ts";
 import { type WorkTree } from "./work-tree.ts";
 import { type LfEvents } from "./lf-events.ts";
 import { type Binary, E0B_GATE, type E0bBlock, type E0bSection, type Ratio } from "./e0v2.ts";
-import { ci, f2, pc, table } from "./fmt.ts";
+import { ci, f2, pc, pvalue, table } from "./fmt.ts";
 
 const num = (n: number): string => (Number.isFinite(n) ? String(n) : "–");
-const pvalue = (p: number): string => (p < 0.001 ? "p < 0.001" : `p = ${p.toFixed(3)}`);
 /** `mean (lo – hi)`; the interval is left off below the minimum n (NaN bounds); an unbounded upper bound is ∞. */
 const cell = (c: CI, f: (n: number) => string, withCi = true): string => (withCi && Number.isFinite(c.lo) ? `${f(c.mean)} (${f(c.lo)} – ${c.hi === Infinity ? "∞" : f(c.hi)})` : f(c.mean));
 const dollars = (c: CI): string => cell(c, f2);
