@@ -94,6 +94,15 @@ pi-setup that does not forward a moved `agentDir` leaves the components out of
 it). The components see the actor when `programs.piEconomics.extensions` has an entry
 `actor-subagents`; without one, `cacheLifecycle` and `experiments` warn.
 
+## Upgrading to 0.10.0
+
+Nothing to change; pair it with pi-task-router 0.8.0 or later (this repository's checks lock
+v0.8.0). Router 0.7.0 and 0.8.0 add the experiment factors E6–E11 and E14–E18 (all off by
+default) as arm keys on existing lines; no new event, field or enumerated value. Router quality
+no longer counts E17's Opus shadow reviews (`sample: "shadow"`) as gate review runs; a review's
+`attempt` may reach 5 and `fallback: "local-unavailable"` is now written
+(`packages/token-meter/LOGS.md`).
+
 ## Upgrading to 0.9.0
 
 Nothing to change; pair it with pi-task-router 0.6.0 or later (this repository's checks lock
@@ -253,7 +262,7 @@ The task router is a package of its own,
 [pi-task-router](https://github.com/GRBurst/pi-task-router).
 
 ```sh
-pi install git:github.com/GRBurst/pi-economics@v0.9.0
+pi install git:github.com/GRBurst/pi-economics@v0.10.0
 ```
 
 Nix only: `bench`, the `piSettings` migration, the Home Manager options and
@@ -290,7 +299,7 @@ Use pi's object form of a `packages` entry in `~/.pi/agent/settings.json`, or
 <!-- checked: checks/pi-package/subset.json -->
 ```json
 {
-  "source": "git:github.com/GRBurst/pi-economics@v0.9.0",
+  "source": "git:github.com/GRBurst/pi-economics@v0.10.0",
   "extensions": [
     "packages/token-meter/index.ts",
     "packages/cache-lifecycle/index.ts"
