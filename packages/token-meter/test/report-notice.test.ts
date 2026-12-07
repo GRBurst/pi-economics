@@ -1,7 +1,7 @@
 // sched NOT-1..3, NOT-10: the notice's pure parts (the newest report, its findings, the text, the seen file).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findingsOf, keysOf, newestReport } from "../core/report-notice.ts";
+import { findingsOf, keysOf, newestReport, noticeText } from "../core/report-notice.ts";
 
 const report = (e17Harm: unknown) => ({ generated: "2026-12-14T06:00:00.000Z", inputs: {}, e17Harm });
 const stratum = (stratum: unknown, status: unknown) => ({ stratum, status });
@@ -37,4 +37,15 @@ test("findingsOf: a missing treat reads as ?; non-string stratum and unit entrie
   const f = findingsOf(report({ strata: [stratum("small", "stop"), stratum(7, "stop")], pause: [{ unit: 5 }, { unit: "X@1234567" }] }));
   assert.deepEqual(f, { treat: "?", stops: ["small"], units: ["X@1234567"] });
   assert.deepEqual(keysOf(f), ["stop:?:small", "pause:?:X@1234567"]);
+});
+
+test("noticeText: the literal line for STOP, PAUSE (one and two merges) and both; undefined without a finding (sched NOT-3)", () => {
+  const md = "/h/reports/2026-12-14-0600-analysis.md";
+  const at = (f: { treat: string; stops: string[]; units: string[] }) => noticeText(f, md);
+  assert.equal(at({ treat: "t", stops: ["small"], units: [] }), `pi-economics: E17 harm rule: STOP (small) — see ${md}`);
+  assert.equal(at({ treat: "t", stops: ["small", "inert-like"], units: [] }), `pi-economics: E17 harm rule: STOP (small, inert-like) — see ${md}`);
+  assert.equal(at({ treat: "t", stops: [], units: ["T12@abc1234"] }), `pi-economics: E17 harm rule: PAUSE FOR OWNER REVIEW (1 reverted t-arm merge: T12@abc1234) — see ${md}`);
+  assert.equal(at({ treat: "t", stops: [], units: ["A@1234567", "B@7654321"] }), `pi-economics: E17 harm rule: PAUSE FOR OWNER REVIEW (2 reverted t-arm merges: A@1234567, B@7654321) — see ${md}`);
+  assert.equal(at({ treat: "t", stops: ["small"], units: ["T12@abc1234"] }), `pi-economics: E17 harm rule: STOP (small); PAUSE FOR OWNER REVIEW (1 reverted t-arm merge: T12@abc1234) — see ${md}`);
+  assert.equal(at({ treat: "t", stops: [], units: [] }), undefined);
 });

@@ -25,3 +25,13 @@ export function findingsOf(report: unknown): Findings {
 
 /** sched NOT-2: the finding keys, the unit of the seen file (NOT-10). */
 export const keysOf = (f: Findings): string[] => [...f.stops.map((s) => `stop:${f.treat}:${s}`), ...f.units.map((u) => `pause:${f.treat}:${u}`)];
+
+/** sched NOT-3: the one warning line for the findings given (the caller passes the new ones only); undefined when there are none. */
+export function noticeText(f: Findings, mdPath: string): string | undefined {
+  const n = f.units.length;
+  const parts = [
+    f.stops.length ? `STOP (${f.stops.join(", ")})` : "",
+    n ? `PAUSE FOR OWNER REVIEW (${n} reverted ${f.treat}-arm merge${n === 1 ? "" : "s"}: ${f.units.join(", ")})` : "",
+  ].filter(Boolean);
+  return parts.length ? `pi-economics: E17 harm rule: ${parts.join("; ")} — see ${mdPath}` : undefined;
+}
