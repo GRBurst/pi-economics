@@ -118,3 +118,10 @@ export function reconcileQuota(meter: readonly any[], outcomes: readonly any[], 
   for (const b of free) row(b.kind).routerOnly++;
   return { rows, waitedDiff };
 }
+
+export type RouterWaits = { lqueue?: Lqueue; mqueue?: Mqueue; quota?: QuotaMatch };
+/** The `## Router waits` data of the period (callers pass the period's lines and the tree and snapshots of the whole log). */
+export const routerWaits = (i: { meter: readonly any[]; outcomes: readonly any[]; tree: Tree; snaps: Snapshots; all?: readonly any[] }): RouterWaits => {
+  const lqueue = lqueueOf(i.outcomes), mqueue = mqueueOf(i.outcomes), quota = reconcileQuota(i.meter, i.outcomes, i.tree, i.snaps, i.all);
+  return { ...(lqueue && { lqueue }), ...(mqueue && { mqueue }), ...(quota && { quota }) };
+};

@@ -11,7 +11,8 @@ import { REVIEW_UNIT_FACTORS } from "./review-unit.ts";
 import { type WorkTree } from "./work-tree.ts";
 import { type LfEvents } from "./lf-events.ts";
 import { type Binary, E0B_GATE, type E0bBlock, type E0bSection, type Ratio } from "./e0v2.ts";
-import { ci, f2, pc, pvalue, table } from "./fmt.ts";
+import { ci, dur, f2, pc, pvalue, table } from "./fmt.ts";
+import { type Lqueue, type Mqueue, type QuotaMatch, type RouterWaits } from "./router-waits.ts";
 
 const num = (n: number): string => (Number.isFinite(n) ? String(n) : "–");
 /** `mean (lo – hi)`; the interval is left off below the minimum n (NaN bounds); an unbounded upper bound is ∞. */
@@ -235,4 +236,40 @@ export function renderLfEvents(e: LfEvents): string {
 /** The body of `## Router quality`. */
 export function renderRouterQuality(q: RouterQuality): string {
   return [renderReviews(q), renderMerges(q), renderReverts(q), renderByArm(q), renderWorkTree(q.workTree), renderLfEvents(q.lfEvents)].join("\n\n");
+}
+
+// ── `## Router waits` (pa34 PA3-4, spec §4) ──
+const WAITS_NOTE = "_Local-first waits: for the local model's single stream (`lqueue`, one line per wait), for a merge target's lock (`mqueue`, one line per queued merge), and quota-wait's pauses as the router logged them (`quota`, source quota-wait) against the meter's quota-wait lines. Quantiles are nearest rank. A quota wait's time is in Budget › Quota waits (the meter's lines)._";
+const QUOTA_NOTE = "_Matched = same main session, provider, phase, window and reset, within 60 s. The router logs quota-wait's events only while its local-first features are on: a meter-only line of another session is expected._";
+
+function renderLqueue(q: Lqueue | undefined): string {
+  const head = "### Local queue";
+  if (!q) return `${head}\n\nno lqueue lines in the period (local-first)`;
+  const rows = q.rows.map((r) => [r.waiter, r.outcome, String(r.n), dur(r.totalMs), dur(r.median), dur(r.p90), dur(r.max)]);
+  const holders = q.holders.map((h) => [h.waiter, ...q.holderOrder.map((k) => String(h.cells[k]))]);
+  const sessions = `${q.sessions} main sessions waited; total wait per session: median ${dur(q.perSession.median)}, max ${dur(q.perSession.max)}${q.noSession > 0 ? `; ${q.noSession} lines without sessionId` : ""}`;
+  return [head, rows.length ? table(["waiter", "outcome", "waits", "total", "median", "p90", "max"], rows) : "no lqueue line with waitedMs in the period",
+    ...(rows.length ? [table(["waiter", ...q.holderOrder.map((h) => (h === "–" ? "holder not logged" : `held by ${h}`))], holders), sessions] : []),
+    ...(q.untimed > 0 ? [`lqueue lines without waitedMs: ${q.untimed}`] : [])].join("\n\n");
+}
+
+function renderMqueue(q: Mqueue | undefined): string {
+  const head = "### Merge queue";
+  if (!q) return `${head}\n\nno mqueue lines in the period (local-first)`;
+  const rows = q.rows.map((r) => [r.outcome, String(r.n), dur(r.totalMs), dur(r.median), dur(r.p90), dur(r.max), String(r.rereview)]);
+  return [head, rows.length ? table(["outcome", "turns", "total", "median", "p90", "max", "re-reviews"], rows) : "no mqueue line with waitMs in the period",
+    ...(q.untimed > 0 ? [`mqueue lines without waitMs: ${q.untimed}`] : [])].join("\n\n");
+}
+
+function renderQuotaWaits(q: QuotaMatch | undefined): string {
+  const head = "### Quota waits: router and meter";
+  if (!q) return `${head}\n\nno quota-wait line in the meter and no router quota line of source quota-wait in the period`;
+  const rows = q.rows.map((r) => [r.phase, String(r.meter), String(r.router), String(r.matched), String(r.meterOnlyLocalFirst), String(r.meterOnlyOther), String(r.routerOnly)]);
+  const cols = ["phase", "meter lines", "router lines", "matched", "meter only, local-first", "meter only, other sessions", "router only"];
+  return [head, table(cols, rows), ...(q.waitedDiff.n > 0 ? [`matched ends whose waitedMs differ: ${q.waitedDiff.n} (Σ |Δ| ${dur(q.waitedDiff.sumAbsMs)})`] : []), QUOTA_NOTE].join("\n\n");
+}
+
+/** The body of `## Router waits`. */
+export function renderRouterWaits(w: RouterWaits): string {
+  return [WAITS_NOTE, renderLqueue(w.lqueue), renderMqueue(w.mqueue), renderQuotaWaits(w.quota)].join("\n\n");
 }

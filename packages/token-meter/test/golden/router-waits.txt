@@ -1,0 +1,43 @@
+_Local-first waits: for the local model's single stream (`lqueue`, one line per wait), for a merge target's lock (`mqueue`, one line per queued merge), and quota-wait's pauses as the router logged them (`quota`, source quota-wait) against the meter's quota-wait lines. Quantiles are nearest rank. A quota wait's time is in Budget › Quota waits (the meter's lines)._
+
+### Local queue
+
+| waiter | outcome | waits | total | median | p90 | max |
+| --- | --- | --- | --- | --- | --- | --- |
+| main | granted | 3 | 1.5 s | 300 ms | 1.2 s | 1.2 s |
+| main | aborted | 1 | 40 ms | 40 ms | 40 ms | 40 ms |
+| child | granted | 1 | 2.5 s | 2.5 s | 2.5 s | 2.5 s |
+| review | granted | 1 | 1.0 min | 1.0 min | 1.0 min | 1.0 min |
+| review | timeout | 1 | 15.0 min | 15.0 min | 15.0 min | 15.0 min |
+
+| waiter | held by main | held by child | held by review | holder not logged |
+| --- | --- | --- | --- | --- |
+| main | 0 | 3 | 1 | 0 |
+| child | 1 | 0 | 0 | 0 |
+| review | 0 | 2 | 0 | 0 |
+
+2 main sessions waited; total wait per session: median 0 ms, max 15.1 min; 1 lines without sessionId
+
+lqueue lines without waitedMs: 1
+
+### Merge queue
+
+| outcome | turns | total | median | p90 | max | re-reviews |
+| --- | --- | --- | --- | --- | --- | --- |
+| merged | 2 | 1.5 s | 0 ms | 1.5 s | 1.5 s | 1 |
+| conflict | 1 | 800 ms | 800 ms | 800 ms | 800 ms | 0 |
+| left | 1 | 20.0 s | 20.0 s | 20.0 s | 20.0 s | 0 |
+
+mqueue lines without waitMs: 1
+
+### Quota waits: router and meter
+
+| phase | meter lines | router lines | matched | meter only, local-first | meter only, other sessions | router only |
+| --- | --- | --- | --- | --- | --- | --- |
+| start | 2 | 1 | 1 | 0 | 1 | 0 |
+| end | 1 | 2 | 1 | 0 | 0 | 1 |
+| skip | 1 | 0 | 0 | 1 | 0 | 0 |
+
+matched ends whose waitedMs differ: 1 (Σ |Δ| 1.0 s)
+
+_Matched = same main session, provider, phase, window and reset, within 60 s. The router logs quota-wait's events only while its local-first features are on: a meter-only line of another session is expected._

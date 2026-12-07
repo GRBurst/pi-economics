@@ -12,7 +12,8 @@ import { type SessionUnit } from "../core/analyse/router-units.ts";
 import { e1, type E1Req } from "../core/analyse/e1.ts";
 import { overlap } from "../core/analyse/overlap.ts";
 import { e0bSection, type Availability, type E0v2Unit, type E0v2Units } from "../core/analyse/e0v2.ts";
-import { renderE0, renderE0b, renderE1, renderFactors, renderOverlap, renderRouterArms, renderRouterQuality } from "../core/analyse/render-router.ts";
+import { renderE0, renderE0b, renderE1, renderFactors, renderOverlap, renderRouterArms, renderRouterQuality, renderRouterWaits } from "../core/analyse/render-router.ts";
+import { routerWaits } from "../core/analyse/router-waits.ts";
 import { routerQuality, type RouterQuality } from "../core/analyse/router-quality.ts";
 import { linksOf } from "../core/analyse/router-links.ts";
 import { snapshots, treeOf } from "../core/analyse/router-sessions.ts";
@@ -362,4 +363,50 @@ test("e0v2: a block with an inexact unit prints '–' for its $ cells and ratios
   assert.ok(text.split("\n").some((l) => l.startsWith("as-used ÷ cloud-only: $/accepted unit – (Σ $ ÷ accepted units); geometric mean $/unit –")), `pi-economics: the per-accepted and geometric ratios:\n${text}`);
   assert.ok(text.split("\n").some((l) => l.startsWith("as-used − cloud-only (95% CI: Newcombe; session bootstrap): accepted +0.0 pp (")), `pi-economics: the binary rows stay:\n${text}`);
   assert.ok(!renderE0b(e0bSection(e0bFixture(), e0bAvail, EO)).includes("$ not measurable"), "pi-economics: an all-exact block has no such line");
+});
+
+// ── pa34 PA3-4: `## Router waits` (spec §4) ──
+const wl = (event: string, m: number, o: Record<string, unknown>) => ({ v: 2, ts: iso(T0 + m * MIN), event, ...o });
+const lqLine = (m: number, o: Record<string, unknown>) => wl("lqueue", m, { taskId: "main", waiter: "main", outcome: "granted", sessionId: "s1", ...o });
+const mqLine = (m: number, o: Record<string, unknown>) => wl("mqueue", m, { taskId: "r.a", target: "lm/r", branch: "lm/r.a", outcome: "merged", rereview: false, sessionId: "s1", ...o });
+const RESET = "2026-10-05T12:00:00.000Z";
+const qmLine = (phase: string, sid: string, m: number, o: Record<string, unknown> = {}) => ({ v: 1, ts: iso(T0 + m * MIN), sessionId: sid, kind: "quota-wait", phase, provider: "anthropic", window: "5h", resetAt: RESET, ...o });
+const qrLine = (kind: string, m: number, o: Record<string, unknown> = {}) => wl("quota", m, { taskId: "main", provider: "anthropic", window: "5h", source: "quota-wait", kind, resetAt: RESET, sessionId: "s1", ...o });
+const waitsFixture = () => {
+  const outcomes = [
+    wl("session", -5, { taskId: "s1", profile: "local-first", arms: [] }), wl("session", -5, { taskId: "s2", profile: "cloud-first", arms: [] }),
+    wl("spawn", -4, { taskId: "c1", sessionId: "k1", parentSessionId: "s1" }),
+    lqLine(1, { waitedMs: 1200, holder: "child" }), lqLine(2, { waitedMs: 300, holder: "review" }), lqLine(3, { waitedMs: 0, holder: "child", sessionId: "s2" }), lqLine(4, { outcome: "aborted", waitedMs: 40, holder: "child" }),
+    lqLine(5, { waiter: "child", taskId: "c1", waitedMs: 2500, holder: "main" }), lqLine(6, { waiter: "review", taskId: "rv-1", waitedMs: 61_000, holder: "child", sessionId: undefined }),
+    lqLine(7, { waiter: "review", taskId: "rv-2", outcome: "timeout", waitedMs: 900_000, holder: "child" }), lqLine(8, { waitedMs: undefined }),
+    mqLine(10, { waitMs: 0 }), mqLine(11, { waitMs: 1500, rereview: true }), mqLine(12, { outcome: "conflict", waitMs: 800 }), mqLine(13, { outcome: "left", waitMs: 20_000 }), mqLine(14, { waitMs: undefined }),
+    qrLine("start", 20), qrLine("end", 40, { waitedMs: 1_200_000 }), qrLine("end", 50, { provider: "lm", waitedMs: 5000 }),
+  ];
+  const meter = [qmLine("start", "s1", 20), qmLine("end", "k1", 40, { waitedMs: 1_199_000, parentSessionId: "s1" }), qmLine("skip", "s1", 30, { window: "7d", scope: "opus", resetAt: undefined }),
+    qmLine("start", "s2", 21), { v: 3, ts: iso(T0), sessionId: "s1", kind: "turn" }];
+  return routerWaits({ meter, outcomes, tree: treeOf(meter, outcomes), snaps: snapshots(outcomes) });
+};
+
+test("waits: the rendered section equals the golden (local queue, merge queue, quota reconciliation)", () => {
+  const text = renderRouterWaits(waitsFixture());
+  golden("router-waits", text);
+  const lines = text.split("\n");
+  assert.ok(lines.includes("matched ends whose waitedMs differ: 1 (Σ |Δ| 1.0 s)"), text);
+  assert.deepEqual(lines.filter((l) => l.startsWith("### ")), ["### Local queue", "### Merge queue", "### Quota waits: router and meter"]);
+});
+
+test("waits: an empty period is three empty-state lines that do not start with `_no `, the three subsections kept", () => {
+  const text = renderRouterWaits(routerWaits({ meter: [], outcomes: [], tree: treeOf([], []), snaps: snapshots([]) }));
+  const lines = text.split("\n");
+  for (const l of ["no lqueue lines in the period (local-first)", "no mqueue lines in the period (local-first)", "no quota-wait line in the meter and no router quota line of source quota-wait in the period"]) assert.ok(lines.includes(l), l);
+  assert.ok(!text.includes("\n_no "));
+  assert.deepEqual(lines.filter((l) => l.startsWith("### ")), ["### Local queue", "### Merge queue", "### Quota waits: router and meter"]);
+});
+
+test("waits: untimed lines are told apart; the unmatched meter lines are split by the session's profile", () => {
+  const lines = renderRouterWaits(waitsFixture()).split("\n");
+  assert.ok(lines.includes("lqueue lines without waitedMs: 1"));
+  assert.ok(lines.includes("mqueue lines without waitMs: 1"));
+  assert.ok(lines.some((l) => l.startsWith("| skip | 1 | 0 | 0 | 1 | 0 | 0 |")), "a local-first skip with no router line");
+  assert.ok(lines.some((l) => l.startsWith("| start | 2 | 1 | 1 | 0 | 1 | 0 |")), "the cloud-first session's start is meter-only, other sessions");
 });
