@@ -19,6 +19,8 @@ const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 const BINDINGS: Binding[] = ["binding", "advisory", "–"];
+/** A shadow review (router 0.8.0, E17: `sample: "shadow"`) is the measurement of a qwen review by Opus, not a gate review run: E17 reads it, not the role rows. */
+const isShadow = (l: any): boolean => l?.sample === "shadow";
 const bindingOf = (l: any): Binding => (l.binding === true ? "binding" : l.binding === false ? "advisory" : "–");
 
 /** A review run is an attempt-1 line (attempt absent = 1); a line of attempt ≥ 2 is a retry. Rows per role and binding: roles in
@@ -27,7 +29,7 @@ export function reviewsOf(outcomes: readonly any[], roles: readonly string[] = R
   const by = new Map<string, any[]>();
   let inconsistent = 0;
   for (const l of outcomes) {
-    if (l?.event !== "review") continue;
+    if (l?.event !== "review" || isShadow(l)) continue;
     if (l.inconsistent === true) inconsistent++;
     push(by, str(l.role), l);
   }
@@ -159,7 +161,7 @@ export function routerQuality(outcomes: readonly any[], reverts: RevertRow[], sn
   // first attempt decides first-attempt approve), and the branch episodes their merges join (below); every other factor counts review runs.
   const attributeReview = (l: any) => attribute(l, links.review);
   for (const l of outcomes) {
-    if (l?.event !== "review") continue;
+    if (l?.event !== "review" || isShadow(l)) continue;
     const a = attributeReview(l);
     count(a, "reviews");
     if (!("arms" in a)) continue;

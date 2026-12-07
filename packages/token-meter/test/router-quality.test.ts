@@ -35,6 +35,13 @@ test("reviews: a role's rows split by whether the verdict binds: binding, adviso
   assert.deepEqual([advisory.firstApprove.k, advisory.firstApprove.n], [0, 1], "an advisory revise is no approve, though the merge goes on");
 });
 
+test("reviews: a shadow line (sample shadow, the E17 measurement of a gate review) is no review run of its role", () => {
+  const { rows, inconsistent } = reviewsOf([review("merge", "approve", { binding: true }), review("merge", "revise", { binding: false, sample: "shadow", of: "rv-1" }),
+    review("merge", "revise", { binding: false, sample: "shadow", of: "rv-2", inconsistent: true })]);
+  assert.deepEqual(rows.map((r) => [r.role, r.binding, r.attempts, r.runs]), [["merge", "binding", 1, 1]], "the shadows are E17's, not the gate's");
+  assert.equal(inconsistent, 0);
+});
+
 test("reviews: inconsistent verdicts are counted; other events and non-review lines are ignored", () => {
   const out = reviewsOf([review("merge", "approve", { inconsistent: true }), review("merge", "revise", { inconsistent: false }), merge("b", "merged")]);
   assert.equal(out.inconsistent, 1);
