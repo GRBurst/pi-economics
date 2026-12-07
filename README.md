@@ -94,6 +94,20 @@ pi-setup that does not forward a moved `agentDir` leaves the components out of
 it). The components see the actor when `programs.piEconomics.extensions` has an entry
 `actor-subagents`; without one, `cacheLifecycle` and `experiments` warn.
 
+## Upgrading to 0.11.0
+
+Nothing to configure; pair it with pi-task-router 0.8.1 or later (this repository's checks lock v0.8.1).
+The meter reads the router's `lqueue`, `mqueue` and `quota` lines, and the meter's `quota-wait` lines,
+into a new `## Router waits` section (JSON `routerWaits`); with router 0.8.0 and `repos` set, the `## E17 harm rule` section
+(JSON `e17Harm`) judges the local qwen reviewer against the pre-registered rule of the router's spec §2.7. The E17 section
+recommends and never switches: a STOP or a `PAUSE FOR OWNER REVIEW` line is the owner's decision. Two readings of the rule are
+the owner's to confirm: the pause window (7 days, as for PA-2) and the stratum of a shadow (the review its `of` names).
+
+Router quality and E0b now measure a leaf merged into a parent node's branch on its final target, so a revert of a leaf's
+commit counts at each level (nested rows); `--until` reads git as of the end of that day. A leaf whose parent was rebased
+(the router's MQ-2) is not measurable: the summary says how many. Router 0.8.1 writes derived `threshold` lines (utilization 1)
+for a claim-only quota rejection; the schema is unchanged.
+
 ## Upgrading to 0.10.0
 
 Nothing to change; pair it with pi-task-router 0.8.0 or later (this repository's checks lock
@@ -262,7 +276,7 @@ The task router is a package of its own,
 [pi-task-router](https://github.com/GRBurst/pi-task-router).
 
 ```sh
-pi install git:github.com/GRBurst/pi-economics@v0.10.0
+pi install git:github.com/GRBurst/pi-economics@v0.11.0
 ```
 
 Nix only: `bench`, the `piSettings` migration, the Home Manager options and
@@ -299,7 +313,7 @@ Use pi's object form of a `packages` entry in `~/.pi/agent/settings.json`, or
 <!-- checked: checks/pi-package/subset.json -->
 ```json
 {
-  "source": "git:github.com/GRBurst/pi-economics@v0.10.0",
+  "source": "git:github.com/GRBurst/pi-economics@v0.11.0",
   "extensions": [
     "packages/token-meter/index.ts",
     "packages/cache-lifecycle/index.ts"
