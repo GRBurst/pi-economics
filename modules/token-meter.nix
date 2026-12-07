@@ -10,6 +10,10 @@
 }: let
   pe = config.programs.piEconomics;
   cfg = pe.tokenMeter;
+  sch = cfg.analyse.schedule;
+  # sched SCH-4: the command of the timer; the home directory and agentDir as the bin resolves them
+  agentAbs = "${config.home.homeDirectory}/${pe.agentDir}";
+  argv = [(lib.getExe cfg.package.analyse) "--agent-dir" agentAbs "--out" "${agentAbs}/reports" "--until" "yesterday"];
   # settings.json: `settings`, `plans` without unset rates, and `currency.rates`.
   plan = p: {inherit (p) billing windows;} // lib.optionalAttrs (p.rate != null) {inherit (p) rate;};
   file =
@@ -149,7 +153,8 @@ in {
     };
   };
 
-  config = lib.mkIf cfg.enable {
+  config = lib.mkMerge [
+  (lib.mkIf cfg.enable {
     # (M3.3) Loaded into children too: their requests are what the meter is for.
     programs.piEconomics.extensions.token-meter = {
       path = "${cfg.package}";
@@ -183,5 +188,26 @@ in {
     # (M3.5) Literal text (spec §4): checks read it with builtins.fromJSON.
     home.file."${pe.agentDir}/token-meter/settings.json" =
       lib.mkIf (file != {}) {text = builtins.toJSON file;};
-  };
+  })
+    # sched SCH-2, SCH-3: the service runs the command once; the timer starts it (no Install on the service).
+    (lib.mkIf sch.enable {
+      systemd.user = lib.mkIf cfg.enable {
+        services.pi-analyse = {
+          Unit.Description = "pi-analyse: the scheduled report of pi's token economics, up to yesterday (UTC)";
+          Service = {
+            Type = "oneshot";
+            ExecStart = [(lib.escapeShellArgs argv)];
+          };
+        };
+        timers.pi-analyse = {
+          Unit.Description = "Scheduled pi-analyse (pi-economics)";
+          Timer = {
+            OnCalendar = sch.onCalendar;
+            Persistent = true;
+          };
+          Install.WantedBy = ["timers.target"];
+        };
+      };
+    })
+  ];
 }

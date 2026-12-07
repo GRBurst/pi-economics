@@ -254,4 +254,32 @@ in {
       extraArgs = [];
     }
     ++ eq "units (off)" (units c) (units bare);
+
+  # sched SCH-2..4: the user service and timer, the argv (dirs follow agentDir; the custom onCalendar).
+  analyse-schedule-units = let
+    sched = dir: s: eval dir {analyse.schedule = {enable = true;} // s;};
+    argvOf = c: dir: let
+      t = (pe c).tokenMeter;
+      a = "/home/u/${dir}";
+    in [(lib.getExe t.package.analyse) "--agent-dir" a "--out" "${a}/reports" "--until" "yesterday"];
+  in
+    lib.concatMap (dir: let
+      c = sched dir {};
+      s = c.systemd.user.services.pi-analyse;
+      t = c.systemd.user.timers.pi-analyse;
+    in
+      eq "ExecStart (${dir})" s.Service.ExecStart [(lib.escapeShellArgs (argvOf c dir))]
+      ++ eq "Type (${dir})" s.Service.Type "oneshot"
+      ++ eq "timer (${dir})" {
+        inherit (t.Timer) OnCalendar Persistent;
+        inherit (t.Install) WantedBy;
+      } {
+        OnCalendar = "Mon 06:00 UTC";
+        Persistent = true;
+        WantedBy = ["timers.target"];
+      }
+      ++ eq "units (${dir})" (units c) (units bare ++ ["pi-analyse" "pi-analyse"])
+      ++ eq "failed assertions (${dir})" (failed "" c) [])
+    dirs
+    ++ eq "custom onCalendar" (sched ".pi/agent" {onCalendar = "daily";}).systemd.user.timers.pi-analyse.Timer.OnCalendar "daily";
 }
