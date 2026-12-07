@@ -145,9 +145,9 @@ async function mainSession(sid: string, child: string, usd: number): Promise<voi
   tr.clock.t = clock.t;
   assert.ok(!("reject" in await tr.a.spawn({ name: again, task: card({ attemptOf: fail }) }, { sessionId: sid })), `${again}: spawn rejected`);
   tr.a.emit({ type: "spawn", name: again, by: "main", parent: "main", childSessionId: again, ts: clock.t });
-  // task-router in local mode (design §3.1, §3.2): the main session repeats one call five times → a hint in the third result,
+  // task-router's hints, switched on in a cloud-first session (router 0.6.0, PE-4: `mode: "local"` no longer switches them on; design §3.1, §3.2): the main session repeats one call five times → a hint in the third result,
   // a steer overseer at the fifth (the API extension): its ticket spawn line, and a review line once the fake child submits.
-  const local = harness({ agentDir, settings: { mode: "local" }, apiExt: true });
+  const local = harness({ agentDir, settings: { hints: { enabled: "on" } }, apiExt: true });
   local.clock.t = clock.t;
   local.hooks.onSleep = () => {
     const p = local.a.apiSpawns.at(-1)?.policy as { childTools?: { execute(x: unknown): Promise<unknown> }[] } | undefined;
@@ -254,13 +254,29 @@ const afterDecisions = otherLines();
   }
 }
 
+// --- task-router 0.6.0 (PE-4, RET-1 a): `mode: "local"` is read as `profile: "local-first"` and reported deprecated at session start
+// (a warning in the session's notification); the session line says local-first. The API is 3, so the local-first session is allowed.
+{
+  const raw = { mode: "local" };
+  const legacy = harness({ agentDir, settings: raw as never, policyApi: 3, apiExt: true, extra: { problems: parseSettings(raw).problems } as never });
+  legacy.clock.t = clock.t;
+  const notes: string[] = [];
+  legacy.f.fire("session_start", {}, { sessionManager: { getSessionId: () => "contract-legacy-mode", getBranch: () => [] }, cwd: "/legacy", hasUI: true,
+    ui: { notify: (m: string) => notes.push(m), setStatus: () => {} } });
+  await legacy.router.settled();
+  const session = legacy.lines().find((l) => l.event === "session" && l.taskId === "contract-legacy-mode");
+  assert.equal(session?.profile, "local-first", `pi-economics: a mode "local" session line: ${JSON.stringify(session)}`);
+  assert.ok(notes.some((n) => n.includes("mode is deprecated; use profile")), `pi-economics: the MODE_DEPRECATED notice: ${JSON.stringify(notes)}`);
+  clock.t = Math.max(clock.t, legacy.clock.t);
+}
+
 // --- task-router's merge gate (design §3.4, plan D57). Fake git, with a root commit for the merge line's repoId;
 // the local-first gate (the block headed "task-router 0.4.0 (PE-2)") uses real git, tempRepo().
 // A first `bash` result records main, one merged and one refused request_merge (merge lines), main moved by hand,
 // then a `bash` result (a gatebypass line).
 {
   const fg = fakeGit({ repos: [{ root: "/r" }] });
-  const gate = harness({ agentDir, settings: { mode: "local" }, apiExt: true,
+  const gate = harness({ agentDir, settings: { worktrees: { enabled: "on" }, mergeGate: { enabled: "on" } }, apiExt: true,
     extra: { git: { ...fg.git, rootCommit: async () => "c".repeat(40) }, run: async () => ({ exit: 0, output: "ok\n", timedOut: false }) } as never });
   gate.clock.t = clock.t;
   gate.hooks.onSleep = () => {
@@ -298,7 +314,7 @@ const afterDecisions = otherLines();
   const plan = { slug: "p", repo: "/q", file: "docs/plans/p.md", skeletonHash: "a".repeat(64), approvedBy: "rv-1", triggers: [] };
   const branch = { repo: "/q", branch: "lm/p/M1.T1", worktree: wt, base: "b".repeat(40), plan: { slug: "p", id: "M1.T1" }, state: "active",
     rejections: 0, fixerRuns: 0, goal: "g", check: "true", files: ["src/a.ts"] };
-  const planned = harness({ agentDir, settings: { mode: "local" }, extra: { git: fg.git } as never });
+  const planned = harness({ agentDir, settings: { worktrees: { enabled: "on" }, mergeGate: { enabled: "on" }, plans: { enabled: "on" } }, extra: { git: fg.git } as never });
   planned.clock.t = clock.t;
   const pctx = { sessionManager: { getSessionId: () => "contract-plan", getBranch: () => [
     { type: "custom", customType: PLAN_TYPE, data: plan }, { type: "custom", customType: BRANCH_TYPE, data: branch }] }, cwd: "/q" };
