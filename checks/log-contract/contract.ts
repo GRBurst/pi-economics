@@ -16,7 +16,7 @@ import { BRANCH_TYPE } from "../../packages/task-router/core/local/branches.ts";
 import { PLAN_TYPE } from "../../packages/task-router/core/local/plans.ts";
 import {
   ARRAY_FIELDS_V2, contactEvent, crossingEvent, ENUMS_V2, EVENTS_V2, FALLBACKS, gatebypassEvent, hintEvent, ladderEvent, lqueueEvent, mergeEvent, mqueueEvent, nodeEvent,
-  outcomeFile, planEvent, profileEvent, quotaEvent, refuseEvent, reviewEvent, SCHEMA_VERSION as OUTCOME_VERSION, serializeEvent, sessionEvent, splitEvent,
+  outcomeFile, planEvent, profileEvent, quotaEvent, refuseEvent, reviewEvent, SCHEMA_VERSION as OUTCOME_VERSION, serializeEvent, sessionEvent, spawnEvent, splitEvent,
 } from "../../packages/task-router/core/outcome.ts";
 import { ROLES } from "../../packages/task-router/core/local/overseer.ts";
 import { REASONS } from "../../packages/task-router/core/local/merge.ts";
@@ -477,6 +477,52 @@ async function lfSession(sid: string, e3: number[]) {
   c.done();
 }
 
+// --- router 0.7.0 (PE-5) and 0.8.0 (PE-6): the lines that carry the factor arms E6–E18 (no new event, field or value). The router's harness
+// runs no such level here; each line is its builder's (outcome.ts) with the arms of its unit, as the router's log writes them.
+{
+  const R = "contract-r6", CHILD = "contract-r6-child";
+  const now = () => new Date(clock.t);
+  const put = (e: Record<string, unknown>): void => {
+    const file = outcomeFile(agentDir, now());
+    mkdirSync(dirname(file), { recursive: true });
+    appendFileSync(file, serializeEvent(e as never));
+  };
+  const sorted = (...xs: string[]): string[] => [...xs].sort();
+  const LF_ARMS = ["E14b=64k", "E14c=64k", "E14f=200k", "E14m=96k", "E15=5x150"]; // every line of a local-first session (E14c/m/f/b, E15)
+  const UNIT = ["E10=1", "E16=opus", "E6=flat", "E7=on", "E8=off", "E9=on"]; // a request's and its node's units (E6–E10, E16)
+  const sha = "a".repeat(40), BR = "lm/contract-r6.a", PLAN_BR = "lm/contract-r6-plan";
+  const opus = "anthropic/claude-opus-5-5";
+  const rv = (o: Record<string, unknown>) => reviewEvent({ now: now(), reviewId: `rv-r6-${clock.t}`, role: "merge", member: "opus", model: opus, outcome: "approve",
+    attempt: 1, durationMs: 1000, class: "standard", classBy: [], tier: "standard", actualTier: "standard", reviewer: "opus", binding: true, sessionId: R, ...o } as never);
+  tick(1);
+  put({ ...sessionEvent({ now: now(), sessionId: R, profile: "local-first", mainModel: "local/qwen", startSet: true, routerVersion: "0.8.0" } as never), arms: sorted(...LF_ARMS) });
+  // PE-5: the node, its contact and its review carry the request's and the node's units (E6–E10 and E16), with the LF arms
+  put({ ...nodeEvent({ now: now(), node: "contract-r6.a", parent: "contract-r6", depth: 1, kind: "leaf", fanout: 0, outcome: "started", tier: "standard", class: "standard", profile: "local-first", sessionId: R } as never), arms: sorted(...UNIT, ...LF_ARMS) });
+  put({ ...contactEvent({ now: now(), node: "contract-r6.a", kind: "review", shape: "bounded", member: "opus", model: opus, class: "standard", tier: "standard", round: 1, durationMs: 1000, reviewId: "rv-r6-1", outcome: "approve", sessionId: R } as never), arms: sorted(...UNIT, ...LF_ARMS) });
+  put({ ...rv({ reviewId: "rv-r6-1", branch: BR, commit: sha }), arms: sorted(...UNIT, ...LF_ARMS) });
+  put({ ...splitEvent({ now: now(), node: "contract-r6", reason: "choice", children: 2, depth: 0, planLines: 42, sessionId: R } as never), arms: sorted(...UNIT, ...LF_ARMS) });
+  // PE-6 E11 (the ladder entry's steer step): its ladder lines, its steer contact and the steer ticket's review (role steer), with the unit arms
+  const E11 = (s: string) => sorted(`E11=${s}`, ...UNIT, ...LF_ARMS);
+  put({ ...ladderEvent({ now: now(), node: "contract-r6.a", step: "steer", reason: "breaker", trip: "turns", outcome: "started", sessionId: R } as never), arms: E11("steer") });
+  put({ ...contactEvent({ now: now(), node: "contract-r6.a", kind: "corrective", shape: "bounded", member: "opus", model: opus, class: "standard", tier: "standard", round: 2, durationMs: 1000, outcome: "done", sessionId: R } as never), arms: E11("steer") });
+  put({ ...rv({ role: "steer", reviewId: "rv-r6-2", binding: false, outcome: "revise", reviewer: "opus" }), arms: E11("steer") });
+  put({ ...ladderEvent({ now: now(), node: "contract-r6.a", step: "corrective", reason: "check", outcome: "started", sessionId: R } as never), arms: E11("corrective") });
+  put({ ...rv({ role: "corrective", reviewId: "rv-r6-3", outcome: "approve" }), arms: E11("corrective") });
+  // PE-6 E16 (the plan author's review, `plan-author`, the root's branch, no contact); an unavailable author's review tells it (outcome error)
+  put({ ...rv({ role: "plan-author", reviewId: "rv-r6-4", branch: PLAN_BR, reviewer: "opus", outcome: "error", attempt: 2 }), arms: sorted("E16=opus", ...LF_ARMS) });
+  put({ ...rv({ role: "plan-author", reviewId: "rv-r6-5", branch: PLAN_BR, reviewer: "opus", outcome: "approve" }), arms: sorted("E16=local", ...LF_ARMS) });
+  // PE-6 E17 (qwen strata, small/inert-like): a qwen review; its own failure stays on qwen (attempt 2, fallback error); a fall-back to the
+  // stratum's cloud reviewer (sonnet) is a step of its own: local-unavailable on every later line, up to attempt 5; a shadow (Opus) of a review
+  const E17 = sorted("E17=qwen", ...UNIT, ...LF_ARMS);
+  put({ ...rv({ reviewId: "rv-r6-q1", role: "merge", reviewer: "qwen", member: "qwen-local", model: "qwen3-coder", outcome: "error", class: "standard", tier: "small", binding: true }), arms: E17 });
+  put({ ...rv({ reviewId: "rv-r6-q2", role: "merge", reviewer: "qwen", member: "qwen-local", model: "qwen3-coder", outcome: "invalid", attempt: 2, fallback: "error", tier: "small", binding: true }), arms: E17 });
+  for (const attempt of [3, 4, 5]) put({ ...rv({ reviewId: `rv-r6-f${attempt}`, role: "merge", reviewer: "sonnet", member: "sonnet", model: "sonnet", outcome: attempt === 5 ? "revise" : "approve", attempt, fallback: "local-unavailable", tier: "small", binding: true }), arms: E17 });
+  put({ ...rv({ reviewId: "rv-r6-s1", role: "merge", reviewer: "opus", member: "opus", outcome: "revise", sample: "shadow", of: "rv-r6-q1", binding: false, tier: "small" }), arms: E17 });
+  // PE-5/PE-6 E18 (the child's leanness): its spawn line; the spawn is the router's builder's, with the arm of its child
+  put({ ...spawnEvent({ now: now(), taskId: CHILD, card: card() as never, plan: { worker: { tier: "small", effort: "low" }, base: "x", importance: "normal", reasons: [] } as never, sessionId: CHILD, parentSessionId: R }), arms: sorted("E18=lean") });
+  clock.t = Math.max(clock.t, now().getTime());
+}
+
 // --- every log exists, every line carries the current schema version
 const jsonl = (file: string): any[] => readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
 const dirLines = (dir: string): any[] => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".jsonl")).flatMap((f) => jsonl(join(dir, f))) : []);
@@ -605,6 +651,12 @@ else {
     const e0b = out.routerArms?.e0v2;
     if (!(e0b?.units >= 2 && e0b?.gate?.cloudOnly >= 2 && e0b?.refused >= 1))
       failures.push(`report: E0b counts ${e0b?.units} unit(s), ${e0b?.gate?.cloudOnly} cloud-only, ${e0b?.refused} refused, not ≥ 2, ≥ 2 and ≥ 1 (${E0B}, ${E0BR})`);
+    // PE-5/PE-6 (router 0.7.0, 0.8.0): every factor the replayed lines carry is analysed in a table or listed as not analysed yet
+    const fs = out.routerArms?.factors ?? {};
+    for (const f of ["E6", "E7", "E8", "E9", "E10", "E11", "E14c", "E14m", "E14f", "E14b", "E15", "E16", "E17", "E18"]) {
+      if (!(fs.tables ?? []).some((t: { factor: string }) => t.factor === f) && !(fs.notAnalysed ?? []).some((n: { factor: string }) => n.factor === f))
+        failures.push(`report: Router arms neither tables nor lists ${f} (its lines of router 0.7.0, 0.8.0)`);
+    }
   }
   if (!text.includes("\n### E0b (triggered task chains)\n")) failures.push("report: no subsection \"### E0b (triggered task chains)\" (PE-3)");
   if (!text.includes("\n### Warming by state\n")) failures.push("report: no subsection \"### Warming by state\" (CW R13)");
