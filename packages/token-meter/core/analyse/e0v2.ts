@@ -166,14 +166,15 @@ export function e0v2Units(i: { meter: readonly any[]; outcomes: readonly any[]; 
   return { units, refused: units.filter((x) => x.refused).length, conflicting: units.filter((x) => x.conflicting).length, forced, unplaced, preTreatment: units.reduce((n, x) => n + x.preTreatment, 0) };
 }
 
-/** An estimate as-used ÷ cloud-only with its session-clustered bootstrap CI; `ciUnit` the unit-level one (below MIN_CLUSTERS sessions). */
-export type Ratio = { est: number; ci: [number, number]; ciUnit?: [number, number] };
+/** An estimate as-used ÷ cloud-only with its session-clustered bootstrap CI; `ciUnit` the unit-level one (below MIN_CLUSTERS sessions). `dropped` and
+ *  `droppedUnit` count the draws left out of them (non-finite: an arm without units, a denominator 0). */
+export type Ratio = { est: number; ci: [number, number]; dropped: number; ciUnit?: [number, number]; droppedUnit?: number };
 export type E0v2Estimates = {
   perUnit: { adjusted: Ratio; unadjusted: Ratio; /** The covariates used (D110's rule), printed. */ model: string[] };
   perAccepted: Ratio; /** Lin-adjusted ln cost (the same model), over the units that cost > 0: `zeroCost` counts the others per arm. */ geometric: Ratio;
   zeroCost: { asUsed: number; cloudOnly: number }; /** G: main sessions with a unit; m̄: units per session. */ clusters: number; mBar: number; warnings: string[];
   /** Risk differences as-used − cloud-only over all units of each arm (refused units included: ITT). */
-  binary: Record<Binary, { diff: number; newcombe: [number, number]; cluster: [number, number] }>;
+  binary: Record<Binary, { diff: number; newcombe: [number, number]; cluster: [number, number]; /** Draws left out of `cluster`. */ dropped: number }>;
 };
 
 const MIN_LEVEL = 5, FULL_MODEL = 100;
@@ -228,9 +229,9 @@ const MIN_CLUSTERS = 20, DESCRIPTIVE = 200;
 
 /** FNV-1a of the seed text: the bootstrap's PRNG seed. */
 const seedOf = (s: string): number => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
-const ciOf = (draws: number[]): [number, number] => {
+const ciOf = (draws: number[]): { ci: [number, number]; dropped: number } => {
   const ok = draws.filter(Number.isFinite);
-  return ok.length ? [quantile(ok, 0.025), quantile(ok, 0.975)] : [NaN, NaN];
+  return { ci: ok.length ? [quantile(ok, 0.025), quantile(ok, 0.975)] : [NaN, NaN], dropped: draws.length - ok.length };
 };
 const diffs = (us: readonly E0v2Unit[]): Record<Binary, number> => {
   const A = us.filter((u) => u.arm === "as-used"), C = us.filter((u) => u.arm === "cloud-only");
@@ -241,11 +242,11 @@ type Stat = ReturnType<typeof points> & Record<Binary, number>;
 const stat = (us: readonly E0v2Unit[]): Stat => ({ ...points(us), ...diffs(us) });
 
 /** B resamples, each drawing `groups.length` groups with replacement (mulberry32 of the seed); each statistic's percentile CI. */
-function boot(groups: readonly (readonly E0v2Unit[])[], B: number, seed: string): Record<keyof Stat, [number, number]> {
+function boot(groups: readonly (readonly E0v2Unit[])[], B: number, seed: string): Record<keyof Stat, { ci: [number, number]; dropped: number }> {
   const rng = mulberry32(seedOf(seed)), draws: Stat[] = [];
   for (let b = 0; b < B; b++) draws.push(stat(groups.flatMap(() => groups[Math.floor(rng() * groups.length)])));
   const keys = Object.keys(draws[0] ?? stat([])) as (keyof Stat)[];
-  return Object.fromEntries(keys.map((k) => [k, ciOf(draws.map((d) => d[k]))])) as Record<keyof Stat, [number, number]>;
+  return Object.fromEntries(keys.map((k) => [k, ciOf(draws.map((d) => d[k]))])) as Record<keyof Stat, { ci: [number, number]; dropped: number }>;
 }
 
 /**
@@ -258,7 +259,7 @@ export function e0v2(units: readonly E0v2Unit[], o: { B: number; seed: string })
   for (const u of units) push(bySession, u.session, u);
   const G = bySession.size, few = G < MIN_CLUSTERS;
   const cl = boot([...bySession.values()], o.B, o.seed), un = few ? boot(units.map((u) => [u]), o.B, o.seed) : undefined;
-  const ratio = (k: "adjusted" | "unadjusted" | "perAccepted" | "geometric"): Ratio => ({ est: p[k], ci: cl[k], ...(un ? { ciUnit: un[k] } : {}) });
+  const ratio = (k: "adjusted" | "unadjusted" | "perAccepted" | "geometric"): Ratio => ({ est: p[k], ci: cl[k].ci, dropped: cl[k].dropped, ...(un ? { ciUnit: un[k].ci, droppedUnit: un[k].dropped } : {}) });
   const n = (arm: E0bArm, b?: Binary) => units.filter((u) => u.arm === arm && (b === undefined || u[b])).length;
   const fell = fits(units).fellBack, fellNames = [...(fell.adjusted ? ["$/unit"] : []), ...(fell.geometric ? ["geometric"] : [])];
   const warnings = [
@@ -268,7 +269,7 @@ export function e0v2(units: readonly E0v2Unit[], o: { B: number; seed: string })
   ];
   const binary = Object.fromEntries(BINARY.map((b) => {
     const nc = newcombe(n("as-used", b), n("as-used"), n("cloud-only", b), n("cloud-only"));
-    return [b, { diff: p[b], newcombe: [nc.lo, nc.hi], cluster: cl[b] }];
+    return [b, { diff: p[b], newcombe: [nc.lo, nc.hi], cluster: cl[b].ci, dropped: cl[b].dropped }];
   })) as E0v2Estimates["binary"];
   return { perUnit: { adjusted: ratio("adjusted"), unadjusted: ratio("unadjusted"), model: design(units).model }, perAccepted: ratio("perAccepted"), geometric: ratio("geometric"),
     zeroCost: { asUsed: units.filter((u) => u.arm === "as-used" && !(u.cost > 0)).length, cloudOnly: units.filter((u) => u.arm === "cloud-only" && !(u.cost > 0)).length }, clusters: G, mBar: units.length / G, warnings, binary };
@@ -326,7 +327,7 @@ const armRow = (us: readonly E0v2Unit[], arm: E0bArm): E0bArmRow => {
     reverted: { yes: n((u) => u.reverted7d === "yes"), no: n((u) => u.reverted7d === "no"), na: n((u) => u.reverted7d === "n/a") } };
 };
 
-const BLANK: Ratio = { est: NaN, ci: [NaN, NaN] };
+const BLANK: Ratio = { est: NaN, ci: [NaN, NaN], dropped: 0 };
 const blankDollars = (e: E0v2Estimates): E0v2Estimates => ({ ...e, perUnit: { ...e.perUnit, adjusted: BLANK, unadjusted: BLANK }, perAccepted: BLANK, geometric: BLANK });
 
 /** `### E0b (triggered task chains)`'s data: the gate over every unit, the SRM blocks with their rows and (not flagged) estimates, availability. */

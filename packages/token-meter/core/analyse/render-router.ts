@@ -106,6 +106,9 @@ const ppCi = (c: [number, number]): string => (Number.isFinite(c[0]) ? `${signed
 
 function e0bBlock(b: E0bBlock): string {
   const e = b.estimates!, m = b.dollars.measurable;
+  const dropped = ([["Lin-adjusted $/unit", e.perUnit.adjusted.dropped + (e.perUnit.adjusted.droppedUnit ?? 0)], ["unadjusted $/unit", e.perUnit.unadjusted.dropped + (e.perUnit.unadjusted.droppedUnit ?? 0)],
+    ["$/accepted unit", e.perAccepted.dropped + (e.perAccepted.droppedUnit ?? 0)], ["geometric", e.geometric.dropped + (e.geometric.droppedUnit ?? 0)],
+    ...(Object.keys(e.binary) as Binary[]).map((k): [string, number] => [k, e.binary[k].dropped])] as [string, number][]).filter(([, n]) => n > 0);
   const head = ["arm", "units", "$/unit", "accepted", "escalated", "revised", "refused", "main $/unit", "reverted ≤ 7 d (yes/no/n/a)"];
   const rows = b.rows.map((r) => [r.arm, String(r.units), m ? f2(r.cost) : "–", String(r.accepted), String(r.escalated), String(r.revised),
     String(r.refused), m ? f2(r.mainCost) : "–", `${r.reverted.yes}/${r.reverted.no}/${r.reverted.na}`]);
@@ -116,6 +119,7 @@ function e0bBlock(b: E0bBlock): string {
     ...(e.perUnit.adjusted.ciUnit ? [`unit-level CIs (the clustering ignored): Lin-adjusted ${times(e.perUnit.adjusted, true)}; unadjusted ${times(e.perUnit.unadjusted, true)}; $/accepted unit ${times(e.perAccepted, true)}; geometric ${times(e.geometric, true)}`] : []),
     `as-used − cloud-only (95% CI: Newcombe; session bootstrap): ${(Object.keys(e.binary) as Binary[]).map((k) => `${k} ${pp(e.binary[k].diff)} (${ppCi(e.binary[k].newcombe)}; ${ppCi(e.binary[k].cluster)})`).join(", ")}`,
     `95% CIs of the ratios: bootstrap over ${e.clusters} main sessions (m̄ ${f2(e.mBar)} units each)`,
+    ...(dropped.length ? [`bootstrap draws dropped (an arm without units or a denominator 0 in the resample): ${dropped.reduce((s, [, n]) => s + n, 0)} (${dropped.map(([k, n]) => `${k} ${n}`).join(", ")})`] : []),
     ...e.warnings.map((w) => `warning: ${w}`),
     ...(m ? [] : [`$ not measurable: local cost not in $ (currency.rates)${untimed(b.dollars.untimedLocal)}`]),
   ];

@@ -339,6 +339,13 @@ test("e0v2: chain lines without a main session are counted in the units paragrap
   assert.ok(!renderE0b(e0bSection(e0bUnits(us), [], EO)).includes("without a main session"), "pi-economics: none unplaced: no such line");
 });
 
+test("e0v2: dropped bootstrap draws are printed when there are some, with the intervals they belong to", () => {
+  const us = [...Array.from({ length: 3 }, (_, i) => e0bUnit(i, 1, "as-used", 1)), ...Array.from({ length: 3 }, (_, i) => e0bUnit(10 + i, 2, "cloud-only", 2))];
+  const text = renderE0b(e0bSection(e0bUnits(us), [], EO));
+  assert.ok(text.split("\n").some((l) => l.startsWith("bootstrap draws dropped (an arm without units or a denominator 0 in the resample): ") && l.includes("(Lin-adjusted $/unit ")), `pi-economics: the dropped line:\n${text}`);
+  assert.ok(!renderE0b(e0bSection(e0bFixture(), e0bAvail, EO)).includes("draws dropped"), "pi-economics: nothing dropped: no such line");
+});
+
 test("e0v2: units that cost 0 are named beside the geometric ratio, which leaves them out; none: no such line", () => {
   const us = [...armUnits(0, 20, "cloud-only", 0.5), ...armUnits(100, 20, "as-used", 0.5)].map((u, i) => (i < 3 ? { ...u, cost: 0 } : u));
   const text = renderE0b(e0bSection(e0bUnits(us), [], EO));

@@ -172,6 +172,19 @@ const unadjustedGeometric = (us: E0v2Unit[]): number => {
   return g("as-used") / g("cloud-only");
 };
 
+test("estimate: bootstrap draws without units in an arm are dropped and counted per interval", () => {
+  // two sessions, each with one arm: half of the session-clustered draws miss an arm; the unit-level draws too, less often
+  const us = [...Array.from({ length: 3 }, (_, i) => unit(i, "as-used", 2, { session: "a" })), ...Array.from({ length: 3 }, (_, i) => unit(10 + i, "cloud-only", 1, { session: "b" }))];
+  const r = e0v2(us, { B: 400, seed: "d" });
+  for (const x of [r.perUnit.adjusted, r.perUnit.unadjusted, r.perAccepted, r.geometric]) {
+    assert.ok(x.dropped > 100 && x.dropped < 300, `pi-economics: about half of 400 session draws dropped: ${x.dropped}`);
+    assert.ok(x.droppedUnit! > 0 && x.droppedUnit! < x.dropped, `pi-economics: the unit-level draws drop fewer: ${x.droppedUnit}`);
+  }
+  assert.ok(r.binary.accepted.dropped > 100, `pi-economics: the risk differences' cluster draws too: ${r.binary.accepted.dropped}`);
+  const ok = e0v2(Array.from({ length: 40 }, (_, i) => unit(i, i % 2 ? "as-used" : "cloud-only", 1 + (i % 3), { session: `s${i % 20}` })), { B: 200, seed: "d" });
+  assert.deepEqual([ok.perUnit.adjusted.dropped, ok.binary.accepted.dropped], [0, 0], "pi-economics: both arms in every session: nothing dropped");
+});
+
 test("estimate: a covariate absent from an arm cannot be adjusted for: the Lin ratios fall back to the unadjusted ones, with a warning", () => {
   // kind b has 6 as-used units and none cloud-only: pooled into `other`, a column that is all 0 in the cloud-only arm
   const us = [...many(0, 10, "as-used", "a", 2), ...many(100, 6, "as-used", "b", 8), ...many(200, 16, "cloud-only", "a", 1)];

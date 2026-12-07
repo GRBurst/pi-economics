@@ -1123,7 +1123,8 @@ inferred for older logs.
   `rank-deficient design` warning); $/accepted unit
   as a ratio of sums; the ratio of geometric means (the same model on ln cost, over the units that cost > 0: ln 0 is undefined and any
   floor would decide the ratio, so the units at $0, a refused chain without a retry for one, are counted beside it,
-  `geometric mean leaves out units that cost 0`); 95% CIs by a bootstrap over main sessions (2000 draws), G and m̄ printed, below 20
+  `geometric mean leaves out units that cost 0`); 95% CIs by a bootstrap over main sessions (2000 draws; a draw with no unit in an arm or a denominator 0 is dropped and
+  `bootstrap draws dropped` counts them, as in *E0*), G and m̄ printed, below 20
   sessions also the unit-level CI and a warning. Acceptance, escalation, revision and refusal as risk differences with Newcombe and
   cluster CIs, descriptive below 200 units per arm. **$ measurable**: as in *E0*, a block's $ columns and its four $ ratios are `–`
   unless every unit in it has an exact cost (as-used holds the local requests, so dropping an unconverted local cost would make it
