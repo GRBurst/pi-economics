@@ -32,9 +32,10 @@
     # Checks and the render only (router-extraction design §7.3, §8.4, §8.5):
     # the task router whose outcome log token-meter reads (`log-contract`; its
     # exported lists, `nix run .#render`) and whose claim channel the runtime
-    # guards share (`runtime-guard-copies`).
+    # guards share (`runtime-guard-copies`). Pinned to the release PE-3 was
+    # verified with.
     pi-task-router = {
-      url = "github:GRBurst/pi-task-router";
+      url = "github:GRBurst/pi-task-router/v0.5.0";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
       inputs.pi-setup.follows = "pi-setup";
