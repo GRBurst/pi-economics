@@ -2,12 +2,15 @@
 // Lines are the router's (test/e17-kit.ts); the counts are chosen by hand.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { e17Units, escapeOf, joinShadows, stratumOf, timeUnits } from "../core/analyse/e17-harm.ts";
-import { attempt, DAY, e17Lines, merged, shadow, sha, type Ctx } from "./e17-kit.ts";
+import { E17_RULE, e17Units, escapeOf, joinShadows, looksOf, statusOf, stops, stratumOf, timeUnits } from "../core/analyse/e17-harm.ts";
+import { attempt, DAY, e17Lines, merged, shadow, sha, unitLines, type Ctx, type Kit } from "./e17-kit.ts";
 import { iso } from "./world.ts";
 import { WINDOW_MS } from "../core/analyse/reverts.ts";
+import { probDiffExceeds } from "../core/stats.ts";
+import { xIntegral } from "./beta-oracle.ts";
 import { MIN, T0 } from "./world.ts";
 
+const near = (a: number, b: number, eps = 1e-3) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`);
 const ctx = (o: Partial<Ctx> = {}): Ctx => ({ sessionId: "s1", branch: "lm/x.a", commit: sha(1), stratum: "small", arm: "qwen", ...o });
 
 test("units: attempts 1–5 as the router writes a qwen fall-back are one unit, arm qwen although the reviewer that ran is sonnet", () => {
@@ -183,4 +186,80 @@ test("seven days: a merge that failed review-unavailable marks its unit; a unit 
   assert.deepEqual([u.reviewUnavailable, u.merged], [true, undefined]);
   assert.equal(timed([g, { ...fail, commit: sha(99) }])[0].reviewUnavailable, false);
   assert.equal(timed([g, { ...fail, reason: "git" }])[0].reviewUnavailable, false);
+});
+
+// ── PA4-4: the looks and the rule ──
+const FAR = iso(T0 + 365 * DAY);
+/** A stratum's countable units of `lines` (everything merged and shadowed long ago). */
+const countable = (lines: any[], stratum: "small" | "inert-like" = "small") => timed(lines, FAR).filter((u) => u.countable && u.stratum === stratum);
+const small = (arm: "cloud" | "qwen", n: number, escapes: Kit["escapes"], o: Partial<Kit> = {}) => e17Lines({ stratum: "small", arm, n, escapes, base: arm === "cloud" ? 0 : 1000, ...o });
+const LOOK = (us: ReturnType<typeof countable>, delta = 0.03) => looksOf(us, "cloud", "qwen", delta);
+
+test("looks: 49 countable units in one arm is collecting, whatever the other arm holds; no look at 60; looks at 50, 75, 100 only", () => {
+  assert.deepEqual(LOOK(countable([...small("cloud", 49, 0), ...small("qwen", 60, 0)])).looks, []);
+  const sixty = LOOK(countable([...small("cloud", 60, 0), ...small("qwen", 60, 0)])).looks;
+  assert.deepEqual(sixty.map((l) => l.look), [50], "no look at 60");
+  const hundred = LOOK(countable([...small("cloud", 100, 0), ...small("qwen", 100, 0)])).looks;
+  assert.deepEqual(hundred.map((l) => l.look), [50, 75, 100]);
+});
+
+test("looks: the look is a calendar cut — the faster arm's units up to the moment the slower arm reaches 50 are all in it", () => {
+  const us = countable([...small("cloud", 50, 0, { step: 10 * MIN }), ...small("qwen", 58, 0, { step: 5 * MIN })]);
+  const { looks } = LOOK(us);
+  assert.equal(looks.length, 1);
+  assert.deepEqual([looks[0].n.cloud, looks[0].n.qwen], [50, 58], "the faster arm has 58 units by the cloud's 50th");
+  const later = LOOK(countable([...small("cloud", 50, 0, { step: 10 * MIN }), ...small("qwen", 58, 0, { step: 5 * MIN }), ...small("qwen", 5, 0, { step: 5 * MIN, from: 10_000 * MIN, base: 2000 })])).looks[0];
+  assert.deepEqual([later.n, later.at], [looks[0].n, looks[0].at], "P7: units after T_L leave look L unchanged");
+});
+
+test("looks: each look's P is P(p_qwen − p_cloud > δ) of Beta(1,1) posteriors — 11 of 50 qwen against 1 of 50 cloud equals an independent x-integral", () => {
+  const { looks } = LOOK(countable([...small("cloud", 50, 1), ...small("qwen", 50, 11)]));
+  assert.deepEqual([looks[0].n.cloud, looks[0].escapes.cloud, looks[0].n.qwen, looks[0].escapes.qwen], [50, 1, 50, 11]);
+  near(looks[0].p, xIntegral(12, 40, 2, 50, 0.03), 1e-7);
+  near(looks[0].p, probDiffExceeds(12, 40, 2, 50, 0.03), 1e-12);
+  assert.equal(looks[0].stop, true);
+});
+
+test("looks: stops is P > 0.9 strictly; δ is 3 pp for small and 5 pp for inert-like; a pair of counts crosses at 3 pp and not at 5 pp, and the unit stratum's δ decides", () => {
+  assert.deepEqual([stops(0.9), stops(0.9000001), stops(0.89)], [false, true, false]);
+  assert.deepEqual([E17_RULE.delta.small, E17_RULE.delta["inert-like"], E17_RULE.threshold, E17_RULE.firstLook, E17_RULE.step], [0.03, 0.05, 0.9, 50, 25]);
+  const P = (k: number, d: number) => probDiffExceeds(1 + k, 1 + 50 - k, 1, 51, d);
+  const k = [3, 4, 5, 6, 7, 8].find((x) => P(x, 0.03) > 0.9 && P(x, 0.05) <= 0.9);
+  assert.ok(k !== undefined, "such a pair exists (5 of 50 against 0 of 50)");
+  const us = countable([...small("cloud", 50, 0), ...small("qwen", 50, k!)]);
+  assert.deepEqual([LOOK(us, 0.03).looks[0].stop, LOOK(us, 0.05).looks[0].stop], [true, false]);
+  assert.ok(LOOK(us, 0.03).looks[0].p >= LOOK(us, 0.05).looks[0].p, "P9: monotone in δ");
+});
+
+test("looks: Q4 — any look that stops makes the status stop (look 75 stops, look 100 does not: stop, first at 75)", () => {
+  const look = (l: number, stop: boolean) => ({ look: l, at: "", n: {}, escapes: {}, p: stop ? 0.95 : 0.5, stop, baseline: { k: 0, n: 0, p: NaN, lo: NaN, hi: NaN } });
+  assert.deepEqual([statusOf([]), statusOf([look(50, false)]), statusOf([look(50, false), look(75, true), look(100, false)]), statusOf([look(50, true), look(75, false)])], ["collecting", "continue", "stop", "stop"]);
+  // from data: qwen 10 of the first 50, cloud 0 of them (look 50 stops); the next 25 give cloud 6 and qwen none (look 75 does not)
+  const r = LOOK(countable([...small("cloud", 75, (j) => j >= 50 && j < 56), ...small("qwen", 75, (j) => j < 10)]));
+  assert.deepEqual(r.looks.map((l) => [l.look, l.stop]), [[50, true], [75, false]]);
+  assert.equal(statusOf(r.looks), "stop", "P14: the later look does not undo it");
+  assert.deepEqual(r.looks.map((l) => l.escapes.qwen), [10, 10]);
+});
+
+test("looks: next is the first look not yet reached (50 before any) with the current countable counts of each arm", () => {
+  assert.deepEqual(LOOK(countable([...small("cloud", 30, 0), ...small("qwen", 41, 0)])).next, { look: 50, n: { cloud: 30, qwen: 41 } });
+  assert.deepEqual(LOOK(countable([...small("cloud", 60, 0), ...small("qwen", 64, 0)])).next, { look: 75, n: { cloud: 60, qwen: 64 } });
+  assert.deepEqual(LOOK(countable([...small("cloud", 100, 0), ...small("qwen", 100, 0)])).next, { look: 125, n: { cloud: 100, qwen: 100 } });
+  assert.deepEqual(LOOK([]).next, { look: 50, n: { cloud: 0, qwen: 0 } });
+});
+
+test("looks: the baseline is the cloud arm's shadow-vs-gate disagreement over its units with a gate verdict — qwen units and failed gates stay out", () => {
+  const adv = (arm: "cloud" | "qwen", i: number, gate: "approve" | "revise", shadow: "approve" | "revise") => unitLines({ i: (arm === "cloud" ? 0 : 500) + i, arm, stratum: "inert-like", at: i * 10 * MIN, gate, shadow });
+  const cloud = [...Array.from({ length: 50 }, (_, i) => adv("cloud", i, i < 10 ? "revise" : "approve", i < 5 || (i >= 10 && i < 13) ? "revise" : "approve")).flat()];
+  // disagreements: gate revise ∧ shadow approve (i 5–9: 5), gate approve ∧ shadow revise (i 10–12: 3); gate revise ∧ shadow revise (i 0–4) agree
+  const failed = unitLines({ i: 300, arm: "cloud", stratum: "inert-like", at: 0, shadow: "revise" }); failed[0].outcome = "error";
+  const qwen = Array.from({ length: 50 }, (_, i) => adv("qwen", i, "approve", "revise")).flat();
+  const us = countable([...cloud, ...failed, ...qwen], "inert-like"), l = LOOK(us, 0.05).looks[0];
+  assert.deepEqual([l.n.cloud, l.baseline.k, l.baseline.n], [51, 8, 50], "the failed gate is a cloud unit (n) but has no verdict: out of the baseline");
+});
+
+test("looks: units at the same instant are in the look together (a tie is not split by the order of their keys)", () => {
+  const tied = (arm: "cloud" | "qwen", early: number, base: number) => [...small(arm, early, 0, { step: 10 * MIN, base }), ...small(arm, 3, 0, { from: 1000 * MIN, step: 0, base: base + 100 })];
+  const { looks } = LOOK(countable([...tied("cloud", 48, 0), ...tied("qwen", 49, 1000)]));
+  assert.deepEqual(looks.map((l) => [l.look, l.n.cloud, l.n.qwen]), [[50, 51, 52]]);
 });

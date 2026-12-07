@@ -8,6 +8,7 @@ import { isLine, push } from "./logs.ts";
 import { WINDOW_MS } from "./reverts.ts";
 import { mergeUnitKey, reviewUnitKey } from "./review-unit.ts";
 import { parseArms } from "./router-sessions.ts";
+import { probDiffExceeds, wilson, type Prop } from "../stats.ts";
 
 /** D7: the rule's constants are code, not settings (a setting would allow a post-hoc change). δ in probability points (Q25). */
 export const E17_RULE = { delta: { small: 0.03, "inert-like": 0.05 }, threshold: 0.9, firstLook: 50, step: 25 } as const;
@@ -142,3 +143,39 @@ export function timeUnits(units: readonly E17Unit[], outcomes: readonly any[], a
       countable: u.shadow !== "none" && t0 !== undefined && !Number.isNaN(now) && now >= Date.parse(t0) + WINDOW_MS };
   });
 }
+
+export type Look = { look: number; at: string; n: Record<string, number>; escapes: Record<string, number>; p: number; stop: boolean; /** The reference arm's shadow-vs-gate disagreement among its units in the look (units with a gate verdict). */ baseline: Prop };
+
+/**
+ * PA4-4 (pa34 D5, Q3 (pa34, owner-decided 2026-12-07: calendar cut)): the looks over a stratum's countable units. A look at L (50, 75, …) is the first
+ * moment T (a unit's t0) at which each arm has L countable units, taken over every unit of either arm with t0 ≤ T (the faster arm's extra units are in it);
+ * later units leave it unchanged. P is P(p_treat − p_ref > δ) for Beta(1 + escapes, 1 + n − escapes) posteriors. `next` is the first look not yet reached
+ * and the current countable count of each arm. The arms are the router's list, the reference first. Several looks can share one moment.
+ */
+export function looksOf(units: readonly E17Unit[], ref: string, treat: string, delta: number): { looks: Look[]; next: { look: number; n: Record<string, number> } } {
+  const us = units.filter((u) => u.t0 !== undefined && (u.arm === ref || u.arm === treat)).sort((a, b) => Date.parse(a.t0!) - Date.parse(b.t0!) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const n: Record<string, number> = { [ref]: 0, [treat]: 0 }, k: Record<string, number> = { [ref]: 0, [treat]: 0 }, base = { k: 0, n: 0 };
+  const looks: Look[] = [];
+  let next = E17_RULE.firstLook;
+  for (let i = 0; i < us.length; ) {
+    const t = Date.parse(us[i].t0!), first = us[i].t0!;
+    for (; i < us.length && Date.parse(us[i].t0!) === t; i++) {
+      const u = us[i];
+      n[u.arm]++;
+      if (u.escape) k[u.arm]++;
+      if (u.arm === ref && (u.gate === "approve" || u.gate === "revise")) { base.n++; if (u.gate !== u.shadow) base.k++; }
+    }
+    for (; Math.min(n[ref], n[treat]) >= next; next += E17_RULE.step) {
+      const p = probDiffExceeds(1 + k[treat], 1 + n[treat] - k[treat], 1 + k[ref], 1 + n[ref] - k[ref], delta);
+      looks.push({ look: next, at: first, n: { ...n }, escapes: { ...k }, p, stop: stops(p), baseline: wilson(base.k, base.n) });
+    }
+  }
+  const count = (arm: string): number => units.filter((u) => u.arm === arm && u.t0 !== undefined).length;
+  return { looks, next: { look: next, n: { [ref]: count(ref), [treat]: count(treat) } } };
+}
+
+/** Q4 (pa34, owner-decided 2026-12-07: (a)): a STOP is lasting — the status is stop when any look stopped (the first look reports it), not when the latest does. */
+export const statusOf = (looks: readonly Look[]): "collecting" | "continue" | "stop" => (looks.length === 0 ? "collecting" : looks.some((l) => l.stop) ? "stop" : "continue");
+
+/** Q2 (pa34, owner-decided 2026-12-07): reverts are counted over every merged E17 unit, not only the shadowed ones (a revert is a harm of the merge, whatever the shadow said). */
+export const revertPopulation = (u: E17Unit): boolean => u.merged !== undefined;

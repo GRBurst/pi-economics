@@ -1,6 +1,7 @@
 // PA1-8, PA1-9 and M3–M7, M10 (spec §5): the statistics of the router sections, closed-form values and limit properties.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { closed, xIntegral } from "./beta-oracle.ts";
 import { betaCdfInt, betaPdfInt, binomTest, fisherExact, probDiffExceeds, deff, icc, linFit, linMeans, mTilde, nCost, newcombe, nProp, pooledSd, quantile, sd, shareTest, wilson } from "../core/stats.ts";
 
 const near = (a: number, b: number, eps = 1e-3) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`);
@@ -147,26 +148,6 @@ test("betaPdfInt: the density of Beta(a, b) integrates to 1 (Simpson), and its e
 });
 
 // ── pa34 ST-2 (M1, H1): P(X − Y > δ) for X ~ Beta(aX, bX), Y ~ Beta(aY, bY) ──
-
-const lnCache: number[] = [0, 0]; // ln(n!), the oracles' own table (not the code's)
-const lnF = (n: number): number => { for (let k = lnCache.length; k <= n; k++) lnCache[k] = lnCache[k - 1] + Math.log(k); return lnCache[n]; };
-const lnBeta = (a: number, b: number): number => lnF(a - 1) + lnF(b - 1) - lnF(a + b - 1);
-/** The integer closed form of P(X > Y) (spec M1): Σ_{i<aX} B(aY + i, bX + bY) / ((bX + i) B(1 + i, bX) B(aY, bY)). */
-const closed = (aX: number, bX: number, aY: number, bY: number): number => {
-  let s = 0; for (let i = 0; i < aX; i++) s += Math.exp(lnBeta(aY + i, bX + bY) - Math.log(bX + i) - lnBeta(1 + i, bX) - lnBeta(aY, bY)); return s;
-};
-/** The x-integral ∫_δ^1 f_X(x) I_{x−δ}(aY, bY) dx over X's own support (Simpson, N = 200 000): an oracle that does not integrate over Y. */
-const xIntegral = (aX: number, bX: number, aY: number, bY: number, delta: number): number => {
-  const pdf = (x: number): number => (x <= 0 || x >= 1 ? 0 : Math.exp((aX - 1) * Math.log(x) + (bX - 1) * Math.log1p(-x) - lnBeta(aX, bX)));
-  const lowTail = (y: number): number => { // 1 − I_y(aY, bY) = P(Bin(aY + bY − 1, y) < aY)
-    const n = aY + bY - 1; let s = 0; for (let j = 0; j < aY; j++) s += Math.exp(lnF(n) - lnF(j) - lnF(n - j) + j * Math.log(y) + (n - j) * Math.log1p(-y)); return s;
-  };
-  const m = aX / (aX + bX), sd = Math.sqrt((aX * bX) / ((aX + bX) ** 2 * (aX + bX + 1)));
-  const lo = Math.max(delta, m - 50 * sd), hi = Math.min(1, m + 50 * sd), N = 200_000, h = (hi - lo) / N;
-  const g = (x: number): number => pdf(x) * (x - delta <= 0 ? 0 : 1 - lowTail(x - delta));
-  let s = g(lo) + g(hi); for (let i = 1; i < N; i++) s += (i % 2 ? 4 : 2) * g(lo + i * h);
-  return (s * h) / 3;
-};
 
 test("probDiffExceeds: a uniform pair gives (1 − δ)² / 2", () => {
   for (const d of [0, 0.03, 0.05, 0.5]) near(probDiffExceeds(1, 1, 1, 1, d), (1 - d) ** 2 / 2, 1e-6);

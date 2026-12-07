@@ -42,6 +42,6 @@ export function unitLines(u: UnitSpec): Line[] {
   return out;
 }
 
-export type Kit = { stratum: Stratum; arm: Arm; /** Units. */ n: number; /** The first `escapes` units are escapes (shadow revise). */ escapes: number; /** First unit's offset from T0 and the step between units, in ms. */ from?: number; step?: number; base?: number };
+export type Kit = { stratum: Stratum; arm: Arm; /** Units. */ n: number; /** The first `escapes` units are escapes (shadow revise), or those `j` for which the function says so. */ escapes: number | ((j: number) => boolean); /** First unit's offset from T0 and the step between units, in ms. */ from?: number; step?: number; base?: number };
 /** `n` shadowed, merged units of one arm and stratum, the first `escapes` of them escapes; unit numbers from `base`. */
-export const e17Lines = (k: Kit): Line[] => Array.from({ length: k.n }, (_, j) => unitLines({ i: (k.base ?? 0) + j, arm: k.arm, stratum: k.stratum, at: (k.from ?? 0) + j * (k.step ?? 10 * MIN), shadow: j < k.escapes ? "revise" : "approve" })).flat();
+export const e17Lines = (k: Kit): Line[] => Array.from({ length: k.n }, (_, j) => unitLines({ i: (k.base ?? 0) + j, arm: k.arm, stratum: k.stratum, at: (k.from ?? 0) + j * (k.step ?? 10 * MIN), shadow: (typeof k.escapes === "number" ? j < k.escapes : k.escapes(j)) ? "revise" : "approve" })).flat();
