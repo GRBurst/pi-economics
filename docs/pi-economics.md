@@ -267,6 +267,8 @@ own: pi's limits bind first. Every decision is published on the session's bus
 `pi-economics:warming-decision:v1` (role, state, phase, retention, prompt
 size, ping number, pi's answer and its own, the reason), and token-meter
 writes it as a `warming-decision` line (`packages/token-meter/LOGS.md`).
+A hooked child's summary response (its compaction or branch summary runs through the provider hooks) counts as the session's
+last request, as any 2xx response does; negligible for local placements, which have no TTL cache.
 
 | Option | Default | Effect |
 |---|---|---|

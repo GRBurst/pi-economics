@@ -205,11 +205,16 @@ stay in the token and cost totals. The contract does not require usage on an abo
 ### Compaction lines
 
 pi's own compaction (at the threshold, after a context overflow, `/compact`) asks the model for a summary outside the
-agent loop: no `before_provider_request`, `after_provider_response` or `message_end` sees that request. Its
-`session_compact` event carries the compaction entry with the request's `usage` (pi 1.4), and the meter writes one
+agent loop. Without provider hooks no `before_provider_request`, `after_provider_response` or `message_end` sees that request.
+Its `session_compact` event carries the compaction entry with the request's `usage` (pi 1.4), and the meter writes one
 `kind: "compaction"` line from it: `provider`/`model` = the session's model at that moment (`unknown` when an extension
-made the summary, `fromExtension`; on a virtual model the virtual one, though pi summarizes with the model it resolves to), `status` 200, tokens and `costUsd` from the entry; no `durationMs`, `ttftMs`,
-`retries` or quota fields (not observed). An entry without usage gets no line. With infinite-context loaded pi never
+made the summary, `fromExtension`; on a virtual model the virtual one, though pi summarizes with the model it resolves to), `status` 200, tokens and `costUsd` from the entry; no `durationMs`, `ttftMs`
+or `retries` (not observed).
+A hooked child (`spec.requestHooks` of pi-actor-subagents) fires the provider hooks for its summary request too: its response
+is taken at `session_compact`, and the line carries that response's `status` (200 unless it failed) and the quota fields of its
+headers, as a turn line does. No `warming` line is left for it. Without hooks the status is 200 and there are no quota fields.
+Known gap: a branch summary has no `session_compact`, so a hooked child's branch summary can leave its response for a later
+flush (a `warming` line with provider `unknown`). An entry without usage gets no line. With infinite-context loaded pi never
 compacts (it cancels every `session_before_compact`), so these lines come from sessions without it. The analysis counts them
 as requests (cost, *By model*, active hours, quota) but not as a step of the session's cached branch: the *Cache* branches take
 turn and warming lines only, the fold ledger agent turns (and warms as readers of the prompt). Their `durationMs` is unknown, so
