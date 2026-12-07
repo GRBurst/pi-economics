@@ -215,7 +215,7 @@ function adjust(y: number[], x: number[][], arm: number[]): { means: [number, nu
  * floor would decide the ratio (the zero-cost units are counted beside it).
  */
 function fits(units: readonly E0v2Unit[]) {
-  const A = units.filter((u) => u.arm === "as-used"), C = units.filter((u) => u.arm === "cloud-only"), cost = (us: E0v2Unit[]) => us.map((u) => u.cost);
+  const A = units.filter((u) => u.arm === "as-used"), C = units.filter((u) => u.arm === "cloud-only"), cost = (us: readonly E0v2Unit[]) => us.map((u) => u.cost);
   const both = A.length > 0 && C.length > 0, arm = units.map(armIdx), x = both ? design(units).x : [];
   const lin = both ? adjust(cost(units), x, arm) : { means: [NaN, NaN] as [number, number], fellBack: false };
   const pos = units.map((_, i) => i).filter((i) => units[i].cost > 0);
