@@ -527,6 +527,10 @@ no mqueue lines in the period (local-first)
 
 no quota-wait line in the meter and no router quota line of source quota-wait in the period
 
+## E17 harm rule
+
+E17: no review line carries an E17 arm (E17 is off or not yet drawn)
+
 ## Guards
 
 | design | arm | units | peeks after mask /unit | corrections /unit | rating (n) | accepted/judged |

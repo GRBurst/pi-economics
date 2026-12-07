@@ -13,6 +13,7 @@ import { linksOf } from "./router-links.ts";
 import { routerQuality, type RouterQuality } from "./router-quality.ts";
 import { availability, e0bSection, e0v2Units, type E0bSection } from "./e0v2.ts";
 import { routerWaits, type RouterWaits } from "./router-waits.ts";
+import { e17Harm, type E17Harm } from "./e17-harm.ts";
 
 export type RouterArms = {
   /** Sessions the tables leave out or hold apart: lines that disagree on arms, forced spawns (and their subtrees' cost), `arms` entries skipped as malformed (on the session snapshots, on the period's spawn lines). */
@@ -65,4 +66,21 @@ export function routerQualitySection(all: Logs, period: Period = {}, base: Route
 export function routerWaitsSection(all: Logs, period: Period = {}, base: RouterBase = routerBase(all)): RouterWaits {
   const logs = inPeriod(all, period);
   return routerWaits({ meter: logs.meter, outcomes: logs.outcomes, tree: base.tree, snaps: base.snaps, all: all.outcomes });
+}
+
+/** pa34 D8 (spec §2 asOf*): the analysis instant, capped at the end of `until`'s day: a run `--until` reads the log and the git history as they were then. */
+export const asOfStar = (asOf: string | undefined, p: Period): string | undefined => {
+  if (p.until === undefined || asOf === undefined) return asOf;
+  const cap = `${p.until}T23:59:59.999Z`;
+  return Date.parse(cap) < Date.parse(asOf) ? cap : asOf;
+};
+
+/**
+ * The `## E17 harm rule` data (pa34 PA-4): a sequential rule over the whole log, so `since` is ignored; the outcome lines up to asOf* (up to the end of `until`'s day
+ * when the analysis time is unknown), the repositories' history up to asOf* (M6). Undefined without an E17 gate line.
+ */
+export function e17HarmSection(all: Logs, period: Period = {}): E17Harm | undefined {
+  const asOf = asOfStar(all.asOf, period), cut = asOf ?? (period.until === undefined ? undefined : `${period.until}T23:59:59.999Z`);
+  const outcomes = cut === undefined ? all.outcomes : all.outcomes.filter((l) => !(Date.parse(l?.ts) > Date.parse(cut)));
+  return e17Harm({ outcomes, asOf, repos: all.repos });
 }

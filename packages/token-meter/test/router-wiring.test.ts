@@ -7,6 +7,7 @@ import { type Plans } from "../core/plans.ts";
 import { iso, MIN, T0, turn } from "./world.ts";
 import { plainViolations } from "./plain.ts";
 import { type Clone, type RepoHistory } from "../core/analyse/reverts.ts";
+import { attempt, DAY, merged as mergedLine, repos as e17Repos, sha, shadow as shadowLine, unitLines } from "./e17-kit.ts";
 
 const plans: Plans = { loc: { billing: "local", windows: [], rate: { amount: 1, currency: "USD", per: "hour" } } };
 const at = (m: number) => iso(T0 + m * MIN);
@@ -237,4 +238,39 @@ test("routerWaits: the period's lqueue, mqueue and quota lines; a quota-wait met
 
 test("routerWaits: no lqueue, mqueue or quota-wait line is an empty object (the section renders its empty-state lines)", () => {
   assert.deepEqual(analyse(logs(), period).routerWaits, {});
+});
+
+// ── pa34 PA-4: `analyse(logs).e17Harm` (the whole log up to asOf*: `since` changes nothing, `until` caps) ──
+const e17Logs = (o: Partial<Logs> = {}): Logs => {
+  const l = logs();
+  return { ...l, outcomes: [...l.outcomes, ...unitLines({ i: 1, arm: "cloud", stratum: "small", at: 0 }), ...unitLines({ i: 2, arm: "qwen", stratum: "small", at: 0, shadow: "revise" })],
+    asOf: iso(T0 + 30 * DAY), repos: e17Repos(), ...o };
+};
+const qwenRow = (a: ReturnType<typeof analyse>) => a.e17Harm!.strata[0].arms[1];
+
+test("e17Harm: the E17 units of the whole log, with the section's arm rows; plain data", () => {
+  const a = analyse(e17Logs(), period);
+  assert.deepEqual([qwenRow(a).units, qwenRow(a).counted, qwenRow(a).escapes, a.e17Harm!.strata[0].arms[0].units], [1, 1, 1, 1]);
+  assert.equal(a.e17Harm!.asOf, iso(T0 + 30 * DAY));
+  assert.deepEqual(plainViolations(a.e17Harm), []);
+  assert.equal(analyse(logs(), period).e17Harm, undefined, "no E17 review line: no section data");
+});
+
+test("e17Harm: `since` changes nothing (the same section for any start, P6)", () => {
+  const base = analyse(e17Logs(), { until: "2027-01-01" }).e17Harm;
+  for (const since of ["2026-10-05", "2026-11-01", "2026-12-01"]) assert.deepEqual(analyse(e17Logs(), { since, until: "2027-01-01" }).e17Harm, base, since);
+  assert.deepEqual(analyse(e17Logs(), { since: "2026-12-01" }).e17Harm, analyse(e17Logs()).e17Harm);
+});
+
+test("e17Harm: `until` caps the lines (a shadow after it is not seen) and the git history (a revert after it is not seen); asOf is capped at the end of that day", () => {
+  const c = { sessionId: "s-3", branch: "lm/late", commit: sha(300), stratum: "small" as const, arm: "qwen" as const };
+  const g = attempt(c, T0), late = [g, mergedLine(c, T0 + 60_000, g.taskId as string), shadowLine(c, T0 + 3 * DAY, g.taskId as string)];
+  const rv = e17Repos({ [sha(300)]: T0 + 3 * DAY });
+  const before = analyse(e17Logs({ outcomes: [...logs().outcomes, ...late], repos: rv }), { until: "2026-10-06" }).e17Harm!, after = analyse(e17Logs({ outcomes: [...logs().outcomes, ...late], repos: rv }), { until: "2026-10-09" }).e17Harm!;
+  assert.deepEqual([before.strata[0].arms[1].shadowed, after.strata[0].arms[1].shadowed], [0, 1], "the shadow of day 3 is seen only by a run that ends after it");
+  assert.deepEqual([before.pause, after.pause.length], [[], 1], "so is the revert of day 3");
+  assert.equal(before.asOf, "2026-10-06T23:59:59.999Z");
+  assert.equal(analyse(e17Logs({ outcomes: [...logs().outcomes, ...late], repos: rv }), { until: "2099-01-01" }).e17Harm!.asOf, iso(T0 + 30 * DAY), "asOf is never moved later");
+  const unknown = (until: string) => analyse(e17Logs({ outcomes: [...logs().outcomes, ...late], repos: rv, asOf: undefined }), { until }).e17Harm!;
+  assert.deepEqual([unknown("2026-10-06").asOf, unknown("2026-10-06").strata[0].arms[1].shadowed, unknown("2026-10-09").strata[0].arms[1].shadowed], [undefined, 0, 1], "no analysis time: the lines are still cut at the end of `until`");
 });

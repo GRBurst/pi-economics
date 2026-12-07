@@ -4,7 +4,7 @@ import { type LedgerSection } from "../ledger.ts";
 import { type CI } from "../stats.ts";
 import { sum } from "./logs.ts";
 import { ci, f2, pc, table } from "./fmt.ts";
-import { renderRouterArms, renderRouterQuality, renderRouterWaits } from "./render-router.ts";
+import { renderE17Harm, renderRouterArms, renderRouterQuality, renderRouterWaits } from "./render-router.ts";
 import { type CostSection } from "./cost.ts";
 import { type WaitRow } from "./waits.ts";
 import { type WarmingSection } from "./warming.ts";
@@ -358,6 +358,7 @@ export function renderAnalysis(a: Analysis, generated = new Date()): string {
     "\n## Router arms\n", renderRouterArms(a.routerArms),
     "\n## Router quality\n", renderRouterQuality(a.routerQuality),
     "\n## Router waits\n", renderRouterWaits(a.routerWaits),
+    "\n## E17 harm rule\n", renderE17Harm(a.e17Harm),
     "\n## Guards\n", renderGuards(a.guards),
     "\n## Data quality\n", renderQuality(a.quality),
   ].join("\n") + "\n";

@@ -261,14 +261,14 @@ test("the goldens cover real data: no section is the empty-state line", () => {
   }
 });
 
-test("M4 (B11): the report no longer claims a pi share of the account quota; its sections run Budget, Fleet, Cache, Levers, Experiments, Router, Router arms, Router quality, Router waits, Guards, Data quality", () => {
+test("M4 (B11): the report no longer claims a pi share of the account quota; its sections run Budget, Fleet, Cache, Levers, Experiments, Router, Router arms, Router quality, Router waits, E17 harm rule, Guards, Data quality", () => {
   for (const text of [renderAnalysis(a, GENERATED), renderQuality(a.quality)]) {
     assert.ok(!/share of the account quota/i.test(text) && !/pi share/i.test(text), "a tautological share row is back");
     assert.ok(!/%\/active hour/.test(text), "a per-session quota row is back (quota is the budget, never charged to a session: Q2)");
   }
   assert.ok(!("q5hPerHour" in a.cost) && !("q7dPerHour" in a.cost));
   const heads = renderAnalysis(a, GENERATED).split("\n").filter((l) => l.startsWith("## "));
-  assert.deepEqual(heads, ["## Budget", "## Fleet", "## Cache", "## Levers", "## Experiments", "## Router", "## Router arms", "## Router quality", "## Router waits", "## Guards", "## Data quality"]);
+  assert.deepEqual(heads, ["## Budget", "## Fleet", "## Cache", "## Levers", "## Experiments", "## Router", "## Router arms", "## Router quality", "## Router waits", "## E17 harm rule", "## Guards", "## Data quality"]);
 });
 
 test("PA1-10: `## Router arms` follows the Router section and precedes Guards; its first lines are the unit definition and what was left out", () => {
@@ -442,11 +442,17 @@ test("PE-3 0.5.0 values of old events (e): a fix node and a split for review are
   assert.deepEqual([w.byKind, w.byReason], [{ fix: 1 }, { review: 1 }]);
 });
 
-test("pa34 PA3-4: `## Router waits` follows `## Router quality` and precedes Guards; its three subsections are empty-state lines without lqueue, mqueue or quota-wait lines", () => {
+test("pa34 PA3-4: `## Router waits` follows `## Router quality` and precedes `## E17 harm rule`; its three subsections are empty-state lines without lqueue, mqueue or quota-wait lines", () => {
   const text = renderAnalysis(a, GENERATED), at = text.indexOf("\n## Router waits\n");
-  assert.ok(at > text.indexOf("\n## Router quality\n") && at < text.indexOf("\n## Guards\n"));
-  const body = text.slice(at, text.indexOf("\n## Guards\n")).split("\n");
+  assert.ok(at > text.indexOf("\n## Router quality\n") && at < text.indexOf("\n## E17 harm rule\n"));
+  const body = text.slice(at, text.indexOf("\n## E17 harm rule\n")).split("\n");
   assert.deepEqual(body.filter((l) => l.startsWith("### ")), ["### Local queue", "### Merge queue", "### Quota waits: router and meter"]);
   assert.ok(body.includes("no lqueue lines in the period (local-first)") && body.includes("no mqueue lines in the period (local-first)"));
   assert.ok(body.includes("no quota-wait line in the meter and no router quota line of source quota-wait in the period"));
+});
+
+test("pa34 PA4-7: `## E17 harm rule` follows `## Router waits` and precedes Guards; without an E17 review line it is the one no-data line", () => {
+  const text = renderAnalysis(a, GENERATED), at = text.indexOf("\n## E17 harm rule\n");
+  assert.ok(at > text.indexOf("\n## Router waits\n") && at < text.indexOf("\n## Guards\n"));
+  assert.deepEqual(text.slice(at, text.indexOf("\n## Guards\n")).split("\n").filter((l) => l !== ""), ["## E17 harm rule", "E17: no review line carries an E17 arm (E17 is off or not yet drawn)"]);
 });

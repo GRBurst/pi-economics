@@ -14,7 +14,8 @@ import { leverStates, levers, type LeversSection } from "./levers.ts";
 import { budget, type BudgetSection } from "./budget.ts";
 import { waitsOf } from "./waits.ts";
 import { warmingByState, type WarmingSection } from "./warming.ts";
-import { routerArms, routerBase, routerQualitySection, routerWaitsSection, type RouterArms } from "./router-section.ts";
+import { e17HarmSection, routerArms, routerBase, routerQualitySection, routerWaitsSection, type RouterArms } from "./router-section.ts";
+import { type E17Harm } from "./e17-harm.ts";
 import { type RouterWaits } from "./router-waits.ts";
 import { type RouterQuality } from "./router-quality.ts";
 import { type Plans } from "../plans.ts";
@@ -32,11 +33,12 @@ export { budget, windowsOf, type BudgetSection, type LocalRow, type SpendRow, ty
 export { waitsOf, type WaitRow } from "./waits.ts";
 export { DEFAULT_DELAY_MS, warmingByState, type ResumeBand, type ResumeRow, type WarmingRow, type WarmingSection } from "./warming.ts";
 export { betaOf, calibrate, estPoints, nnls, type Beta, type Fit, type Flag } from "./calibration.ts";
-export { routerArms, routerQualitySection, routerWaitsSection, type RouterArms } from "./router-section.ts";
+export { e17HarmSection, routerArms, routerQualitySection, routerWaitsSection, type RouterArms } from "./router-section.ts";
+export { type E17Harm } from "./e17-harm.ts";
 export { type RouterWaits } from "./router-waits.ts";
 export { type RouterQuality } from "./router-quality.ts";
 export { type Clone, type Commit, type RepoHistory, type RevertRow, type RevertStatus } from "./reverts.ts";
-export { renderE0, renderE0b, renderE1, renderFactors, renderOverlap, renderRouterArms, renderRouterQuality, renderRouterWaits } from "./render-router.ts";
+export { renderE0, renderE0b, renderE1, renderFactors, renderOverlap, renderRouterArms, renderRouterQuality, renderRouterWaits, renderE17Harm } from "./render-router.ts";
 export { renderAnalysis, renderBudget, renderCache, renderCost, renderDelegation, renderExperiment, renderFolds, renderGuards, renderLevers, renderQuality, renderRandomized, renderRouterFactors, renderSpotChecks, renderWarming, reportName } from "./render.ts";
 
 export type Analysis = { period: Period; budget: BudgetSection; cost: CostSection;
@@ -44,7 +46,8 @@ export type Analysis = { period: Period; budget: BudgetSection; cost: CostSectio
   warming?: WarmingSection;
   levers: LeversSection; experiment: { designs: DesignResult[] }; delegation: DelegationSection; guards: GuardsSection; quality: QualitySection; routerArms: RouterArms; routerQuality: RouterQuality;
   /** Local-first waits (pa34 PA-3): the local and merge queues, the router's quota-wait lines against the meter's; an absent part has no line in the period. */
-  routerWaits: RouterWaits };
+  routerWaits: RouterWaits;
+  /** The E17 harm rule over the whole log (PA-4); undefined without an E17 review line. */ e17Harm?: E17Harm };
 
 /** The quota calibrations of the Budget by provider and window kind: the points objectives of the experiment table read them. */
 export function fitsOf(meter: readonly any[], plans: Plans | undefined, bud: BudgetSection = budget(meter, plans)): Fits {
@@ -75,6 +78,7 @@ export function analyse(all: Logs, period: Period = {}): Analysis {
     routerArms: routerArms(all, period, router),
     routerQuality: routerQualitySection(all, period, router),
     routerWaits: routerWaitsSection(all, period, router),
+    e17Harm: e17HarmSection(all, period),
   };
 }
 
