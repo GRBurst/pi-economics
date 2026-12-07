@@ -20,6 +20,7 @@
   fileAt = target: cfg: lib.findFirst (f: f.target == target) null (lib.attrValues cfg.home.file);
   packages = cfg: map toString cfg.home.packages;
   bare = hm.evalBare {};
+  units = cfg: lib.attrNames cfg.systemd.user.services ++ lib.attrNames cfg.systemd.user.timers;
 in {
   # (M3.3) Off by default: no registry entry, no file, no package.
   token-meter-off = let
@@ -240,4 +241,17 @@ in {
   in
     eq "childExtensions" (pe c).childExtensions ["/home/u/.pi/agent/pi-economics/extensions/token-meter"]
     ++ eq "no actor-subagents/settings.json here" (fileAt ".pi/agent/actor-subagents/settings.json" c) null;
+
+  # sched SCH-1: the schedule options, off by default; no unit beyond the bare evaluation's.
+  analyse-schedule-off = let
+    c = eval ".pi/agent" {};
+    s = (pe c).tokenMeter.analyse.schedule;
+  in
+    eq "schedule defaults" {inherit (s) enable onCalendar repos extraArgs;} {
+      enable = false;
+      onCalendar = "Mon 06:00 UTC";
+      repos = [];
+      extraArgs = [];
+    }
+    ++ eq "units (off)" (units c) (units bare);
 }

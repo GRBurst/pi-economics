@@ -110,6 +110,43 @@ in {
         `<agentDir>/token-meter/settings.json`.
       '';
     };
+
+    # sched SCH-1, D1: the schedule of pi-analyse (the token meter's command). Off by default; Linux only (SCH-6).
+    analyse.schedule = {
+      enable = lib.mkEnableOption "a scheduled pi-analyse run: a systemd user timer writes a report up to yesterday (UTC) to <agentDir>/reports. A user timer runs only while the user manager runs (you are logged in, or `loginctl enable-linger`); a missed run follows at its next start (Persistent)";
+
+      onCalendar = lib.mkOption {
+        type = lib.types.nonEmptyStr;
+        default = "Mon 06:00 UTC";
+        example = "daily";
+        description = ''
+          systemd OnCalendar of the run. Without a time zone it is local time,
+          while `--until yesterday` is a UTC day: say the zone (the default
+          does). `Persistent`: a missed run runs at the user manager's next start.
+        '';
+      };
+
+      repos = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [];
+        example = ["/home/u/src/r"];
+        description = ''
+          Absolute paths of git checkouts, each passed as `--repo` (the
+          settings' `repos` apply too). No backslash or newline.
+        '';
+      };
+
+      extraArgs = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [];
+        example = ["--since" "2026-11-01"];
+        description = ''
+          Appended to the command. Only the pairs `--since YYYY-MM-DD` and
+          `--repo /absolute/path`; the schedule sets `--agent-dir`, `--out`
+          and `--until` itself. No backslash or newline.
+        '';
+      };
+    };
   };
 
   config = lib.mkIf cfg.enable {
