@@ -17,6 +17,21 @@
     [(lib.getExe cfg.package.analyse) "--agent-dir" agentAbs "--out" "${agentAbs}/reports" "--until" "yesterday"]
     ++ lib.concatMap (r: ["--repo" r]) sch.repos
     ++ sch.extraArgs;
+  # sched SCH-10, D13: sh quoting (escapeShellArgs adds no % or $), then systemd's specifier and variable expansion
+  execLine = args: builtins.replaceStrings ["%" "$"] ["%%" "$$"] (lib.escapeShellArgs args);
+  # sched SCH-8, D5: the elements that do not start an allowed pair, left to right (a bad pair's value is scanned on its own)
+  badExtra = args:
+    if args == []
+    then []
+    else let
+      f = builtins.head args;
+      rest = builtins.tail args;
+      v = if rest == [] then null else builtins.head rest;
+      ok = v != null && ((f == "--since" && builtins.match "[0-9]{4}-[0-9]{2}-[0-9]{2}" v != null) || (f == "--repo" && lib.hasPrefix "/" v));
+    in
+      if ok then badExtra (builtins.tail rest) else [f] ++ badExtra rest;
+  # sched SCH-9: a short option value (systemd would unescape a backslash)
+  unescapable = v: lib.hasInfix "\\" v || lib.hasInfix "\n" v;
   # settings.json: `settings`, `plans` without unset rates, and `currency.rates`.
   plan = p: {inherit (p) billing windows;} // lib.optionalAttrs (p.rate != null) {inherit (p) rate;};
   file =
@@ -194,12 +209,35 @@ in {
   })
     # sched SCH-2, SCH-3: the service runs the command once; the timer starts it (no Install on the service).
     (lib.mkIf sch.enable {
+      assertions =
+        [
+          {
+            assertion = cfg.enable;
+            message = "pi-economics: tokenMeter.analyse.schedule.enable needs tokenMeter.enable";
+          }
+          {
+            assertion = config.systemd.user.enable;
+            message = "pi-economics: tokenMeter.analyse.schedule needs systemd user units (systemd.user.enable, Linux); run pi-analyse by hand elsewhere";
+          }
+        ]
+        ++ map (r: {
+          assertion = lib.hasPrefix "/" r;
+          message = "pi-economics: tokenMeter.analyse.schedule.repos entry ${r} is not an absolute path";
+        }) sch.repos
+        ++ map (a: {
+          assertion = false;
+          message = "pi-economics: tokenMeter.analyse.schedule.extraArgs: ${a} is not allowed (allowed: --since YYYY-MM-DD, --repo /absolute/path; the schedule sets --agent-dir, --out and --until)";
+        }) (badExtra sch.extraArgs)
+        ++ map (v: {
+          assertion = !unescapable v;
+          message = "pi-economics: tokenMeter.analyse.schedule: ${v} holds a backslash or newline (systemd would unescape it)";
+        }) (sch.repos ++ sch.extraArgs);
       systemd.user = lib.mkIf cfg.enable {
         services.pi-analyse = {
           Unit.Description = "pi-analyse: the scheduled report of pi's token economics, up to yesterday (UTC)";
           Service = {
             Type = "oneshot";
-            ExecStart = [(lib.escapeShellArgs argv)];
+            ExecStart = [(execLine argv)];
           };
         };
         timers.pi-analyse = {

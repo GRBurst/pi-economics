@@ -299,4 +299,58 @@ in {
       (lib.escapeShellArgs ([(lib.getExe t.package.analyse) "--agent-dir" a "--out" "${a}/reports" "--until" "yesterday"]
         ++ ["--repo" "/home/u/src/a" "--repo" "/home/u/src/b" "--since" "2026-11-01"]))
     ];
+
+  # sched SCH-5..9: the assertions, each with its negative case (failed "pi-economics:" lists the messages, sorted).
+  analyse-schedule-needs-meter = let
+    c = hm.eval {programs.piEconomics.tokenMeter.analyse.schedule.enable = true;};
+    msg = "pi-economics: tokenMeter.analyse.schedule.enable needs tokenMeter.enable";
+  in
+    eq "failed (no meter)" (failed "pi-economics:" c) [msg]
+    ++ eq "no unit without the meter" (units c) (units bare);
+
+  analyse-schedule-needs-systemd = let
+    c = hm.eval {
+      programs.piEconomics = {
+        agentDir = ".pi/agent";
+        tokenMeter = {
+          enable = true;
+          analyse.schedule.enable = true;
+        };
+      };
+      systemd.user.enable = false;
+    };
+  in
+    eq "failed (no systemd user units)" (failed "pi-economics:" c) [
+      "pi-economics: tokenMeter.analyse.schedule needs systemd user units (systemd.user.enable, Linux); run pi-analyse by hand elsewhere"
+    ];
+
+  analyse-schedule-repos-absolute = let
+    bad = repos: failed "pi-economics:" (eval ".pi/agent" {analyse.schedule = {enable = true; inherit repos;};});
+    msg = r: "pi-economics: tokenMeter.analyse.schedule.repos entry ${r} is not an absolute path";
+  in
+    eq "relative entries, one message each" (bad ["rel/x" "/home/u/src/r" "y"]) (lib.sort lib.lessThan (map msg ["rel/x" "y"]))
+    ++ eq "absolute entries: none" (bad ["/home/u/src/r"]) [];
+
+  analyse-schedule-extra-args = let
+    bad = extraArgs: failed "pi-economics:" (eval ".pi/agent" {analyse.schedule = {enable = true; inherit extraArgs;};});
+    msg = a: "pi-economics: tokenMeter.analyse.schedule.extraArgs: ${a} is not allowed (allowed: --since YYYY-MM-DD, --repo /absolute/path; the schedule sets --agent-dir, --out and --until)";
+  in
+    eq "not allowed: a flag, a repo that is relative, a date in the wrong shape" (bad ["--apply" "--since" "2026-11-01" "--foo" "--repo" "rel" "--since" "11/01"])
+    (lib.sort lib.lessThan (map msg ["--apply" "--foo" "--repo" "rel" "--since" "11/01"]))
+    ++ eq "the allowed pairs: none" (bad ["--since" "2026-11-01" "--repo" "/home/u/src/c"]) [];
+
+  analyse-schedule-unescapable = let
+    c = eval ".pi/agent" {analyse.schedule = {enable = true; repos = ["/home/u/a\\b"]; extraArgs = ["--repo" "/home/u/c\nd"];};};
+    msg = v: "pi-economics: tokenMeter.analyse.schedule: ${v} holds a backslash or newline (systemd would unescape it)";
+  in
+    eq "a backslash in repos, a newline in extraArgs" (failed "pi-economics:" c) (lib.sort lib.lessThan (map msg ["/home/u/a\\b" "/home/u/c\nd"]))
+    ++ eq "clean values: none" (failed "pi-economics:" (eval ".pi/agent" {analyse.schedule = {enable = true; repos = ["/home/u/src/r"];};})) [];
+
+  # sched SCH-10: ExecStart is escaped for systemd (% and $ doubled), after the sh quoting.
+  analyse-schedule-escape = let
+    c = eval ".pi/agent" {analyse.schedule = {enable = true; repos = ["/home/u/src/a%b" "/home/u/src/c$d"];};};
+    e = lib.head c.systemd.user.services.pi-analyse.Service.ExecStart;
+  in
+    holds "ExecStart ends with the systemd-escaped repos" (lib.hasSuffix " --repo /home/u/src/a%%b --repo '/home/u/src/c$$d'" e)
+    ++ eq "failed (escape)" (failed "pi-economics:" c) [];
 }
