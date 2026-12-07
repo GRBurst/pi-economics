@@ -1,5 +1,5 @@
 {
-  "source": "git:github.com/GRBurst/pi-economics@v0.5.0",
+  "source": "git:github.com/GRBurst/pi-economics@v0.6.0",
   "extensions": [
     "packages/token-meter/index.ts",
     "packages/cache-lifecycle/index.ts"

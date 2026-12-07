@@ -94,6 +94,17 @@ pi-setup that does not forward a moved `agentDir` leaves the components out of
 it). The components see the actor when `programs.piEconomics.extensions` has an entry
 `actor-subagents`; without one, `cacheLifecycle` and `experiments` warn.
 
+## Upgrading to 0.6.0
+
+Nothing to change. The token meter writes the quota waiter's events
+([pi-quota-wait](https://github.com/GRBurst/pi-quota-wait) 0.1.0 or later, loaded beside it) as
+`kind: "quota-wait"` lines, which every request reader skips; the Budget gains a *Quota waits*
+table (wall and session time per provider, window and reset, resumed, cancelled and interrupted
+waits, skips), or the line "Quota waits: not observable" without such lines. `pi-analyse --check`
+knows the new lines. cache-lifecycle leaves the warming decision to pi in every session of a provider
+the waiter is waiting on, and the bench turns the waiter off in its runs. Without the waiter nothing
+changes but that one report line.
+
 ## Upgrading to 0.5.0
 
 Nothing to change; pair it with pi-task-router 0.4.0 or later (the contract reads its
@@ -214,7 +225,7 @@ The task router is a package of its own,
 [pi-task-router](https://github.com/GRBurst/pi-task-router).
 
 ```sh
-pi install git:github.com/GRBurst/pi-economics@v0.5.0
+pi install git:github.com/GRBurst/pi-economics@v0.6.0
 ```
 
 Nix only: `bench`, the `piSettings` migration, the Home Manager options and
@@ -251,7 +262,7 @@ Use pi's object form of a `packages` entry in `~/.pi/agent/settings.json`, or
 <!-- checked: checks/pi-package/subset.json -->
 ```json
 {
-  "source": "git:github.com/GRBurst/pi-economics@v0.5.0",
+  "source": "git:github.com/GRBurst/pi-economics@v0.6.0",
   "extensions": [
     "packages/token-meter/index.ts",
     "packages/cache-lifecycle/index.ts"

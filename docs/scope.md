@@ -106,7 +106,7 @@ published inputs the checks read: pi-task-router v0.2.0 and pi-setup with the ac
 bridge that forwards the agent directory.
 0.3.2 builds pi-infinite-context from upstream unpatched (0c7f021, at least 9c08a04: limits
 per exact model in `modelOverrides`), and `infiniteContext.reminders` takes upstream's names.
-The release after 0.5.0 meters the quota waiter's events. Local mode is disabled in the author's setup. The raw
+0.6.0 meters the quota waiter's events. Local mode is disabled in the author's setup. The raw
 research exports of batch 4 (review economics, two local-harness reports, a
 note) were cleaned with `gdr-clean` in pi-task-router; a later batch is
 cleaned the same way.
