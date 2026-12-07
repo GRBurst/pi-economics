@@ -1,7 +1,8 @@
 // sched REP-1, REP-3, REP-6: the run's input manifest and `--until yesterday` (pure functions, no files).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { utcDayBefore } from "../core/analyse/inputs.ts";
+import { createHash } from "node:crypto";
+import { fileEntry, utcDayBefore } from "../core/analyse/inputs.ts";
 
 test("utcDayBefore: the UTC day before the instant's UTC day (sched REP-1 a)", () => {
   assert.equal(utcDayBefore(new Date("2027-01-01T00:00:00Z")), "2026-12-31");
@@ -17,4 +18,12 @@ test("utcDayBefore: for every sampled instant, the day before its UTC day, and t
     assert.equal(Date.parse(d + "T00:00:00Z") + 86_400_000, Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate()), `pi-economics: utcDayBefore(${t.toISOString()}) = ${d}`);
     assert.ok(Date.parse(d + "T23:59:59.999Z") < t.getTime(), `pi-economics: ${d} has not ended at ${t.toISOString()}`);
   }
+});
+
+test("fileEntry: bytes are the buffer's length and the sha256 of the very buffer (sched REP-3 d)", () => {
+  const buf = Buffer.from("é€\n", "utf8");
+  assert.equal(buf.length, 6);
+  const e = fileEntry("meter", "2026-10.jsonl", buf);
+  assert.deepEqual(e, { log: "meter", name: "2026-10.jsonl", bytes: 6, sha256: createHash("sha256").update(buf).digest("hex") });
+  assert.match(e.sha256, /^[0-9a-f]{64}$/);
 });
