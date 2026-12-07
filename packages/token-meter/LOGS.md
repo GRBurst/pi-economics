@@ -1113,7 +1113,8 @@ inferred for older logs.
   the router labels a re-spawn only of a cloud-only chain or one triggered again, so cutting the lines would cut the arms unequally);
   outcomes after `--until` are not yet seen. **Outcomes** from the start on:
   cost = every attempt's child subtree and its review children (forced and explicit re-spawns included), verdict, accepted (as for
-  tasks), escalated, revised, refused, a joined merge's revert within 7 days, and main $/unit: each request of the main session split
+  tasks; verdict, check, review and escalate lines carry no session, so a line belongs to a task from its spawn to the next spawn of
+  the same name, a later main session may reuse it), escalated, revised, refused, a joined merge's revert within 7 days, and main $/unit: each request of the main session split
   equally over the session's tasks open at it, a task being a chain, unit or not (untriggered, forced; a review card is no task
   here), and a unit taking its share; the others' shares are no unit's (a model, secondary). Covariates are the first line's `kind`, `estTokens`, `importance`,
   `ability`, `planned` (never `level`: it follows the arm). **Estimates** per `cloudOnlyShare` block (the share on the unit's main

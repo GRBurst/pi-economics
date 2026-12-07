@@ -98,8 +98,6 @@ const index = (outcomes: readonly any[], event: string, key: string): Map<string
   for (const e of outcomes) if (e?.event === event && str(e[key])) push(m, e[key], e);
   return m;
 };
-/** The lines of `es` at or after `ts`, in ts order. */
-const after = (es: readonly any[] | undefined, ts: string): any[] => (es ?? []).filter((e) => typeof e.ts === "string" && t(e.ts) >= t(ts)).sort(byTs);
 
 type Raw = { u: string; c: Chain; start: number; from: any[]; ids: Set<string>; end: string };
 
@@ -113,9 +111,16 @@ export function e0v2Units(i: { meter: readonly any[]; outcomes: readonly any[]; 
   const shares = new Map(i.snaps.sessions.map((s) => [s.id, s.share ?? NaN]));
   const inside = inDays(i.period ?? {}), outcomes = i.outcomes.filter(inDays({ until: i.period?.until }));
   const { chains: cs, reviews, unplaced } = chains(outcomes, i.tree), verdicts = index(outcomes, "verdict", "taskId");
-  /** A chain's last verdict from its first line (else its last line): the end of its window. */
+  // Verdict, check, review and escalate lines carry no session: a later main session may reuse a task's name, so a line belongs to a spawn
+  // (or refuse) line of its name only up to the next one (a task's life).
+  const spawnTs = new Map<string, number[]>();
+  for (const l of outcomes) if ((l.event === "spawn" || l.event === "refuse") && str(l.taskId)) push(spawnTs, l.taskId, t(l.ts));
+  const lifeEnd = (l: any): number => Math.min(...(spawnTs.get(l.taskId) ?? []).filter((x) => x > t(l.ts)), Infinity);
+  const owns = (l: any, e: any, key = "taskId"): boolean => l.taskId === e[key] && t(e.ts) >= t(l.ts) && t(e.ts) < lifeEnd(l);
+  const life = (es: readonly any[] | undefined, l: any): any[] => (es ?? []).filter((e) => owns(l, e)).sort(byTs);
+  /** A chain's last verdict of its tasks' lives from its first line (else its last line): the end of its window. */
   const endOf = (ls: any[]): string => {
-    const vs = [...new Set(ls.map((l) => String(l.taskId)))].flatMap((id) => after(verdicts.get(id), ls[0].ts)).sort(byTs);
+    const vs = ls.flatMap((l) => life(verdicts.get(String(l.taskId)), l)).sort(byTs);
     return (vs.length ? vs[vs.length - 1] : ls[ls.length - 1]).ts;
   };
   const raw: Raw[] = [], owner = new Map<string, string>(); // child session → its unit ("": a pre-treatment attempt's, no unit's)
@@ -149,18 +154,17 @@ export function e0v2Units(i: { meter: readonly any[]; outcomes: readonly any[]; 
   const revises = outcomes.filter((e) => e?.event === "review" && e.outcome === "revise"), escalates = outcomes.filter((e) => e?.event === "escalate");
   const units = raw.map(({ u, c, start, from, ids }): E0v2Unit => {
     const s = from[0], last = from[from.length - 1], attempt = [...from].reverse().find((l) => l.event === "spawn");
-    const since = (e: any): boolean => typeof e.ts === "string" && t(e.ts) >= t(s.ts);
-    const vs = attempt ? after(verdicts.get(attempt.taskId), attempt.ts) : [];
+    const vs = attempt ? life(verdicts.get(attempt.taskId), attempt) : [];
     const v = last.event === "refuse" ? "refused" : vs.length ? str(vs[vs.length - 1].verdict) : "";
-    const ck = attempt ? after(checks.get(attempt.taskId), attempt.ts) : [];
-    const failed = (ck.length > 0 && ck[ck.length - 1].exit !== 0) || (attempt !== undefined && after(spots.get(attempt.taskId), attempt.ts).some((x) => x.outcome === "revise"));
+    const ck = attempt ? life(checks.get(attempt.taskId), attempt) : [];
+    const failed = (ck.length > 0 && ck[ck.length - 1].exit !== 0) || (attempt !== undefined && life(spots.get(attempt.taskId), attempt).some((x) => x.outcome === "revise"));
     const cost = costOf(lines.get(u) ?? [], i.plans, i.rates), rv = i.reverts.filter((r) => ids.has(r.branch)).map((r) => r.status);
     return { u, session: c.session, arm: levelOf(s)!, share: shares.get(c.session) ?? NaN, kind: str(s.kind), estTokens: typeof s.estTokens === "number" ? s.estTokens : 0,
       importance: str(s.importance), ability: str(s.ability), planned: str(s.planned), preTreatment: start,
       refused: from.some((l) => l.event === "refuse"), conflicting: from.some((l) => levelOf(l) !== undefined && levelOf(l) !== levelOf(s)),
       cost: cost.cost, exact: cost.exact, untimedLocal: cost.untimedLocal, verdict: v, judged: JUDGED.includes(v), accepted: v === "accepted" && !failed,
-      escalated: from.length > 1 || escalates.some((e) => ids.has(e.taskId) && since(e)),
-      revised: revises.some((e) => (ids.has(e.taskId) || ids.has(e.of)) && since(e)), mainCost: mainCost.get(u) ?? 0,
+      escalated: from.length > 1 || escalates.some((e) => from.some((l) => owns(l, e))),
+      revised: revises.some((e) => from.some((l) => owns(l, e) || owns(l, e, "of"))), mainCost: mainCost.get(u) ?? 0,
       reverted7d: rv.includes("reverted") ? "yes" : rv.includes("clean") ? "no" : "n/a" };
   });
   return { units, refused: units.filter((x) => x.refused).length, conflicting: units.filter((x) => x.conflicting).length, forced, unplaced, preTreatment: units.reduce((n, x) => n + x.preTreatment, 0) };

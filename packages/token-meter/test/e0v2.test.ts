@@ -116,6 +116,19 @@ test("outcomes: cost of every attempt's subtree from the start on (forced re-spa
   assert.deepEqual([by.g.accepted, by.g.reverted7d, by.a.reverted7d], [true, "no", "n/a"]);
 });
 
+test("same name in two main sessions: a task's verdict, check and escalation lines are those between its spawn and the next spawn of the name", () => {
+  const outcomes = [
+    session("m1"), session("m2", 0.5, 1),
+    spawn(1, "a", "as-used"), { v: 2, ts: at(3), event: "check", taskId: "a", exit: 1 }, verdict(5, "a", "accepted"), // m1's a: its check failed
+    spawn(10, "a", "as-used", { sessionId: "c-a-m2" }, "m2"), { v: 2, ts: at(12), event: "check", taskId: "a", exit: 0 }, { v: 2, ts: at(13), event: "escalate", taskId: "a" }, { v: 2, ts: at(14), event: "review", taskId: "ra", of: "a", outcome: "revise" }, verdict(15, "a", "rejected"),
+  ];
+  const r = unitsOf(outcomes, [req("m1", 12, 5), req("m1", 4, 2)]);
+  const by = Object.fromEntries(r.units.map((u) => [u.u, u]));
+  assert.deepEqual([by["m1:a"].verdict, by["m1:a"].accepted, by["m1:a"].escalated, by["m1:a"].revised], ["accepted", false, false, false], "pi-economics: m1's a: its own verdict, its failed check, nothing of m2's");
+  assert.deepEqual([by["m2:a"].verdict, by["m2:a"].accepted, by["m2:a"].escalated, by["m2:a"].revised], ["rejected", false, true, true], "pi-economics: m2's a: its verdict, its escalation and revision");
+  assert.equal(by["m1:a"].mainCost, 2, "pi-economics: m1's a is open from 1 to 5: m2's later verdict does not stretch it to the request at 12");
+});
+
 test("mainCost: the main's requests from the first triggered spawn to the last verdict, split equally over the session's tasks open at each, a unit taking its share (P5)", () => {
   const outcomes = [
     session("m1"),
