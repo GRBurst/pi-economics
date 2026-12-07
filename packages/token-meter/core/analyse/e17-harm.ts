@@ -19,7 +19,7 @@ const LEVELS: readonly string[] = LISTS.FACTORS.E17?.levels ?? [];
 export const stratumOf = (l: any): Stratum | undefined => (l?.binding === true ? "small" : l?.binding === false ? "inert-like" : undefined);
 
 export type E17Unit = {
-  key: string; arm: string; stratum?: Stratum; /** The gate lines' review ids. */ ids: string[]; sessionId: string; branch: string; commit: string;
+  key: string; arm: string; stratum?: Stratum; /** The gate lines' review ids, and the outcome of each. */ ids: string[]; outcomeOf: Record<string, string>; sessionId: string; branch: string; commit: string;
   /** Its lines disagree on E17 (the first line's arm is kept). */ conflict: boolean; /** Some line fell back from qwen to the cloud reviewer. */ localUnavailable: boolean;
   /** Made from a shadow whose review has no line (a failed advisory review, `of` = `<branch>@<commit>`). */ created: boolean;
   shadows: any[]; shadowed: boolean; gate: Verdict; shadow: "approve" | "revise" | "none"; escape: boolean;
@@ -33,7 +33,7 @@ const e17Of = (l: any): string | undefined => parseArms(l?.arms).arms.E17;
 const at = (l: any): number => Date.parse(l.ts);
 /** A gate review line of an E17 stratum: a review (not a spot-check) whose arms list E17. */
 const isGate = (l: any): boolean => l?.event === "review" && l.role !== "spot" && isLine(l) && e17Of(l) !== undefined;
-const emptyUnit = (key: string, arm: string, stratum: Stratum | undefined, l: any): E17Unit => ({ key, arm, ...(stratum && { stratum }), ids: [], sessionId: str(l.sessionId), branch: str(l.branch), commit: str(l.commit),
+const emptyUnit = (key: string, arm: string, stratum: Stratum | undefined, l: any): E17Unit => ({ key, arm, ...(stratum && { stratum }), ids: [], outcomeOf: {}, sessionId: str(l.sessionId), branch: str(l.branch), commit: str(l.commit),
   conflict: false, localUnavailable: false, created: false, shadows: [], shadowed: false, gate: "none", shadow: "none", escape: false, reviewUnavailable: false, t0FromShadow: false, countable: false });
 
 /** PA4-1: the gate lines as units, one per (session, branch, commit); batched lines and units of an unknown E17 level are counted, not united. */
@@ -47,6 +47,7 @@ export function e17Units(outcomes: readonly any[], levels: readonly string[] = L
     if (u === undefined) by.set(key, (u = emptyUnit(key, arm, stratumOf(l), l)));
     else if (u.arm !== arm && !u.conflict) u.conflict = true;
     u.ids.push(str(l.taskId));
+    u.outcomeOf[str(l.taskId)] = str(l.outcome);
     if (l.fallback === "local-unavailable") u.localUnavailable = true;
   }
   const units: E17Unit[] = [];
@@ -57,4 +58,58 @@ export function e17Units(outcomes: readonly any[], levels: readonly string[] = L
     units.push(u);
   }
   return { units, leftOut };
+}
+
+/** Q1 (pa34, owner-decided 2026-12-07: (a)): an escape is a shadow that asks for a revision where the unit's review did not (its verdict is not `revise`: a
+ *  failed or absent verdict flags nothing). The verdict level; no finding text is logged. (b) would read the shadow's findings. */
+export const escapeOf = (gate: Verdict, shadow: "approve" | "revise" | "none"): boolean => shadow === "revise" && gate !== "revise";
+/** pa34 spec §2: P > 0.9, strictly. */
+export const stops = (p: number): boolean => p > E17_RULE.threshold;
+
+const isShadow = (l: any): boolean => l?.event === "review" && l.role === "spot" && l.sample === "shadow" && isLine(l) && e17Of(l) !== undefined;
+const FAILED_ADVISORY = /^(.+)@([0-9a-f]{7,40})$/;
+const verdictOf = (v: unknown): Verdict => (v === "approve" || v === "revise" || v === "invalid" || v === "timeout" || v === "error" ? v : "none");
+
+/**
+ * PA4-2 (pa34 D16, M5): the shadows of E17 reviews joined to their units, in order: (1) `of` is a review id of a unit of the shadow's session; (2) the shadow's
+ * own session, branch and commit are a unit's key; (3) `of` is `<branch>@<commit>` (a failed advisory review with no attempt line): a unit made from the
+ * shadow (inert-like, its arm, no gate verdict); (4) unjoined. A shadow without an E17 arm is another unit's spot-check: ignored. Each unit then has its
+ * first shadow verdict (the first attempt that gave one), its gate verdict (the attempt `of` names) and its escape. Does not change its inputs.
+ */
+export function joinShadows(units: readonly E17Unit[], outcomes: readonly any[], levels: readonly string[] = LEVELS): { units: E17Unit[]; unjoined: number; joinDisagree: number; duplicates: number; otherArm: number } {
+  const out = units.map((u) => ({ ...u, shadows: [] as any[] })), byKey = new Map(out.map((u) => [u.key, u])), byId = new Map<string, E17Unit>();
+  for (const u of out) for (const id of u.ids) byId.set(`${u.sessionId}\0${id}`, u);
+  const r = { unjoined: 0, joinDisagree: 0, duplicates: 0, otherArm: 0 };
+  const shadows = outcomes.filter(isShadow).sort((a, b) => at(a) - at(b));
+  for (const s of shadows) {
+    const byOf = byId.get(`${str(s.sessionId)}\0${str(s.of)}`), byOwn = str(s.commit) ? byKey.get(reviewUnitKey(s)) : undefined;
+    if (byOf && byOwn && byOf !== byOwn) r.joinDisagree++;
+    let u = byOf ?? byOwn;
+    if (!u) {
+      const m = FAILED_ADVISORY.exec(str(s.of));
+      if (!m) { r.unjoined++; continue; }
+      const key = str(s.commit) ? reviewUnitKey(s) : reviewUnitKey({ sessionId: s.sessionId, branch: m[1], commit: m[2] });
+      u = byKey.get(key);
+      if (!u) {
+        const arm = e17Of(s)!;
+        if (!levels.includes(arm)) { r.otherArm++; continue; }
+        u = { ...emptyUnit(key, arm, "inert-like", { sessionId: s.sessionId, branch: str(s.commit) ? s.branch : m[1], commit: str(s.commit) ? s.commit : m[2] }), created: true };
+        byKey.set(key, u);
+        out.push(u);
+      }
+    }
+    u.shadows.push(s);
+  }
+  const groups = new Map<string, number>();
+  for (const s of shadows) if ((s.attempt ?? 1) === 1) groups.set(`${str(s.sessionId)}\0${str(s.of)}`, (groups.get(`${str(s.sessionId)}\0${str(s.of)}`) ?? 0) + 1);
+  r.duplicates = [...groups.values()].filter((n) => n >= 2).length;
+  for (const u of out) {
+    if (!u.shadows.length) continue;
+    const v = u.shadows.find((s) => s.outcome === "approve" || s.outcome === "revise");
+    u.shadowed = true;
+    u.shadow = v ? v.outcome : "none";
+    u.gate = verdictOf(u.outcomeOf[str(u.shadows[0].of)]);
+    u.escape = escapeOf(u.gate, u.shadow);
+  }
+  return { units: out, ...r };
 }

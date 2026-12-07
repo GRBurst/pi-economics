@@ -2,7 +2,7 @@
 // Lines are the router's (test/e17-kit.ts); the counts are chosen by hand.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { e17Units, stratumOf } from "../core/analyse/e17-harm.ts";
+import { e17Units, escapeOf, joinShadows, stratumOf } from "../core/analyse/e17-harm.ts";
 import { attempt, e17Lines, shadow, sha, type Ctx } from "./e17-kit.ts";
 import { MIN, T0 } from "./world.ts";
 
@@ -68,4 +68,76 @@ test("units: P4 — every gate line is in exactly one unit or counted (batched; 
   const ids = units.flatMap((u) => u.ids);
   assert.equal(new Set(ids).size, ids.length, "no line in two units");
   assert.deepEqual([units.length, gate.length, ids.length + leftOut.batched + leftOut.otherArm], [9, 11, 11]);
+});
+
+// ── PA4-2: shadows ──
+const adv = (o: Partial<Ctx> = {}): Ctx => ctx({ stratum: "inert-like", ...o });
+/** The units of `lines` with their shadows joined. */
+const joined = (lines: any[]) => { const u = e17Units(lines), j = joinShadows(u.units, lines); return { ...j, leftOut: u.leftOut }; };
+
+test("shadows: a shadow of an approving binding review joins its unit, g = approve; an escape is shadow revise where the gate did not revise (escapeOf)", () => {
+  const c = ctx(), g = attempt(c, T0), ok = shadow(c, T0 + MIN, g.taskId as string, { outcome: "approve" });
+  const [u] = joined([g, ok]).units;
+  assert.deepEqual([u.shadowed, u.gate, u.shadow, u.escape], [true, "approve", "approve", false]);
+  assert.equal(joined([g, shadow(c, T0 + MIN, g.taskId as string, { outcome: "revise" })]).units[0].escape, true);
+  assert.deepEqual([escapeOf("approve", "revise"), escapeOf("revise", "revise"), escapeOf("invalid", "revise"), escapeOf("none", "revise"), escapeOf("approve", "approve"), escapeOf("approve", "none")], [true, false, true, true, false, false]);
+});
+
+test("shadows: an advisory revise already flagged is no escape; an advisory approve, or a failed advisory review (no verdict), flags nothing", () => {
+  const c = adv(), flagged = attempt(c, T0, { outcome: "revise" });
+  assert.equal(joined([flagged, shadow(c, T0 + MIN, flagged.taskId as string, { outcome: "revise" })]).units[0].escape, false, "flagged by the advisory verdict");
+  const ok = attempt(adv({ branch: "lm/y" }), T0);
+  assert.equal(joined([ok, shadow(adv({ branch: "lm/y" }), T0 + MIN, ok.taskId as string, { outcome: "revise" })]).units[0].escape, true, "advisory approve");
+  const d = adv({ branch: "lm/z" }), a1 = attempt(d, T0, { outcome: "error" }), a2 = attempt(d, T0 + MIN, { outcome: "invalid", attempt: 2, fallback: "error" });
+  const u = joined([a1, a2, shadow(d, T0 + 2 * MIN, a2.taskId as string, { outcome: "revise" })]).units[0];
+  assert.deepEqual([u.gate, u.escape], ["invalid", true], "the gate verdict is the attempt `of` names (the last), not the first (error)");
+});
+
+test("shadows: of = <branch>@<commit> with no review line makes an inert-like unit from the shadow's own arms; it joins the unit of that key when there is one", () => {
+  const c = adv({ branch: "lm/q", commit: sha(9) }), s = shadow(c, T0, "lm/q@" + sha(9).slice(0, 12), { outcome: "revise" });
+  const { units, unjoined } = joined([s]);
+  assert.deepEqual([units.length, units[0].created, units[0].arm, units[0].stratum, units[0].gate, units[0].escape, unjoined], [1, true, "qwen", "inert-like", "none", true, 0]);
+  const g = attempt(c, T0 - MIN, { outcome: "invalid" }), again = joined([g, s]);
+  assert.deepEqual([again.units.length, again.units[0].created, again.units[0].gate], [1, false, "none"], "step 2: the shadow's own key names the existing unit; `of` is no id of it, so no gate verdict");
+});
+
+test("shadows: M5 — review ids are per session; a shadow whose of names no line joins by its own branch/commit; of and key naming different units are counted", () => {
+  const c1 = ctx({ sessionId: "s1", branch: "lm/a", commit: sha(1) }), c2 = ctx({ sessionId: "s2", branch: "lm/b", commit: sha(2) });
+  const g1 = attempt(c1, T0, { taskId: "rv-1a2b" }), g2 = attempt(c2, T0, { taskId: "rv-1a2b" });
+  const r = joined([g1, g2, shadow(c1, T0 + MIN, "rv-1a2b", { outcome: "revise" }), shadow(c2, T0 + MIN, "rv-1a2b", { outcome: "approve" })]);
+  assert.deepEqual(r.units.map((u) => [u.sessionId, u.shadow, u.escape]), [["s1", "revise", true], ["s2", "approve", false]], "each shadow joins its own session's unit");
+  const lost = joined([g1, shadow(c1, T0 + MIN, "rv-gone", { outcome: "approve" })]);
+  assert.deepEqual([lost.units[0].shadowed, lost.unjoined, lost.units[0].gate], [true, 0, "none"], "by key: the shadow carries the gate's branch and commit");
+  const other = joined([g1, g2, shadow(c2, T0 + MIN, "rv-1a2b", { outcome: "approve", sessionId: "s1", branch: "lm/b", commit: sha(2) })]);
+  assert.equal(other.joinDisagree, 0, "of is in s1 (unit a); the key (s1, lm/b, commit 2) is no unit: no disagreement");
+  const x = attempt(ctx({ sessionId: "s1", branch: "lm/x", commit: sha(3) }), T0, { taskId: "rv-ffff" });
+  const dis = joined([g1, x, shadow(ctx({ sessionId: "s1", branch: "lm/x", commit: sha(3) }), T0 + MIN, "rv-1a2b", { outcome: "approve" })]);
+  assert.deepEqual([dis.joinDisagree, dis.units.filter((u) => u.shadowed).map((u) => u.branch)], [1, ["lm/a"]], "step 1 wins: of names unit a, the key unit x");
+});
+
+test("shadows: an of that names no line, no key and is not <branch>@<commit> is unjoined and makes no unit", () => {
+  const c = ctx(), r = joined([attempt(c, T0), shadow(ctx({ branch: "lm/other", commit: sha(7) }), T0, "rv-nope", { outcome: "revise" })]);
+  assert.deepEqual([r.units.length, r.unjoined, r.units[0].shadowed], [1, 1, false]);
+});
+
+test("shadows: the first shadow attempt that gave a verdict is the unit's; a shadow with no verdict at all is shadowed without verdict", () => {
+  const c = ctx(), g = attempt(c, T0), id = g.taskId as string;
+  const r = joined([g, shadow(c, T0 + MIN, id, { outcome: "error" }), shadow(c, T0 + 2 * MIN, id, { outcome: "revise", attempt: 2 })]);
+  assert.deepEqual([r.units[0].shadow, r.units[0].escape], ["revise", true]);
+  const none = joined([g, shadow(c, T0 + MIN, id, { outcome: "error" }), shadow(c, T0 + 2 * MIN, id, { outcome: "timeout", attempt: 2 })]).units[0];
+  assert.deepEqual([none.shadowed, none.shadow, none.escape], [true, "none", false]);
+});
+
+test("shadows: two attempt-1 shadow lines for one of are a duplicate (the first by ts is used); attempts 1 and 2 are not", () => {
+  const c = ctx(), g = attempt(c, T0), id = g.taskId as string;
+  const dup = joined([g, shadow(c, T0 + 2 * MIN, id, { outcome: "revise" }), shadow(c, T0 + MIN, id, { outcome: "approve" })]);
+  assert.deepEqual([dup.duplicates, dup.units[0].shadow], [1, "approve"]);
+  assert.equal(joined([g, shadow(c, T0 + MIN, id, { outcome: "error" }), shadow(c, T0 + 2 * MIN, id, { outcome: "approve", attempt: 2 })]).duplicates, 0);
+});
+
+test("shadows: a shadow without an E17 arm (another unit's spot-check) is ignored: no join, not unjoined; P4 — every shadow is in a unit, unjoined or ignored", () => {
+  const c = ctx(), g = attempt(c, T0), id = g.taskId as string;
+  const lines = [g, shadow(c, T0 + MIN, id, { arms: ["E3=opus"] }), shadow(c, T0 + MIN, "rv-nope", { branch: "lm/n", commit: sha(5) }), shadow(c, T0 + 2 * MIN, id)];
+  const r = joined(lines);
+  assert.deepEqual([r.units[0].shadows.length, r.unjoined], [1, 1]);
 });
