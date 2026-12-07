@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LISTS } from "../core/contract.ts";
-import { lqueueOf, mqueueOf } from "../core/analyse/router-waits.ts";
+import { lqueueOf, mqueueOf, reconcileQuota, type QuotaMatch } from "../core/analyse/router-waits.ts";
+import { snapshots, treeOf } from "../core/analyse/router-sessions.ts";
 import { iso, T0 } from "./world.ts";
 
 const lq = (waitedMs: unknown, o: Record<string, unknown> = {}) =>
@@ -74,4 +75,85 @@ test("mqueue: P2 — the rows' turns plus the untimed lines are the period's mqu
 test("mqueue: only a line with rereview true is a re-review (a string or a missing field is not)", () => {
   const q = mqueueOf([mq(1, { rereview: "true" }), mq(2, { rereview: undefined }), mq(3, { rereview: 1 }), mq(4, { rereview: true })])!;
   assert.equal(q.rows[0].rereview, 1);
+});
+
+// ── PA3-3: the router's quota lines of source quota-wait against the meter's quota-wait lines ──
+const RESET = "2026-10-05T12:00:00.000Z", SEC = 1000;
+/** quota-wait's meter line (LOGS.md *Quota-wait lines*): `ts` is the event's. */
+const qm = (phase: string, sessionId: string, at: number, o: Record<string, unknown> = {}) =>
+  ({ v: 1, ts: iso(T0 + at), sessionId, kind: "quota-wait", phase, provider: "anthropic", window: "5h", resetAt: RESET, ...(phase === "end" && { waitedMs: 1000 }), ...o });
+/** The router's `quota` line of the same event: `ts` is its write time, `sessionId` the main's, `taskId` the waiter's name. */
+const qr = (kind: string, at: number, o: Record<string, unknown> = {}) =>
+  ({ v: 2, ts: iso(T0 + at), event: "quota", taskId: "main", provider: "anthropic", window: "5h", source: "quota-wait", kind, resetAt: RESET, sessionId: "s-main", ...(kind === "end" && { waitedMs: 1000 }), ...o });
+const sess = (id: string, profile: string) => ({ v: 2, ts: iso(T0 - 60_000), event: "session", taskId: id, profile, mainModel: "m", startSet: false, routerVersion: "0.8.0", arms: [] });
+const spawn = (name: string, sid: string, parent: string) => ({ v: 2, ts: iso(T0 - 30_000), event: "spawn", taskId: name, sessionId: sid, parentSessionId: parent });
+const recon = (meter: any[], router: any[], extra: any[] = []): QuotaMatch | undefined => {
+  const outcomes = [sess("s-main", "local-first"), sess("s-cloud", "cloud-first"), spawn("c1", "k1", "s-main"), ...extra, ...router];
+  return reconcileQuota(meter, outcomes, treeOf(meter, outcomes), snapshots(outcomes));
+};
+const row = (q: QuotaMatch | undefined, phase: string) => { const r = q!.rows.find((x) => x.phase === phase)!; return [r.meter, r.router, r.matched, r.meterOnlyLocalFirst, r.meterOnlyOther, r.routerOnly]; };
+
+test("quota: Δts 59 s and 60 s match, 61 s does not; a router line is used once", () => {
+  for (const [dt, want] of [[59 * SEC, 1], [60 * SEC, 1], [61 * SEC, 0], [-59 * SEC, 1], [-61 * SEC, 0]] as const) {
+    const q = recon([qm("start", "s-main", 0)], [qr("start", dt)]);
+    assert.deepEqual(row(q, "start"), [1, 1, want, 1 - want, 0, 1 - want], `Δts ${dt / SEC} s`);
+  }
+  assert.deepEqual(row(recon([qm("start", "s-main", 0), qm("start", "s-main", SEC)], [qr("start", 0)]), "start"), [2, 1, 1, 1, 0, 0], "one router line pairs one meter line");
+});
+
+test("quota: P3 — per phase matched + meter-only = meter lines, matched + router-only = router lines; three phases, always", () => {
+  const meter = [qm("start", "s-main", 0), qm("end", "s-main", 5 * SEC), qm("skip", "s-main", 9 * SEC, { window: "7d", resetAt: undefined }), qm("start", "s-cloud", 3 * SEC)];
+  const q = recon(meter, [qr("start", SEC), qr("end", 6 * SEC), qr("start", 30 * SEC, { provider: "other" })])!;
+  assert.deepEqual(q.rows.map((r) => r.phase), ["start", "end", "skip"]);
+  for (const r of q.rows) assert.deepEqual([r.matched + r.meterOnlyLocalFirst + r.meterOnlyOther, r.matched + r.routerOnly], [r.meter, r.router], r.phase);
+  assert.deepEqual(row(q, "start"), [2, 2, 1, 0, 1, 1], "the cloud-first session's line is meter-only, other sessions; the other provider's router line is router-only");
+  assert.deepEqual(row(q, "skip"), [1, 0, 0, 1, 0, 0], "a local-first session's skip with no router line");
+});
+
+test("quota: a match needs the same provider, window and phase; resetAt only when both lines carry one", () => {
+  assert.deepEqual(row(recon([qm("start", "s-main", 0)], [qr("start", 0, { window: "7d" })]), "start"), [1, 1, 0, 1, 0, 1], "window");
+  assert.deepEqual(row(recon([qm("start", "s-main", 0)], [qr("start", 0, { provider: "lm" })]), "start"), [1, 1, 0, 1, 0, 1], "provider");
+  assert.deepEqual(row(recon([qm("start", "s-main", 0)], [qr("start", 0, { resetAt: "2026-10-05T13:00:00.000Z" })]), "start"), [1, 1, 0, 1, 0, 1], "resetAt differs");
+  assert.deepEqual(row(recon([qm("start", "s-main", 0)], [qr("start", 0, { resetAt: undefined })]), "start"), [1, 1, 1, 0, 0, 0], "a router line without resetAt still matches");
+  assert.deepEqual(row(recon([qm("start", "s-main", 0, { window: undefined })], [qr("start", 0, { window: undefined })]), "start"), [1, 1, 1, 0, 0, 0], "both without a window");
+  const q = recon([qm("start", "s-main", 0)], [qr("end", 0)])!;
+  assert.deepEqual([row(q, "start"), row(q, "end")], [[1, 0, 0, 1, 0, 0], [0, 1, 0, 0, 0, 1]], "a router end is no match for a meter start");
+});
+
+test("quota: the router's line names the main session: another main session does not match; a child's meter line matches its main's router line (root via the tree)", () => {
+  assert.deepEqual(row(recon([qm("start", "s-main", 0)], [qr("start", 0, { sessionId: "s-other" })]), "start"), [1, 1, 0, 1, 0, 1], "another main session");
+  assert.deepEqual(row(recon([qm("start", "k1", 0, { parentSessionId: "s-main" })], [qr("start", SEC)]), "start"), [1, 1, 1, 0, 0, 0], "the child's line, the main's router line");
+  assert.deepEqual(row(recon([qm("start", "s-main", 0)], [qr("start", 0, { sessionId: undefined })]), "start"), [1, 1, 1, 0, 0, 0], "a router line without sessionId matches by provider and time");
+});
+
+test("quota: the router's threshold and fallback lines and its headers readings are in no row", () => {
+  const q = recon([], [qr("threshold", 0, { source: "headers", utilization: 0.9 }), qr("fallback", 0, { source: "headers", outcome: "deny" }), qr("start", 0, { source: "headers" }), qr("threshold", 0)])!;
+  assert.equal(q, undefined, "nothing but unrelated quota lines: no quota-wait line on either side");
+  const r = recon([qm("start", "s-main", 0)], [qr("fallback", 0), qr("start", 0, { source: "headers" })])!;
+  assert.deepEqual(row(r, "start"), [1, 0, 0, 1, 0, 0]);
+});
+
+test("quota: a meter-only line of a local-first session and one of another session are told apart (start profile of the root)", () => {
+  const q = recon([qm("start", "s-main", 0), qm("start", "k1", 0, { provider: "p1" }), qm("start", "s-cloud", 0, { provider: "p2" }), qm("start", "s-unknown", 0, { provider: "p3" })], [])!;
+  assert.deepEqual(row(q, "start"), [4, 0, 0, 2, 2, 0], "s-main and its child k1 are local-first; s-cloud and a session without a session line are not");
+});
+
+test("quota: matched ends whose waitedMs differ are counted with their summed difference; a matched end with equal times is not", () => {
+  const q = recon([qm("end", "s-main", 0, { waitedMs: 4_818_000 }), qm("end", "s-main", 10 * SEC, { waitedMs: 7 }, ), qm("end", "s-main", 20 * SEC, { waitedMs: undefined })],
+    [qr("end", 0, { waitedMs: 4_818_500 }), qr("end", 10 * SEC, { waitedMs: 7 }), qr("end", 20 * SEC, { waitedMs: 5 })])!;
+  assert.deepEqual(row(q, "end"), [3, 3, 3, 0, 0, 0]);
+  assert.deepEqual(q.waitedDiff, { n: 1, sumAbsMs: 500 }, "only pairs with a time on both sides");
+});
+
+test("quota: followers of one episode (the main and a child) pair each with its own router line, whatever the nearest timestamp (L3)", () => {
+  // the child's meter line is the earlier; the main's router line (taskId main) is written 0.5 s after it, the child's router line 4 s after
+  const meter = [qm("end", "k1", 0, { waitedMs: 1000, parentSessionId: "s-main" }), qm("end", "s-main", 3 * SEC, { waitedMs: 5000 })];
+  const router = [qr("end", 0.5 * SEC, { taskId: "main", waitedMs: 5000 }), qr("end", 4 * SEC, { taskId: "c1", waitedMs: 1000 })];
+  const q = recon(meter, router)!;
+  assert.deepEqual([row(q, "end"), q.waitedDiff], [[2, 2, 2, 0, 0, 0], { n: 0, sumAbsMs: 0 }], "a nearest-ts pairing would cross them: two differing waits");
+});
+
+test("quota: neither side has a quota-wait line — undefined", () => {
+  assert.equal(recon([], []), undefined);
+  assert.equal(recon([{ v: 3, ts: iso(T0), sessionId: "s-main", kind: "turn" }], []), undefined);
 });
