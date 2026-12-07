@@ -94,6 +94,26 @@ pi-setup that does not forward a moved `agentDir` leaves the components out of
 it). The components see the actor when `programs.piEconomics.extensions` has an entry
 `actor-subagents`; without one, `cacheLifecycle` and `experiments` warn.
 
+## Upgrading to 0.12.0
+
+Nothing is required; the schedule is opt-in. To run `pi-analyse` on a timer, set
+`programs.piEconomics.tokenMeter.analyse.schedule.enable = true` (needs `tokenMeter.enable` and Linux): a systemd user timer
+writes a report to `<agentDir>/reports` every Monday at 06:00 UTC (`onCalendar`, default `"Mon 06:00 UTC"`), covering everything up
+to yesterday (UTC) through `pi-analyse --until yesterday`. A user timer runs only while your user manager runs (you are logged in, or
+`loginctl enable-linger`); `Persistent` runs a missed run at the next start. `repos` and `extraArgs` (only `--since YYYY-MM-DD` and
+`--repo /absolute/path`) extend the command; `--apply` is never run by the timer.
+
+Every report now records its inputs: JSON `inputs` and a `## Inputs` section name each log and settings file with its size and
+SHA-256, each configured repository's HEAD and branch refs, and the token-meter version. With `--until`, the time-dependent judgements
+(the 7-day revert windows, E17's looks) are read as of the end of that day (`--until` was already capped for the revert windows in
+0.11.0; the report now also records that instant as `inputs.asOf`). Whole-log sections still count lines after that day, so a
+rerun gives the same report only on the same inputs (compare the manifests).
+
+In an interactive pi session (the terminal, or an RPC front-end such as pi-web) a new session start shows one warning line when the
+newest report holds an E17 STOP or PAUSE FOR OWNER REVIEW you have not been shown yet. Each finding is shown once; the findings shown are
+listed in `<agentDir>/reports/.notice-seen.json` (delete the file to see the line again). The notice shows even with metering switched off,
+sends no request and changes no setting.
+
 ## Upgrading to 0.11.0
 
 Nothing to configure; pair it with pi-task-router 0.8.1 or later (this repository's checks lock v0.8.1).
@@ -276,7 +296,7 @@ The task router is a package of its own,
 [pi-task-router](https://github.com/GRBurst/pi-task-router).
 
 ```sh
-pi install git:github.com/GRBurst/pi-economics@v0.11.0
+pi install git:github.com/GRBurst/pi-economics@v0.12.0
 ```
 
 Nix only: `bench`, the `piSettings` migration, the Home Manager options and
@@ -313,7 +333,7 @@ Use pi's object form of a `packages` entry in `~/.pi/agent/settings.json`, or
 <!-- checked: checks/pi-package/subset.json -->
 ```json
 {
-  "source": "git:github.com/GRBurst/pi-economics@v0.11.0",
+  "source": "git:github.com/GRBurst/pi-economics@v0.12.0",
   "extensions": [
     "packages/token-meter/index.ts",
     "packages/cache-lifecycle/index.ts"
