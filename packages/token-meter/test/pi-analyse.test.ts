@@ -297,3 +297,19 @@ test("inputs scalars (sched REP-5): version = token-meter's package.json, asOf =
   assert.equal(j.inputs.until, "2026-10-31");
   assert.deepEqual(Object.keys(j).slice(0, 2), ["generated", "inputs"], "pi-economics: key order");
 });
+
+test("inputs repos (sched REP-4 d): one entry per found repository, named by its settings index or --repo number; no path anywhere", () => {
+  const r = repo([["a.txt", "1\n"]]);
+  commit(r, "a.txt", "2\n");
+  const dir = agentDir(), out = join(dir, "r"), missing = join(scratch(), "missing");
+  mkdirSync(join(dir, "token-meter"));
+  writeFileSync(join(dir, "token-meter", "settings.json"), JSON.stringify({ repos: ["rel/x", r] }));
+  const res = run(["--agent-dir", dir, "--out", out, "--repo", missing]);
+  assert.equal(res.status, 0, res.stderr);
+  const text = reportOf(dir, out).json, repos = JSON.parse(text).inputs.repos;
+  assert.deepEqual(repos.map((x: any) => x.name), ["repos[1]"], "pi-economics: the entry names");
+  assert.equal(repos[0].repoId, repoIdOf(r));
+  assert.equal(repos[0].head, git(r, "rev-parse", "HEAD").trim(), "pi-economics: head");
+  assert.match(repos[0].refs, /^[0-9a-f]{64}$/);
+  assert.ok(!text.includes(r) && !text.includes(missing), "pi-economics: a repository path is in the report");
+});

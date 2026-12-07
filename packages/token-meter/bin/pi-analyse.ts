@@ -15,7 +15,7 @@ import { readState } from "../core/state-file.ts";
 import { check, renderProblems } from "../core/contract.ts";
 import { parseSettings } from "../core/settings.ts";
 import { byLogName, fileEntry, renderInputs, type InputFile } from "../core/analyse/inputs.ts";
-import { gitHistory } from "./repo-history.ts";
+import { gitHistory, repoState } from "./repo-history.ts";
 import { utcDayBefore } from "../core/analyse/inputs.ts";
 
 const USAGE = "usage: pi-analyse [--since YYYY-MM-DD] [--until YYYY-MM-DD|yesterday] [--agent-dir P] [--out DIR] [--repo P]... [--check] [--apply]\n";
@@ -115,7 +115,7 @@ const a = analyse(logs, period);
 const out = opt["--out"] ?? join(agentDir, "reports");
 mkdirSync(out, { recursive: true });
 const base = join(out, reportName(now));
-const inputs = { version: pkgVersion, since: period.since, until: period.until, asOf: logs.asOf!, files: hashes.sort(byLogName) }; // sched REP-3..5 (repos follow)
+const inputs = { version: pkgVersion, since: period.since, until: period.until, asOf: logs.asOf!, files: hashes.sort(byLogName), repos: repoPaths.flatMap((p, i) => (history?.missing.includes(i) ? [] : [{ name: repoNames[i], ...repoState(p) }])) }; // sched REP-3..5
 writeAtomic(`${base}.md`, renderAnalysis(a, now) + renderInputs(inputs as any));
 writeAtomic(`${base}.json`, JSON.stringify({ generated: now.toISOString(), inputs, ...a }, null, 2) + "\n");
 process.stdout.write(`${base}.md\n${base}.json\n$${a.cost.totalUsd.toFixed(2)} over ${a.cost.activeHours.toFixed(1)} active h; ${a.quality.problems.length} contract problem(s); kill switch: ${[...Object.keys(a.guards.kill), ...a.guards.perStratum.flatMap((s) => Object.keys(s.kill).map((k) => `${s.design}/${s.stratum}:${k}`))].join(", ") || "none"}\n${V2_SCOPE}\n`);
