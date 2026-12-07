@@ -40,7 +40,7 @@ export function routerArms(all: Logs, period: Period = {}, base: RouterBase = ro
       malformedSpawnArms: logs.outcomes.reduce((s, e) => s + (e?.event === "spawn" ? parseArms(e.arms).malformed : 0), 0) },
     switched: switchedOf(all.outcomes, new Set(units.map((u) => u.snap.id))),
     e0: e0(units, snaps),
-    e0v2: e0bSection(e0v2Units({ meter, outcomes: all.outcomes, period, snaps, tree, plans, rates, reverts: revertsOf(logs.outcomes, all.repos, all.asOf) }),
+    e0v2: e0bSection(e0v2Units({ meter, outcomes: all.outcomes, period, snaps, tree, plans, rates, reverts: revertsOf(logs.outcomes, all.repos, all.asOf, all.outcomes) }),
       availability(logs.outcomes), { B: 2000, seed: "E0b" }),
     factors: factorsSection(units, logs.outcomes),
     e1: e1(e1Requests(all.meter.filter(isRequestLine), period, plans, tree, snaps, all.e1SplitAt), all.e1SplitAt),
@@ -54,5 +54,5 @@ export function routerArms(all: Logs, period: Period = {}, base: RouterBase = ro
  */
 export function routerQualitySection(all: Logs, period: Period = {}, base: RouterBase = routerBase(all)): RouterQuality {
   const logs = inPeriod(all, period), { snaps } = base, links = linksOf(all.outcomes, base.tree);
-  return routerQuality(logs.outcomes, revertsOf(logs.outcomes, all.repos, all.asOf), snaps, links, all.outcomes);
+  return routerQuality(logs.outcomes, revertsOf(logs.outcomes, all.repos, all.asOf, all.outcomes), snaps, links, all.outcomes); // pa34 H2: the parent's merge may be outside the period
 }

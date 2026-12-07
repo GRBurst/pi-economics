@@ -1,4 +1,5 @@
 // Revert status of the router's `merged` lines (PA2-3), over a port that the bin implements with git (PA2-5).
+import { push } from "./logs.ts";
 export type Commit = { sha: string; committed: string; body: string };
 /** One checkout of a repository; every answer is undefined when git cannot give it. */
 export interface Clone {
@@ -46,15 +47,48 @@ function statusOf(m: any, history: RepoHistory | undefined, asOf: string | undef
   };
   const after = chosen.c.range(commit, `refs/heads/${target}`);
   if (after === undefined) return "unknown";
-  const candidates = after.filter((r) => { const at = Date.parse(r.committed); return at > t && at <= t + WINDOW_MS; });
+  // pa34 M6: the history is read as of the analysis instant: a commit dated after asOf is not seen (a past run, `--until`, is reproducible)
+  const asOfMs = asOf === undefined ? NaN : Date.parse(asOf), until = Number.isNaN(asOfMs) ? t + WINDOW_MS : Math.min(t + WINDOW_MS, asOfMs);
+  const candidates = after.filter((r) => { const at = Date.parse(r.committed); return at > t && at <= until; });
   if (candidates.some(reverts)) return "reverted";
   if (failed) return "unknown";
   return asOf !== undefined && Date.parse(asOf) >= t + WINDOW_MS ? "clean" : "pending";
 }
 
-/** One row per `merged` line. `asOf` absent: every open window is pending. */
-export function revertsOf(outcomes: readonly any[], history: RepoHistory | undefined, asOf: string | undefined): RevertRow[] {
-  return outcomes.filter((l) => l?.event === "merge" && l.outcome === "merged").map((l) => ({
-    id: `${str(l.taskId)}@${l.ts}`, branch: str(l.taskId), repo: str(l.repo), repoId: str(l.repoId), ts: l.ts, status: statusOf(l, history, asOf),
+// pa34 H2 (TREE-7 d): a node's merge targets its parent node's branch, which the router deletes once the parent has merged up
+// (worktrees.removeAfterMerge): git cannot be asked about it. The merge is checked on the branch the chain of `merged` lines ends on.
+const MAX_HOPS = 16;
+type MergeIndex = Map<string, any[]>;
+const isMerged = (l: any): boolean => l?.event === "merge" && l.outcome === "merged";
+const byMerge = (a: any, b: any): number => Date.parse(a.ts) - Date.parse(b.ts) || (str(a.target) < str(b.target) ? -1 : str(a.target) > str(b.target) ? 1 : 0);
+/** The `merged` lines by (repoId, branch), earliest first: the parent's own merge is found by its branch (`taskId`). */
+function mergeIndex(merges: readonly any[]): MergeIndex {
+  const by: MergeIndex = new Map();
+  for (const l of merges) if (isMerged(l) && str(l.repoId) !== "" && str(l.taskId) !== "") push(by, `${str(l.repoId)}\0${str(l.taskId)}`, l);
+  for (const ls of by.values()) ls.sort(byMerge);
+  return by;
+}
+function walk(by: MergeIndex, m: any): string {
+  const taken = new Set<any>([m]);
+  let cur = m;
+  for (let hop = 0; hop < MAX_HOPS; hop++) {
+    const t = Date.parse(cur.ts), s = str(cur.sessionId);
+    const next = (by.get(`${str(cur.repoId)}\0${str(cur.target)}`) ?? []).find((p) => !taken.has(p) && Date.parse(p.ts) >= t && (s === "" || str(p.sessionId) === "" || str(p.sessionId) === s));
+    if (!next) break;
+    taken.add(next);
+    cur = next;
+  }
+  return str(cur.target);
+}
+/** The branch a `merged` line finally lands on (spec §2 *final target*): the target, then the target of the parent's own `merged` line (same repoId, same
+ *  session when both name one, not before the current line), and so on; at most 16 hops, a line taken once. The main branch has no `merged` line of its own. */
+export const finalTarget = (m: any, merges: readonly any[]): string => walk(mergeIndex(merges), m);
+
+/** One row per `merged` line. `asOf` absent: every open window is pending. `chain`: the lines the final target is looked up in (default `outcomes`: a caller
+ *  that passes a period's lines passes the whole log here, the parent's merge may be outside the period); git is asked about the final target. */
+export function revertsOf(outcomes: readonly any[], history: RepoHistory | undefined, asOf: string | undefined, chain: readonly any[] = outcomes): RevertRow[] {
+  const by = mergeIndex(chain);
+  return outcomes.filter(isMerged).map((l) => ({
+    id: `${str(l.taskId)}@${l.ts}`, branch: str(l.taskId), repo: str(l.repo), repoId: str(l.repoId), ts: l.ts, status: statusOf({ ...l, target: walk(by, l) }, history, asOf),
   }));
 }

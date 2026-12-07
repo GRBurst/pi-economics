@@ -1,7 +1,7 @@
 // PA2-3: the revert status of every `merged` line, over a fake RepoHistory (the git port is tested in repo-history.test.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { revertsOf, WINDOW_MS, type Clone, type Commit, type RepoHistory } from "../core/analyse/reverts.ts";
+import { finalTarget, revertsOf, WINDOW_MS, type Clone, type Commit, type RepoHistory } from "../core/analyse/reverts.ts";
 import { iso, T0 } from "./world.ts";
 
 const DAY = 86_400_000, BASE = "b0b0b0b", HEAD = "c1c1c1c", C1 = "c1c1c1c1c1c1", C0 = "a0a0a0a0a0a0";
@@ -113,4 +113,45 @@ test("status: unknown — git fails inside the chosen clone (the commits after t
   assert.deepEqual(statusOf(merged(), history(clone({ ...known, after, rangeFails: true })), asOfAfter), ["unknown"], "the range's inverse id fails");
   const both = [plain("e1e1e1e1e1e1", atDay(1)), revert(C1, atDay(2))];
   assert.deepEqual(statusOf(merged(), history(clone({ ...known, after: both, patch: { "e1e1e1e1e1e1+": undefined } })), asOfAfter), ["reverted"], "a revert found is final");
+});
+
+// ── pa34 H2 (T3c): a node's merge targets its parent node's branch, which the router deletes after the parent merges up (removeAfterMerge) ──
+// The check follows the `merged` lines to the branch the chain ends on (the main branch), where the leaf's commits and a revert are.
+
+const leaf = merged({ taskId: "lm/p.a", target: "lm/p", sessionId: "s1" });
+const parentLine = (o: Record<string, unknown> = {}) => merged({ taskId: "lm/p", target: "main", sessionId: "s1", ts: iso(T0 + DAY / 2), base: "e0e0e0e", commit: "e1e1e1e", ...o });
+/** The parent's branch is gone (the router deleted it): only `main` answers. */
+const goneClone = (f: Facts): Clone => ({ ...clone(f), onBranch: (_s, target) => (target === "main" ? f.onBranch : undefined) });
+const withRevert = history(goneClone({ ...known, after: [revert(C1, atDay(2))] }));
+
+test("final target: a leaf merged into its parent's branch is checked on main once the parent's line says it merged up (without the chain: not on target)", () => {
+  assert.deepEqual(revertsOf([leaf], withRevert, asOfAfter, [leaf, parentLine()]).map((r) => r.status), ["reverted"], "the parent's line is only in the chain");
+  assert.deepEqual(revertsOf([leaf, parentLine()], withRevert, asOfAfter).map((r) => r.status), ["reverted", "commits unknown"], "the default chain is the lines given (the parent's own range is unknown to the fake)");
+  assert.deepEqual(statusOf(leaf, withRevert, asOfAfter), ["not on target"], "no parent line: the deleted branch cannot be asked");
+});
+
+test("final target: a parent line of another session or repository, or before the leaf's merge, is not followed", () => {
+  for (const [what, p] of [["session", { sessionId: "s2" }], ["repository", { repoId: "other" }], ["earlier", { ts: iso(T0 - DAY) }]] as const)
+    assert.deepEqual(revertsOf([leaf], withRevert, asOfAfter, [leaf, parentLine(p)]).map((r) => r.status), ["not on target"], what);
+  const bare = { ...leaf, sessionId: undefined };
+  assert.deepEqual(revertsOf([bare], withRevert, asOfAfter, [bare, parentLine()]).map((r) => r.status), ["reverted"], "the sessions are compared only when both lines name one");
+});
+
+test("final target: the chain ends (P12) — 40 hops, a cycle, any order of the lines", () => {
+  const link = (k: number) => merged({ taskId: `n${k}`, target: `n${k + 1}`, ts: iso(T0 + k * 1000) });
+  const chain = Array.from({ length: 41 }, (_, k) => link(k));
+  assert.equal(finalTarget(chain[0], chain), "n17", "16 hops, then the target of the last line reached");
+  assert.equal(finalTarget(chain[0], [...chain].reverse()), "n17", "the order of the lines is irrelevant");
+  assert.equal(finalTarget(chain[30], chain), "n41", "a short chain ends at its top: the target of the last line");
+  const a = merged({ taskId: "a", target: "b", ts: iso(T0) }), b = merged({ taskId: "b", target: "a", ts: iso(T0) });
+  assert.equal(finalTarget(a, [a, b]), "a", "a cycle at one instant: a visited line is not taken twice");
+  assert.equal(finalTarget(merged({ target: "main" }), []), "main", "no merged line of the target: the target itself");
+});
+
+test("as of: a revert committed after the analysis instant is not seen (pa34 M6: a past run is reproducible)", () => {
+  const h = history(clone({ ...known, after: [revert(C1, atDay(5))] }));
+  assert.deepEqual(statusOf(merged(), h, iso(atDay(3))), ["pending"], "committed after asOf: not seen, the window is still open");
+  assert.deepEqual(statusOf(merged(), h, iso(atDay(5))), ["reverted"], "exactly at asOf: seen");
+  assert.deepEqual(statusOf(merged(), h, iso(atDay(8))), ["reverted"]);
+  assert.deepEqual(statusOf(merged(), history(clone({ ...known, after: [revert(C1, atDay(2))] })), iso(atDay(3))), ["reverted"], "before asOf: seen");
 });

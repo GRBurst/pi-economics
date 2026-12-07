@@ -204,3 +204,13 @@ test("routerArms.e0v2 (review M2): `since` cuts units by their first E0b line, n
   assert.deepEqual(gate({}), { met: false, cloudOnly: 1, asUsed: 2 }, "pi-economics: the whole log: chains a, b, c");
   assert.deepEqual(gate(period), { met: false, cloudOnly: 0, asUsed: 1 }, "pi-economics: since: only c, whose first E0b line is in the period");
 });
+
+// pa34 H2 (T3c): Router quality's revert check follows a leaf's merge into its parent's branch up to main; the parent's line may be outside the period.
+test("routerQuality: a leaf merged into its parent node's branch (deleted since) is checked on the branch the parent merged into, though the parent's line is after the period", () => {
+  const day = 86_400_000, all = qualityLogs();
+  const gone: RepoHistory = { has: history.has, clones: () => history.clones("rid").map((c): Clone => ({ ...c, onBranch: (_s, target) => (target === "main" ? true : undefined) })) };
+  const lines = [...all.outcomes, mg("lm/p.a", 54, { sessionId: "au1", target: "lm/p" }), { ...mg("lm/p", 0, { sessionId: "au1", base: "e0e0e0e", commit: "e1e1e1e" }), ts: iso(T0 + 2 * day) }];
+  const q = analyse({ ...all, outcomes: lines, repos: gone }, { since: "2026-10-05", until: "2026-10-05" }).routerQuality.reverts;
+  assert.equal(q.notMeasurable["not on target"], 0, "the leaf is on main");
+  assert.deepEqual(q.byRepo.map((r) => [r.merged, r.reverted]), [[3, 2]], "a and the leaf are reverted; b has no commit");
+});
