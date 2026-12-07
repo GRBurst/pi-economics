@@ -1,5 +1,6 @@
 // The git port of the revert analysis (PA2-5): read-only git commands, run with a scrubbed environment.
 import { realpathSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { type Clone, type Commit, type RepoHistory } from "../core/analyse/reverts.ts";
 import { push } from "../core/analyse/logs.ts";
@@ -79,4 +80,17 @@ export function gitHistory(paths: readonly string[], run: Git = git): RepoHistor
     else push(byId, id, cloneOf(p, run));
   });
   return { has: (id) => byId.has(id), clones: (id) => byId.get(id) ?? [], missing };
+}
+
+/** sched REP-4: the repository's identity for the manifest: repoId, HEAD (the commit HEAD names, whatever branch) and a digest of the local
+ * branches (`refs`, moves when a branch moves). {} unless `path` is a repository root (repoIdOf). */
+export function repoState(path: string, run: Git = git): { repoId?: string; head?: string; refs?: string } {
+  const repoId = repoIdOf(path, run);
+  if (repoId === undefined) return {};
+  const out: { repoId?: string; head?: string; refs?: string } = { repoId };
+  const h = run(path, ["rev-parse", "--verify", "HEAD"]).stdout.trim();
+  if (FULL_SHA.test(h)) out.head = h;
+  const f = run(path, ["for-each-ref", "--format=%(objectname) %(refname)", "refs/heads"]);
+  if (f.status === 0) out.refs = createHash("sha256").update(f.stdout).digest("hex");
+  return out;
 }

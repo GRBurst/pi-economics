@@ -3,7 +3,7 @@ import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { git as realGit, gitArgv, gitEnv, gitHistory, repoIdOf, type Git } from "../bin/repo-history.ts";
+import { git as realGit, gitArgv, gitEnv, gitHistory, repoIdOf, repoState, type Git } from "../bin/repo-history.ts";
 import { cleanup, commit, fakeGpg, git, repo, scratch, signedCommit } from "./git-kit.ts";
 
 after(cleanup);
@@ -174,4 +174,23 @@ test("end to end: a merged branch reverted on main by `git revert` of its commit
     const asOf = new Date(Date.parse(ts) + 8 * 86_400_000).toISOString();
     assert.deepEqual(revertsOf([line], gitHistory([d]), asOf).map((r) => r.status), [want], how);
   }
+});
+
+test("repoState (sched REP-4 a–c): HEAD of the checkout (not main), refs moved by a branch move, {} for a plain directory", () => {
+  const r = repo();
+  const c1 = git(r, "rev-parse", "HEAD").trim();
+  git(r, "checkout", "-q", "-b", "b");
+  const c2 = commit(r, "a.txt", "2\n");
+  const refsBefore = repoState(r).refs;
+  assert.equal(repoState(r).head, git(r, "rev-parse", "HEAD").trim(), "pi-economics: head is not HEAD's commit");
+  assert.equal(repoState(r).head, c2);
+  assert.notEqual(repoState(r).head, git(r, "rev-parse", "main").trim(), "pi-economics: head taken from main");
+  git(r, "update-ref", "refs/heads/main", c2);
+  const after = repoState(r);
+  assert.notEqual(after.refs, refsBefore, "pi-economics: moving main did not change refs");
+  assert.equal(after.head, c2, "pi-economics: moving main changed head");
+  assert.match(after.refs!, /^[0-9a-f]{64}$/);
+  assert.notEqual(c1, c2);
+  const plain = scratch();
+  assert.deepEqual(repoState(plain), {}, "pi-economics: a plain directory has state");
 });
