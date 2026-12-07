@@ -725,6 +725,19 @@ test("compaction: an extension's summary has an unknown model; no usage → no l
   assert.equal(ls[2].durationMs, 700);
 });
 
+test("compaction of a hooked child: its summary request fires the provider hooks, so the compaction line takes that response (status, quota) and no warming line is left behind", () => {
+  const { f, lines } = setup();
+  const ctx = fakeCtx("s1", { model: { provider: "anthropic", id: "opus" } });
+  f.fire("before_provider_request", {}, ctx); // the summary request (no context hook: no turn send)
+  f.fire("after_provider_response", respQ("0.31"), ctx); // its response, not streamed
+  f.fire("session_compact", compactEvent(), ctx);
+  f.fire("agent_settled", {}, ctx);
+  const ls = lines();
+  assert.deepEqual(ls.map((l) => l.kind), ["compaction"], "pi-economics: a hooked child's summary writes one compaction line and no warming line");
+  assert.equal(ls[0].status, 200);
+  assert.equal(ls[0].q5h, 31, "pi-economics: the compaction line carries the summary response's quota headers");
+});
+
 // --- M3b: systemHash (M2a review carry-over: the `prefix` cause of a cache miss) ---
 test("systemHash: a turn line carries the hash of its last context_with_system; none without one; warming lines never", () => {
   const { f, clock, lines } = setup();
