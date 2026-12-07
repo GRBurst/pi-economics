@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { fileEntry, utcDayBefore } from "../core/analyse/inputs.ts";
+import { fileEntry, renderInputs, utcDayBefore, type Inputs } from "../core/analyse/inputs.ts";
 
 test("utcDayBefore: the UTC day before the instant's UTC day (sched REP-1 a)", () => {
   assert.equal(utcDayBefore(new Date("2027-01-01T00:00:00Z")), "2026-12-31");
@@ -26,4 +26,37 @@ test("fileEntry: bytes are the buffer's length and the sha256 of the very buffer
   const e = fileEntry("meter", "2026-10.jsonl", buf);
   assert.deepEqual(e, { log: "meter", name: "2026-10.jsonl", bytes: 6, sha256: createHash("sha256").update(buf).digest("hex") });
   assert.match(e.sha256, /^[0-9a-f]{64}$/);
+});
+
+test("renderInputs: the exact lines of spec §3 (sched REP-6), files in the order given", () => {
+  const inputs: Inputs = {
+    version: "0.12.0",
+    since: "2026-10-01",
+    until: "2026-10-31",
+    asOf: "2026-10-31T23:59:59.999Z",
+    files: [
+      { log: "meter", name: "2026-10.jsonl", bytes: 1234, sha256: "a".repeat(64) },
+      { log: "settings", name: "token-meter/settings.json", bytes: 2, sha256: "b".repeat(64) },
+    ],
+    repos: [{ name: "repos[0]", repoId: "abc123def456", head: "c".repeat(40), refs: "d".repeat(64) }, { name: "--repo #1" }],
+  };
+  assert.equal(
+    renderInputs(inputs),
+    [
+      "",
+      "## Inputs",
+      "",
+      "as of 2026-10-31T23:59:59.999Z (since 2026-10-01, until 2026-10-31); token-meter 0.12.0",
+      "| log | file | bytes | sha256 |",
+      "| meter | 2026-10.jsonl | 1234 | " + "a".repeat(64) + " |",
+      "| settings | token-meter/settings.json | 2 | " + "b".repeat(64) + " |",
+      "repositories: repos[0] abc123def456 HEAD " + "c".repeat(12) + " refs " + "d".repeat(12) + ", --repo #1 ? HEAD ? refs ?",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("renderInputs: `the first line` and `none` when unset, `repositories: none` without repos", () => {
+  const text = renderInputs({ version: "0.12.0", asOf: "2026-10-31T23:59:59.999Z", files: [], repos: [] });
+  assert.equal(text, "\n## Inputs\n\nas of 2026-10-31T23:59:59.999Z (since the first line, until none); token-meter 0.12.0\n| log | file | bytes | sha256 |\nrepositories: none\n");
 });
