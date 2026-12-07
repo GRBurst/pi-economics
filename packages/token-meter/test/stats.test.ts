@@ -1,7 +1,7 @@
 // PA1-8, PA1-9 and M3–M7, M10 (spec §5): the statistics of the router sections, closed-form values and limit properties.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { binomTest, deff, icc, linMeans, mTilde, nCost, newcombe, nProp, pooledSd, quantile, sd, shareTest, wilson } from "../core/stats.ts";
+import { binomTest, deff, icc, linFit, linMeans, mTilde, nCost, newcombe, nProp, pooledSd, quantile, sd, shareTest, wilson } from "../core/stats.ts";
 
 const near = (a: number, b: number, eps = 1e-3) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`);
 
@@ -83,6 +83,8 @@ test("linMeans: per-arm OLS on covariates centred at the pooled mean; the interc
   assert.deepEqual(linMeans(y, x.map(() => []), arm), [4, 13.5], "no covariate: the arm means");
   const [c0, c1] = linMeans(y, x.map((v, i) => [v, arm[i] ? 1 : 0]), arm); // a column constant within each arm: dropped there, never NaN
   assert.ok(Number.isFinite(c0) && Number.isFinite(c1), `${c0}, ${c1}`);
+  const full = linFit(y, x.map((v) => [v]), arm), deficient = linFit(y, x.map((v, i) => [v, arm[i] ? 1 : 0]), arm);
+  assert.deepEqual([full.means, full.dropped, deficient.dropped], [[m0, m1], 0, 2], "pi-economics: linFit reports the columns an arm's fit dropped (one per arm here)");
 });
 
 test("newcombe: the hybrid score interval of a difference of proportions (Newcombe 1998, method 10)", () => {

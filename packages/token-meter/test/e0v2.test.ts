@@ -147,6 +147,19 @@ const unadjustedGeometric = (us: E0v2Unit[]): number => {
   return g("as-used") / g("cloud-only");
 };
 
+test("estimate: a covariate absent from an arm cannot be adjusted for: the Lin ratios fall back to the unadjusted ones, with a warning", () => {
+  // kind b has 6 as-used units and none cloud-only: pooled into `other`, a column that is all 0 in the cloud-only arm
+  const us = [...many(0, 10, "as-used", "a", 2), ...many(100, 6, "as-used", "b", 8), ...many(200, 16, "cloud-only", "a", 1)];
+  const r = e0v2(us, O);
+  assert.deepEqual(r.perUnit.model, ["kind (other)", "ln(1+estTokens)"]);
+  assert.equal(r.perUnit.adjusted.est, r.perUnit.unadjusted.est, "pi-economics: no partial adjustment: the unadjusted ratio");
+  assert.equal(r.perUnit.adjusted.est, 4.25);
+  assert.equal(r.geometric.est, unadjustedGeometric(us), "pi-economics: the geometric ratio falls back too");
+  assert.ok(r.warnings.some((w) => w.startsWith("rank-deficient design (a covariate is absent from an arm): the Lin-adjusted $/unit and geometric ratios are the unadjusted ones")), `pi-economics: ${r.warnings.join(" | ")}`);
+  const ok = e0v2([...us, ...many(300, 6, "cloud-only", "b", 3)], O);
+  assert.ok(!ok.warnings.some((w) => w.includes("rank-deficient")), "pi-economics: both arms hold kind b: adjusted, no warning");
+});
+
 test("estimate: the geometric ratio leaves out units that cost 0 (ln 0) and says how many per arm; the other ratios keep them", () => {
   const us = [...many(0, 20, "as-used", "implement", 1, { estTokens: 1000 }), ...many(100, 10, "cloud-only", "implement", 1, { estTokens: 1000 }),
     ...many(200, 10, "cloud-only", "implement", 0, { estTokens: 1000, refused: true, accepted: false, judged: false, verdict: "refused" })]; // a refused chain without a retry costs $0

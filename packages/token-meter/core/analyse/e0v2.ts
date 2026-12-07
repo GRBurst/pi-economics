@@ -6,7 +6,7 @@ import { type RevertRow } from "./reverts.ts";
 import { parseArms, type Snapshots, type Tree } from "./router-sessions.ts";
 import { type Dollars } from "./router-arms.ts";
 import { costOf } from "./router-units.ts";
-import { binomTest, linMeans, mulberry32, newcombe, quantile } from "../stats.ts";
+import { binomTest, linFit, linMeans, mulberry32, newcombe, quantile } from "../stats.ts";
 
 export type E0bArm = "as-used" | "cloud-only";
 export const E0B_ARMS: readonly E0bArm[] = ["cloud-only", "as-used"];
@@ -187,19 +187,29 @@ function design(units: readonly E0v2Unit[]): { model: string[]; x: number[][] } 
   return { model: parts.flatMap((p) => (p.label ? [p.label] : [])), x: units.map((_, i) => parts.flatMap((p) => p.cols[i])) };
 }
 
+/** Lin's adjusted means; the arms' plain means when a column of the design is absent from an arm (D110: rank-deficient, not adjusted partially). */
+function adjust(y: number[], x: number[][], arm: number[]): { means: [number, number]; fellBack: boolean } {
+  const f = linFit(y, x, arm);
+  return f.dropped ? { means: linMeans(y, x.map(() => []), arm), fellBack: true } : { means: f.means, fellBack: false };
+}
+
 /**
- * The point estimates of one sample of units (NaN when an arm is empty or a denominator 0). The geometric ratio is the same model on ln cost
- * (D110), over the units that cost > 0: ln 0 is undefined, and any floor would decide the ratio (the zero-cost units are counted beside it).
+ * The point estimates of one sample of units (NaN when an arm is empty or a denominator 0); `fellBack` names the Lin ratios that fell back to
+ * the unadjusted mean. The geometric ratio is the same model on ln cost (D110), over the units that cost > 0: ln 0 is undefined, and any
+ * floor would decide the ratio (the zero-cost units are counted beside it).
  */
-function points(units: readonly E0v2Unit[]) {
+function fits(units: readonly E0v2Unit[]) {
   const A = units.filter((u) => u.arm === "as-used"), C = units.filter((u) => u.arm === "cloud-only"), cost = (us: E0v2Unit[]) => us.map((u) => u.cost);
   const both = A.length > 0 && C.length > 0, arm = units.map(armIdx), x = both ? design(units).x : [];
-  const [c, a] = both ? linMeans(cost(units), x, arm) : [NaN, NaN];
-  const pos = units.map((_, i) => i).filter((i) => units[i].cost > 0), [gc, ga] = pos.some((i) => arm[i] === 0) && pos.some((i) => arm[i] === 1)
-    ? linMeans(pos.map((i) => Math.log(units[i].cost)), pos.map((i) => x[i]), pos.map((i) => arm[i])) : [NaN, NaN];
+  const lin = both ? adjust(cost(units), x, arm) : { means: [NaN, NaN] as [number, number], fellBack: false };
+  const pos = units.map((_, i) => i).filter((i) => units[i].cost > 0);
+  const geo = pos.some((i) => arm[i] === 0) && pos.some((i) => arm[i] === 1)
+    ? adjust(pos.map((i) => Math.log(units[i].cost)), pos.map((i) => x[i]), pos.map((i) => arm[i])) : { means: [NaN, NaN] as [number, number], fellBack: false };
   const perAcc = (us: E0v2Unit[]) => cost(us).reduce((s, x) => s + x, 0) / us.filter((u) => u.accepted).length;
-  return { adjusted: a / c, unadjusted: avg(cost(A)) / avg(cost(C)), perAccepted: perAcc(A) / perAcc(C), geometric: Math.exp(ga - gc) };
+  return { adjusted: lin.means[1] / lin.means[0], unadjusted: avg(cost(A)) / avg(cost(C)), perAccepted: perAcc(A) / perAcc(C), geometric: Math.exp(geo.means[1] - geo.means[0]),
+    fellBack: { adjusted: lin.fellBack, geometric: geo.fellBack } };
 }
+const points = (units: readonly E0v2Unit[]) => { const { fellBack, ...p } = fits(units); return p; };
 
 const BINARY = ["accepted", "escalated", "revised", "refused"] as const;
 export type Binary = (typeof BINARY)[number];
@@ -239,7 +249,9 @@ export function e0v2(units: readonly E0v2Unit[], o: { B: number; seed: string })
   const cl = boot([...bySession.values()], o.B, o.seed), un = few ? boot(units.map((u) => [u]), o.B, o.seed) : undefined;
   const ratio = (k: "adjusted" | "unadjusted" | "perAccepted" | "geometric"): Ratio => ({ est: p[k], ci: cl[k], ...(un ? { ciUnit: un[k] } : {}) });
   const n = (arm: E0bArm, b?: Binary) => units.filter((u) => u.arm === arm && (b === undefined || u[b])).length;
+  const fell = fits(units).fellBack, fellNames = [...(fell.adjusted ? ["$/unit"] : []), ...(fell.geometric ? ["geometric"] : [])];
   const warnings = [
+    ...(fellNames.length ? [`rank-deficient design (a covariate is absent from an arm): the Lin-adjusted ${fellNames.join(" and ")} ratios are the unadjusted ones`] : []),
     ...(few ? [`${G} main sessions (< ${MIN_CLUSTERS}): the session-clustered CIs are unreliable; the unit-level CIs beside them ignore the clustering`] : []),
     ...(Math.min(n("as-used"), n("cloud-only")) < DESCRIPTIVE ? [`fewer than ${DESCRIPTIVE} units per arm: the binary differences are descriptive`] : []),
   ];

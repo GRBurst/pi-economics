@@ -1115,7 +1115,9 @@ inferred for older logs.
   equally over the units open at it (a model, secondary). Covariates are the first line's `kind`, `estTokens`, `importance`,
   `ability`, `planned` (never `level`: it follows the arm). **Estimates** per `cloudOnlyShare` block (the share on the unit's main
   `session` line): as-used ÷ cloud-only of mean $/unit, Lin-adjusted on `kind` (kinds below 5 units in an arm pooled into `other`)
-  and ln(1 + `estTokens`), plus `importance` and `planned` from 100 units per arm, the unadjusted ratio beside it; $/accepted unit
+  and ln(1 + `estTokens`), plus `importance` and `planned` from 100 units per arm, the unadjusted ratio beside it (a covariate absent
+  from an arm, e.g. an `other` kind in one arm only, cannot be adjusted for: the Lin ratios are then the unadjusted ones, with a
+  `rank-deficient design` warning); $/accepted unit
   as a ratio of sums; the ratio of geometric means (the same model on ln cost, over the units that cost > 0: ln 0 is undefined and any
   floor would decide the ratio, so the units at $0, a refused chain without a retry for one, are counted beside it,
   `geometric mean leaves out units that cost 0`); 95% CIs by a bootstrap over main sessions (2000 draws), G and m̄ printed, below 20

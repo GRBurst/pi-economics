@@ -167,37 +167,45 @@ export function shareTest(blocks: Array<[number, number]>, B = 2000, seed = 1): 
 
 /**
  * Least squares β of y on the columns of X (normal equations, Gauss–Jordan with partial pivoting). A column that adds nothing (a pivot
- * below 1e-10 of the column's scale: constant after centring, or collinear) gets β = 0, so a rank-deficient design never yields NaN.
+ * below 1e-10 of the column's scale: constant after centring, or collinear) gets β = 0, so a rank-deficient design never yields NaN;
+ * `dropped` counts them.
  */
-export function ols(X: number[][], y: number[]): number[] {
+export function olsFit(X: number[][], y: number[]): { beta: number[]; dropped: number } {
   const p = X[0]?.length ?? 0;
   const A = Array.from({ length: p }, (_, j) => [...Array.from({ length: p }, (_, k) => X.reduce((s, r) => s + r[j] * r[k], 0)), X.reduce((s, r, i) => s + r[j] * y[i], 0)]);
   const beta = Array<number>(p).fill(0), used = Array<boolean>(p).fill(false);
+  let dropped = 0;
   for (let c = 0; c < p; c++) {
     let r = -1;
     for (let i = 0; i < p; i++) if (!used[i] && (r < 0 || Math.abs(A[i][c]) > Math.abs(A[r][c]))) r = i;
-    if (r < 0 || Math.abs(A[r][c]) <= 1e-10 * Math.max(1, A[c][c])) continue;
+    if (r < 0 || Math.abs(A[r][c]) <= 1e-10 * Math.max(1, A[c][c])) { dropped++; continue; }
     used[r] = true;
     for (let i = 0; i < p; i++) if (i !== r && A[i][c] !== 0) { const f = A[i][c] / A[r][c]; for (let k = c; k <= p; k++) A[i][k] -= f * A[r][k]; }
     A[r].push(c); // the row solves column c
   }
   for (const row of A) if (row.length > p + 1) beta[row[p + 1]] = row[p] / row[row[p + 1]];
-  return beta;
+  return { beta, dropped };
 }
+export const ols = (X: number[][], y: number[]): number[] => olsFit(X, y).beta;
 
 /**
  * Lin's (2013) regression adjustment of two arms' means: per arm, OLS of y on an intercept and the covariates centred at their pooled mean
- * (an arm-by-covariate interaction); the intercepts are the adjusted means [arm 0, arm 1]. Without covariates: the arm means.
+ * (an arm-by-covariate interaction); the intercepts are the adjusted means [arm 0, arm 1]. Without covariates: the arm means. `dropped`: the
+ * columns an arm's fit could not use (both arms), 0 for a full-rank design.
  */
-export function linMeans(y: number[], x: number[][], arm: number[]): [number, number] {
+export function linFit(y: number[], x: number[][], arm: number[]): { means: [number, number]; dropped: number } {
   const p = x[0]?.length ?? 0, xbar = Array.from({ length: p }, (_, j) => mean(x.map((r) => r[j])));
+  let dropped = 0;
   const fit = (a: number): number => {
     const idx = y.map((_, i) => i).filter((i) => arm[i] === a);
     if (!idx.length) return NaN;
-    return ols(idx.map((i) => [1, ...x[i].map((v, j) => v - xbar[j])]), idx.map((i) => y[i]))[0];
+    const f = olsFit(idx.map((i) => [1, ...x[i].map((v, j) => v - xbar[j])]), idx.map((i) => y[i]));
+    dropped += f.dropped;
+    return f.beta[0];
   };
-  return [fit(0), fit(1)];
+  return { means: [fit(0), fit(1)], dropped };
 }
+export const linMeans = (y: number[], x: number[][], arm: number[]): [number, number] => linFit(y, x, arm).means;
 
 /** Newcombe's (1998, method 10) hybrid score interval of p1 − p2 from the two Wilson intervals; NaN when an arm is empty. */
 export function newcombe(k1: number, n1: number, k2: number, n2: number, z = 1.959964): { diff: number; lo: number; hi: number } {
