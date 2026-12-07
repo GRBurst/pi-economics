@@ -313,3 +313,25 @@ test("inputs repos (sched REP-4 d): one entry per found repository, named by its
   assert.match(repos[0].refs, /^[0-9a-f]{64}$/);
   assert.ok(!text.includes(r) && !text.includes(missing), "pi-economics: a repository path is in the report");
 });
+
+test("two runs (sched REP-7): the same arguments on the same inputs give JSON and md equal but for the generated instant", () => {
+  const r = repo([["a.txt", "1\n"]]);
+  commit(r, "a.txt", "2\n");
+  const dir = mergedWorld(r);
+  const runOnce = (out: string) => {
+    const res = run(["--agent-dir", dir, "--out", out, "--until", "2026-10-31", "--repo", r]);
+    assert.equal(res.status, 0, res.stderr);
+    const names = readdirSync(out);
+    const jsonName = names.find((f) => f.endsWith(".json"))!, mdName = names.find((f) => f.endsWith(".md"))!;
+    const json = readFileSync(join(out, jsonName), "utf8"), md = readFileSync(join(out, mdName), "utf8");
+    return { json, md, generated: JSON.parse(json).generated as string };
+  };
+  const a = runOnce(join(dir, "o1"));
+  const b = runOnce(join(dir, "o2"));
+  // the generated line of the JSON, and the header line holding the same instant in the md (found by its text, not pinned)
+  const stripJson = (s: string) => s.split("\n").filter((l) => !l.startsWith('  "generated": ')).join("\n");
+  const stripMd = (s: string, g: string) => s.split("\n").filter((l) => !l.includes(g)).join("\n");
+  assert.equal(stripJson(a.json), stripJson(b.json), "pi-economics: the JSON differs beyond the generated line");
+  assert.equal(stripMd(a.md, a.generated), stripMd(b.md, b.generated), "pi-economics: the md differs beyond the generated line");
+  assert.ok(a.md.includes("## Inputs"), "pi-economics: no ## Inputs section");
+});
