@@ -1,4 +1,6 @@
 // sched NOT-1..10: the session_start notice of the E17 findings in the newest scheduled report (pure parts first; the wiring at the end).
+import { readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 
 /** sched NOT-1: the names of the reports (`<YYYY-MM-DD>-<HHMM>-analysis.json`, the md's pair is not read). */
 export const REPORT_JSON = /^\d{4}-\d{2}-\d{2}-\d{4}-analysis\.json$/;
@@ -51,3 +53,45 @@ export function parseSeen(text: string | undefined): Set<string> {
 
 /** sched NOT-10: the seen file's text: the findings unique and sorted by code units (the default sort), one line. */
 export const seenText = (keys: Iterable<string>): string => JSON.stringify({ v: 1, findings: [...new Set(keys)].sort() }) + "\n";
+
+/** The file operations the notice uses (NOT-7): the reports and the seen file, nothing else. */
+export type NoticeFs = {
+  readdir(dir: string): Promise<string[]>;
+  readFile(file: string): Promise<string>;
+  writeFile(file: string, text: string): Promise<void>;
+  rename(from: string, to: string): Promise<void>;
+};
+
+/** The pi API the notice uses: one handler, and the ctx it is given (read through the gate only). */
+type Ctx = { hasUI?: boolean; mode?: string; ui?: { notify?: (text: string, level: "warning") => unknown } };
+
+/** sched NOT-4: an interactive session (TUI, or an RPC front-end) with a notify. */
+const shows = (ctx: Ctx | undefined): boolean => ctx?.hasUI === true && (ctx.mode === "tui" || ctx.mode === "rpc") && typeof ctx.ui?.notify === "function";
+
+/** sched NOT-8: registered from `install`'s guarded body. NOT-7: the handler does not await the work; `settled()` lets a test wait for it. */
+export function installReportNotice(
+  pi: { on(name: "session_start", handler: (e: unknown, ctx: Ctx) => unknown): unknown },
+  deps: { agentDir: string; fs?: NoticeFs },
+): { settled(): Promise<void> } {
+  const fs = deps.fs ?? nodeFs;
+  const dir = join(deps.agentDir, "reports");
+  let last: Promise<void> = Promise.resolve();
+  const run = async (ctx: Ctx): Promise<void> => {
+    const newest = newestReport(await fs.readdir(dir));
+    if (newest === undefined) return;
+    const text = noticeText(findingsOf(JSON.parse(await fs.readFile(join(dir, newest)))), join(dir, newest.replace(/\.json$/, ".md")));
+    if (text !== undefined) ctx.ui!.notify!(text, "warning");
+  };
+  pi.on("session_start", (_e, ctx) => {
+    if (shows(ctx)) last = run(ctx).catch(() => {}); // NOT-6: silent
+    return undefined;
+  });
+  return { settled: () => last };
+}
+
+const nodeFs: NoticeFs = {
+  readdir: (d) => readdir(d),
+  readFile: (f) => readFile(f, "utf8"),
+  writeFile: (f, t) => writeFile(f, t),
+  rename: (a, b) => rename(a, b),
+};

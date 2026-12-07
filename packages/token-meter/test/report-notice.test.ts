@@ -1,7 +1,8 @@
 // sched NOT-1..3, NOT-10: the notice's pure parts (the newest report, its findings, the text, the seen file).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findingsOf, keysOf, newestReport, noticeText, parseSeen, seenText } from "../core/report-notice.ts";
+import { findingsOf, installReportNotice, keysOf, newestReport, noticeText, parseSeen, seenText, type NoticeFs } from "../core/report-notice.ts";
+import { join } from "node:path";
 
 const report = (e17Harm: unknown) => ({ generated: "2026-12-14T06:00:00.000Z", inputs: {}, e17Harm });
 const stratum = (stratum: unknown, status: unknown) => ({ stratum, status });
@@ -61,3 +62,79 @@ test("seen file: seenText is the sorted unique findings by code units, one line 
   assert.equal(seenText(["pause:t:a@1", "stop:t:small", "pause:t:B@1", "stop:t:small"]), `{"v":1,"findings":["pause:t:B@1","pause:t:a@1","stop:t:small"]}\n`);
   assert.equal(seenText([]), `{"v":1,"findings":[]}\n`);
 });
+
+// An in-memory port: files by path; every write and rename is recorded.
+function memFs(files: Record<string, string>, opts: { failWrites?: boolean } = {}) {
+  const writes: string[] = [], renames: Array<[string, string]> = [];
+  const fs: NoticeFs = {
+    async readdir(dir) { const names = Object.keys(files).filter((p) => p.startsWith(dir + "/") && !p.slice(dir.length + 1).includes("/")).map((p) => p.slice(dir.length + 1)); if (!names.length) throw new Error("ENOENT"); return names; },
+    async readFile(f) { if (!(f in files)) throw new Error("ENOENT"); return files[f]; },
+    async writeFile(f, t) { if (out.failWrites) throw new Error("EROFS"); writes.push(f); files[f] = t; },
+    async rename(a, b) { renames.push([a, b]); files[b] = files[a]; delete files[a]; },
+  };
+  const out = { fs, files, writes, renames, failWrites: opts.failWrites ?? false };
+  return out;
+}
+const REPORT_DIR = "/a/reports";
+const STOP_REPORT = JSON.stringify({ e17Harm: { treat: "t", strata: [{ stratum: "small", status: "stop" }], pause: [] } });
+const fakePiOn = () => {
+  const handlers: Array<(e: unknown, ctx: any) => unknown> = [];
+  return { pi: { on(name: string, h: (e: unknown, ctx: any) => unknown) { assert.equal(name, "session_start", "pi-economics: the notice registers another event"); handlers.push(h); } }, handlers };
+};
+/** A ctx whose notify records the calls; `read` collects every property name the handler reads. */
+const ctxOf = (opts: { hasUI?: boolean; mode?: string; notify?: boolean | "throw" }) => {
+  const calls: Array<[string, string]> = [], reads = new Set<string>();
+  const ui = opts.notify === undefined || opts.notify === false ? {} : { notify(text: string, level: string) { if (opts.notify === "throw") throw new Error("stale ctx"); calls.push([text, level]); } };
+  const ctx = new Proxy({ hasUI: opts.hasUI, mode: opts.mode, ui }, { get(t, k: string) { reads.add(k); return (t as any)[k]; } });
+  return { ctx, calls, reads };
+};
+const SHOWN = `pi-economics: E17 harm rule: STOP (small) — see ${join(REPORT_DIR, "2026-12-14-0600-analysis.md")}`;
+
+test("installReportNotice gate (sched NOT-4): TUI and RPC with notify show the line; JSON, print, no UI, no notify show nothing (no throw)", async () => {
+  for (const [opts, shows] of [
+    [{ hasUI: true, mode: "tui", notify: true }, true],
+    [{ hasUI: true, mode: "rpc", notify: true }, true],
+    [{ hasUI: false, mode: "tui", notify: true }, false],
+    [{ hasUI: true, mode: "json", notify: true }, false],
+    [{ hasUI: true, mode: "print", notify: true }, false],
+    [{ hasUI: true, mode: "tui", notify: false }, false],
+  ] as const) {
+    const m = memFs({ [join(REPORT_DIR, "2026-12-14-0600-analysis.json")]: STOP_REPORT, [join(REPORT_DIR, "2026-12-14-0600-analysis.md")]: "md" });
+    const { pi, handlers } = fakePiOn();
+    const n = installReportNotice(pi, { agentDir: "/a", fs: m.fs });
+    const { ctx, calls } = ctxOf(opts);
+    handlers[0](undefined, ctx);
+    await n.settled();
+    assert.deepEqual(calls, shows ? [[SHOWN, "warning"]] : [], `pi-economics: ${JSON.stringify(opts)} shows ${calls.length} line(s)`);
+  }
+});
+
+test("installReportNotice (sched NOT-6, NOT-7): a missing dir, an unreadable report, a bad JSON and a throwing notify → no throw, no line; the handler returns undefined", async () => {
+  const cases: Array<Record<string, string>> = [{}, { [join(REPORT_DIR, "2026-12-14-0600-analysis.json")]: "{" }];
+  for (const files of cases) {
+    const { pi, handlers } = fakePiOn();
+    const n = installReportNotice(pi, { agentDir: "/a", fs: memFs(files).fs });
+    const { ctx, calls } = ctxOf({ hasUI: true, mode: "tui", notify: true });
+    assert.equal(handlers[0](undefined, ctx), undefined, "pi-economics: the handler returns a value");
+    await n.settled();
+    assert.deepEqual(calls, [], "pi-economics: a line for a bad report");
+  }
+  const m = memFs({ [join(REPORT_DIR, "2026-12-14-0600-analysis.json")]: STOP_REPORT, [join(REPORT_DIR, "2026-12-14-0600-analysis.md")]: "md" });
+  const { pi, handlers } = fakePiOn();
+  const n = installReportNotice(pi, { agentDir: "/a", fs: m.fs });
+  const { ctx } = ctxOf({ hasUI: true, mode: "tui", notify: "throw" });
+  handlers[0](undefined, ctx);
+  await n.settled();
+});
+
+test("installReportNotice reads (sched NOT-7): the ctx properties read are hasUI, mode, ui and notify only; the handler is not awaited (it returns undefined)", async () => {
+  const m = memFs({ [join(REPORT_DIR, "2026-12-14-0600-analysis.json")]: STOP_REPORT, [join(REPORT_DIR, "2026-12-14-0600-analysis.md")]: "md" });
+  const { pi, handlers } = fakePiOn();
+  const n = installReportNotice(pi, { agentDir: "/a", fs: m.fs });
+  const { ctx, reads, calls } = ctxOf({ hasUI: true, mode: "tui", notify: true });
+  assert.equal(handlers[0](undefined, ctx), undefined);
+  await n.settled();
+  assert.deepEqual([...reads].filter((k) => !["hasUI", "mode", "ui", "notify"].includes(k)), [], "pi-economics: the notice reads another ctx property");
+  assert.equal(calls.length, 1);
+});
+
