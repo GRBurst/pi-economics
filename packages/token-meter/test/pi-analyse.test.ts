@@ -1,7 +1,8 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -252,4 +253,34 @@ test("asOf under until (sched REP-2): a merge 3 days before --until's last day w
   assert.equal(res.status, 0, res.stderr);
   const q = JSON.parse(reportOf(dir, out).json).routerQuality;
   assert.deepEqual(q.reverts.byRepo.map((x: any) => [x.merged, x.pending, x.clean]), [[1, 1, 0]], "pi-economics: the window is open at the end of --until's day, so the merge is pending");
+});
+
+test("inputs files (sched REP-3 a–c, REP-6): one entry per file read, relative names, bytes and sha256 of the file, sorted; a changed byte changes one sha", () => {
+  const dir = agentDir(), out = join(dir, "r");
+  const put = (rel: string, body: string) => { mkdirSync(dirname(join(dir, rel)), { recursive: true }); writeFileSync(join(dir, rel), body); };
+  put("token-meter/settings.json", JSON.stringify({ dir: "meter" }));
+  put("task-router/settings.json", JSON.stringify({}));
+  const rel = [
+    ["assignments", "experiments/assignments.jsonl"], ["guards", "guards/events.jsonl"], ["meter", "meter/2026-10.jsonl"],
+    ["outcomes", "task-router/outcomes/2026-10.jsonl"], ["settings", "experiments/settings.json"], ["settings", "task-router/settings.json"], ["settings", "token-meter/settings.json"],
+  ] as const;
+  const names: Record<string, string> = { "experiments/assignments.jsonl": "assignments.jsonl", "guards/events.jsonl": "events.jsonl", "meter/2026-10.jsonl": "2026-10.jsonl", "task-router/outcomes/2026-10.jsonl": "2026-10.jsonl" };
+  const expected = () => rel.map(([log, p]) => ({
+    log, name: names[p] ?? p, bytes: statSync(join(dir, p)).size, sha256: createHash("sha256").update(readFileSync(join(dir, p))).digest("hex"),
+  })).sort((a, b) => (a.log < b.log ? -1 : a.log > b.log ? 1 : a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const first = run(["--agent-dir", dir, "--out", out]);
+  assert.equal(first.status, 0, first.stderr);
+  const inputs1 = JSON.parse(reportOf(dir, out).json).inputs;
+  assert.deepEqual(inputs1.files, expected(), "pi-economics: the manifest does not list the files read, as they are");
+  assert.ok(!JSON.stringify(inputs1).includes(dir), "pi-economics: an input entry holds the agent dir path");
+  // one changed byte (the guards log): exactly its entry's sha256 changes
+  put("guards/events.jsonl", readFileSync(join(dir, "guards/events.jsonl"), "utf8") + " ");
+  const out2 = join(dir, "r2");
+  assert.equal(run(["--agent-dir", dir, "--out", out2]).status, 0);
+  const inputs2 = JSON.parse(reportOf(dir, out2).json).inputs;
+  const changed = inputs2.files.filter((f: any, i: number) => f.sha256 !== inputs1.files[i].sha256).map((f: any) => `${f.log}/${f.name}`);
+  assert.deepEqual(changed, ["guards/events.jsonl"], "pi-economics: a changed byte does not change exactly its entry");
+  // the md's last section is the manifest
+  const md = reportOf(dir, out2).md.split("\n## ").pop();
+  assert.ok(md!.startsWith("Inputs\n"), "pi-economics: the md does not end with ## Inputs");
 });

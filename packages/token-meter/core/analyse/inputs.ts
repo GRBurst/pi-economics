@@ -15,3 +15,10 @@ export const fileEntry = (log: InputFile["log"], name: string, buf: Uint8Array):
   bytes: buf.length,
   sha256: createHash("sha256").update(buf).digest("hex"),
 });
+
+/** sched L3: code-unit order (not localeCompare), by log then name. */
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+export const byLogName = (a: InputFile, b: InputFile): number => cmp(a.log, b.log) || cmp(a.name, b.name);
+
+/** sched REP-6 (stub until T6): the md section. */
+export const renderInputs = (_i: unknown): string => "\n## Inputs\n";

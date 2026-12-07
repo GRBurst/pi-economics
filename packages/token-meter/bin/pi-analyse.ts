@@ -7,13 +7,14 @@
 // nothing outside <out> is written.
 import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 import { analyse, applyKill, inPeriod, renderAnalysis, reportName, type FileInfo, type LogName, type Logs } from "../core/analyse.ts";
 import { asOfStar } from "../core/analyse/router-section.ts";
 import { V2_SCOPE } from "../core/arms.ts";
 import { readState } from "../core/state-file.ts";
 import { check, renderProblems } from "../core/contract.ts";
-import { loadSettings } from "../core/settings.ts";
+import { parseSettings } from "../core/settings.ts";
+import { byLogName, fileEntry, renderInputs, type InputFile } from "../core/analyse/inputs.ts";
 import { gitHistory } from "./repo-history.ts";
 import { utcDayBefore } from "../core/analyse/inputs.ts";
 
@@ -47,6 +48,15 @@ const agentDir = opt["--agent-dir"] ?? process.env.PI_CODING_AGENT_DIR ?? join(h
 const period = { since: opt["--since"], until: opt["--until"] };
 
 const files: FileInfo[] = [];
+// sched REP-3, D11: every file the run reads is recorded from the very buffer it parses (the manifest's `inputs.files`).
+const hashes: InputFile[] = [];
+/** The text of `file` (undefined when unreadable), recorded as the input `log`/`name`. */
+function readHashed(log: InputFile["log"], name: string, file: string): string | undefined {
+  let buf: Buffer;
+  try { buf = readFileSync(file); } catch { return undefined; }
+  hashes.push(fileEntry(log, name, buf));
+  return buf.toString("utf8");
+}
 /** Every parsable line of `file`, or of every *.jsonl in the directory `path` (missing → none; torn lines are counted). */
 function read(log: LogName, path: string): any[] {
   let names: string[] = [];
@@ -54,7 +64,7 @@ function read(log: LogName, path: string): any[] {
   const out: unknown[] = [];
   for (const file of names) {
     const info = { log, file, lines: 0, unparsable: 0 };
-    for (const raw of readFileSync(file, "utf8").split("\n")) {
+    for (const raw of (readHashed(log, basename(file), file) ?? "").split("\n")) {
       if (!raw.trim()) continue;
       info.lines += 1;
       try { out.push(JSON.parse(raw)); } catch { info.unparsable += 1; }
@@ -63,10 +73,10 @@ function read(log: LogName, path: string): any[] {
   }
   return out;
 }
-const readJson = (file: string): any => { try { return JSON.parse(readFileSync(file, "utf8")); } catch { return undefined; } };
+/** A settings file of the agent dir, by its path relative to it (recorded as an input). */
+const readJson = (rel: string): any => { try { return JSON.parse(readHashed("settings", rel, join(agentDir, rel)) ?? ""); } catch { return undefined; } };
 
-const meterSettings = join(agentDir, "token-meter", "settings.json");
-const { dir: meterDir, plans, currency, e1SplitAt, repos } = loadSettings(meterSettings, (m) => process.stderr.write(`pi-analyse: ${m}\n`)); // no usable plan entry ({}): the report says every unit was counted as api
+const { dir: meterDir, plans, currency, e1SplitAt, repos } = parseSettings(readHashed("settings", "token-meter/settings.json", join(agentDir, "token-meter", "settings.json")), (m) => process.stderr.write(`pi-analyse: ${m}\n`)); // no usable plan entry ({}): the report says every unit was counted as api
 // Repositories are found by their repoId; a path that is no repository root is named by its index in the settings file, or its --repo number, never printed.
 const repoPaths = [...repos.map((r) => r.path), ...repoArgs], repoNames = [...repos.map((r) => `repos[${r.index}]`), ...repoArgs.map((_, j) => `--repo #${j + 1}`)];
 // Only the report reads them: --check runs no git.
@@ -78,8 +88,8 @@ const logs: Logs = {
   assignments: read("assignments", join(agentDir, "experiments", "assignments.jsonl")),
   guards: read("guards", join(agentDir, "guards")),
   files,
-  expSettings: readJson(join(agentDir, "experiments", "settings.json")),
-  routerSettings: readJson(join(agentDir, "task-router", "settings.json")),
+  expSettings: readJson("experiments/settings.json"),
+  routerSettings: readJson("task-router/settings.json"),
   plans,
   currencyRates: currency.rates,
   ...(e1SplitAt === "" ? {} : { e1SplitAt }),
@@ -104,8 +114,9 @@ const a = analyse(logs, period);
 const out = opt["--out"] ?? join(agentDir, "reports");
 mkdirSync(out, { recursive: true });
 const base = join(out, reportName(now));
-writeAtomic(`${base}.md`, renderAnalysis(a, now));
-writeAtomic(`${base}.json`, JSON.stringify({ generated: now.toISOString(), ...a }, null, 2) + "\n");
+const inputs = { files: hashes.sort(byLogName) }; // sched REP-3..5 (repos, version, period and asOf follow)
+writeAtomic(`${base}.md`, renderAnalysis(a, now) + renderInputs(inputs as any));
+writeAtomic(`${base}.json`, JSON.stringify({ generated: now.toISOString(), inputs, ...a }, null, 2) + "\n");
 process.stdout.write(`${base}.md\n${base}.json\n$${a.cost.totalUsd.toFixed(2)} over ${a.cost.activeHours.toFixed(1)} active h; ${a.quality.problems.length} contract problem(s); kill switch: ${[...Object.keys(a.guards.kill), ...a.guards.perStratum.flatMap((s) => Object.keys(s.kill).map((k) => `${s.design}/${s.stratum}:${k}`))].join(", ") || "none"}\n${V2_SCOPE}\n`);
 if (args.includes("--apply")) {
   const exp = join(agentDir, "experiments");
