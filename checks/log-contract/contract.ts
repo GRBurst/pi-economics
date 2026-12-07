@@ -511,13 +511,34 @@ async function lfSession(sid: string, e3: number[]) {
   // PE-6 E16 (the plan author's review, `plan-author`, the root's branch, no contact); an unavailable author's review tells it (outcome error)
   put({ ...rv({ role: "plan-author", reviewId: "rv-r6-4", branch: PLAN_BR, reviewer: "opus", outcome: "error", attempt: 2 }), arms: sorted("E16=opus", ...LF_ARMS) });
   put({ ...rv({ role: "plan-author", reviewId: "rv-r6-5", branch: PLAN_BR, reviewer: "opus", outcome: "approve" }), arms: sorted("E16=local", ...LF_ARMS) });
-  // PE-6 E17 (qwen strata, small/inert-like): a qwen review; its own failure stays on qwen (attempt 2, fallback error); a fall-back to the
-  // stratum's cloud reviewer (sonnet) is a step of its own: local-unavailable on every later line, up to attempt 5; a shadow (Opus) of a review
-  const E17 = sorted("E17=qwen", ...UNIT, ...LF_ARMS);
-  put({ ...rv({ reviewId: "rv-r6-q1", role: "merge", reviewer: "qwen", member: "qwen-local", model: "qwen3-coder", outcome: "error", class: "standard", tier: "small", binding: true }), arms: E17 });
-  put({ ...rv({ reviewId: "rv-r6-q2", role: "merge", reviewer: "qwen", member: "qwen-local", model: "qwen3-coder", outcome: "invalid", attempt: 2, fallback: "error", tier: "small", binding: true }), arms: E17 });
-  for (const attempt of [3, 4, 5]) put({ ...rv({ reviewId: `rv-r6-f${attempt}`, role: "merge", reviewer: "sonnet", member: "sonnet", model: "sonnet", outcome: attempt === 5 ? "revise" : "approve", attempt, fallback: "local-unavailable", tier: "small", binding: true }), arms: E17 });
-  put({ ...rv({ reviewId: "rv-r6-s1", role: "merge", reviewer: "opus", member: "opus", outcome: "revise", sample: "shadow", of: "rv-r6-q1", binding: false, tier: "small" }), arms: E17 });
+  // PE-6 E17 (qwen strata, small and inert-like), router-shaped (pa34 M7; the router's core/local/merge.ts and spot.ts, test/lf-spotcheck.test.ts): two review units of their own
+  // session, stamped 8 days before the run so that the harm rule counts them (a merge is counted at 7 days). Binding: a qwen review whose own failures stay on qwen (attempt 2,
+  // fallback error), the fall-back to the stratum's cloud reviewer (sonnet: local-unavailable on every later line, up to attempt 5), the merge that names the approving attempt,
+  // the Opus shadow of that attempt. Advisory: a qwen review that gave no verdict twice, the merge without a reviewId, the shadow of its last attempt.
+  {
+    const S = "contract-r6-e17", t8 = Date.now() - 8 * 24 * 60 * MIN, at = (k: number) => new Date(t8 + k * MIN);
+    const putAt = (d: Date, e: Record<string, unknown>): void => {
+      const file = outcomeFile(agentDir, d);
+      mkdirSync(dirname(file), { recursive: true });
+      appendFileSync(file, serializeEvent(e as never));
+    };
+    const arms = sorted("E17=qwen", ...UNIT, ...LF_ARMS), tiers = { class: "standard", classBy: [], tier: "small", actualTier: "small", sessionId: S };
+    const review = (k: number, unit: { branch: string; commit: string }, o: Record<string, unknown>) =>
+      putAt(at(k), { ...reviewEvent({ now: at(k), role: "merge", member: "qwen-local", model: "qwen3-coder", attempt: 1, durationMs: 1000, reviewer: "qwen", ...unit, ...tiers, ...o } as never), arms });
+    const merge = (k: number, unit: { branch: string; commit: string }, o: Record<string, unknown>) =>
+      putAt(at(k), mergeEvent({ now: at(k), branch: unit.branch, outcome: "merged", commit: unit.commit, base: "b".repeat(40), target: "main", repo: "/r", repoId: "a1b2c3d4e5f6", ...tiers, ...o } as never) as never);
+    putAt(at(0), { ...sessionEvent({ now: at(0), sessionId: S, profile: "local-first", mainModel: "local/qwen", startSet: true, routerVersion: "0.8.0" } as never), arms: sorted(...LF_ARMS) });
+    const E = { branch: "lm/contract-r6.e", commit: "c".repeat(40) }, F = { branch: "lm/contract-r6.f", commit: "d".repeat(40) };
+    review(1, E, { reviewId: "rv-r6-e1", outcome: "error", binding: true });
+    review(2, E, { reviewId: "rv-r6-e2", outcome: "invalid", attempt: 2, fallback: "error", binding: true });
+    for (const attempt of [3, 4, 5]) review(attempt, E, { reviewId: `rv-r6-e${attempt}`, member: "sonnet", model: "sonnet", reviewer: "sonnet", outcome: attempt === 5 ? "approve" : "error", attempt, fallback: "local-unavailable", binding: true });
+    merge(6, E, { reviewId: "rv-r6-e5" });
+    review(7, E, { reviewId: "rv-r6-e6", role: "spot", sample: "shadow", of: "rv-r6-e5", member: "opus", model: opus, reviewer: "opus", binding: false, outcome: "revise" });
+    review(10, F, { reviewId: "rv-r6-g1", outcome: "invalid", binding: false });
+    review(11, F, { reviewId: "rv-r6-g2", outcome: "invalid", attempt: 2, fallback: "error", binding: false });
+    merge(12, F, {});
+    review(13, F, { reviewId: "rv-r6-g3", role: "spot", sample: "shadow", of: "rv-r6-g2", member: "opus", model: opus, reviewer: "opus", binding: false, outcome: "approve" });
+  }
   // PE-5/PE-6 E18 (the child's leanness): its spawn line; the spawn is the router's builder's, with the arm of its child
   put({ ...spawnEvent({ now: now(), taskId: CHILD, card: card() as never, plan: { worker: { tier: "small", effort: "low" }, base: "x", importance: "normal", reasons: [] } as never, sessionId: CHILD, parentSessionId: R }), arms: sorted("E18=lean") });
   clock.t = Math.max(clock.t, now().getTime());
@@ -657,6 +678,16 @@ else {
       if (!(fs.tables ?? []).some((t: { factor: string }) => t.factor === f) && !(fs.notAnalysed ?? []).some((n: { factor: string }) => n.factor === f))
         failures.push(`report: Router arms neither tables nor lists ${f} (its lines of router 0.7.0, 0.8.0)`);
     }
+    // pa34 PA-4 (M7): the replayed E17 block is router-shaped, so the harm rule joins its two qwen units: a binding one (a qwen review that fell back to sonnet,
+    // approved at attempt 5, merged, its Opus shadow asks for a revision: an escape, merged 8 days ago: counted) and an advisory one (two invalid attempts, a merge
+    // without reviewId, a shadow of attempt 2 that approves)
+    const harm = out.e17Harm, qwenOf = (stratum: string) => harm?.strata?.find((s: { stratum: string }) => s.stratum === stratum)?.arms?.find((a: { arm: string }) => a.arm === "qwen");
+    const bind = qwenOf("small"), adv = qwenOf("inert-like");
+    if (!bind || [bind.units, bind.merged, bind.shadowed, bind.counted, bind.escapes, bind.localUnavailable].join() !== "1,1,1,1,1,1")
+      failures.push(`report: the E17 harm rule's binding qwen row is ${JSON.stringify(bind)}, not 1 unit, merged, shadowed, counted, 1 escape, 1 local-unavailable`);
+    if (!adv || [adv.units, adv.shadowed, adv.counted, adv.escapes].join() !== "1,1,1,0") failures.push(`report: the E17 harm rule's advisory qwen row is ${JSON.stringify(adv)}, not 1 unit, shadowed, counted, no escape`);
+    if (harm?.leftOut?.unjoined !== 0 || harm?.leftOut?.unknownStratum !== 0) failures.push(`report: the E17 harm rule left out ${JSON.stringify(harm?.leftOut)}: every shadow joins a review`);
+    if (!text.includes("\n## E17 harm rule\n")) failures.push("report: no section \"## E17 harm rule\" (PA-4)");
   }
   if (!text.includes("\n### E0b (triggered task chains)\n")) failures.push("report: no subsection \"### E0b (triggered task chains)\" (PE-3)");
   if (!text.includes("\n### Warming by state\n")) failures.push("report: no subsection \"### Warming by state\" (CW R13)");
