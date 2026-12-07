@@ -50,6 +50,12 @@ test("snapshot: a session without arms lists no factor; legacy local mode is in 
   assert.deepEqual(s.e0Contradict, []);
 });
 
+// Router 0.6.0 (PE-4): `mode: "local"` is the local-first profile, so its session line carries arms and no localMembers and enters the tables.
+test("snapshot: a mode local session of router 0.6.0 is local-first, lists its arms and enters the tables", () => {
+  const s = snapshots([sess("m", 1, { profile: "local-first", routerVersion: "0.6.0", arms: ["E2=small", "E13=16k"] })]);
+  assert.deepEqual(s.sessions[0], { id: "m", ts: at(1), profile: "local-first", version: "0.6.0", localMembers: undefined, share: undefined, arms: { E2: "small", E13: "16k" } });
+});
+
 test("snapshot: taken over the outcomes it is given: a first line before the period is kept (the caller passes all of them)", () => {
   const all = [sess("a", -60 * 24 * 5, { arms: ["E0=cloud-only"], localMembers: "off" }), sess("a", 5, { arms: ["E0=cloud-only"], localMembers: "off" })];
   assert.equal(snapshots(all).sessions[0].ts, at(-60 * 24 * 5));

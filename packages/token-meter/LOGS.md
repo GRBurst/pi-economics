@@ -532,6 +532,11 @@ Task-router 0.5.0 (PE-3; E0 v2 in cloud-first, the rest local-first) adds, still
   the local-first breakers `same-test`, `diff-apply`, `verify`, `turns` (`taskId` the package child's name, `verify`'s the
   node id), each entering the node's ladder.
 - **`review`** of the local-first gate: `rereview`, `sample`, `of` and `batch` are written; `split.reason` gains `review`.
+
+Task-router 0.6.0 (PE-4) adds no event, field or value (`router-lists.json` is unchanged). The legacy `mode: "local"` is read
+as `profile: "local-first"`, so a session it starts is local-first: its `session` line says `profile: "local-first"` (a line
+with `local-mode` stays valid and is in no table), it carries `arms` (and `cloudOnlyShare` in an E0 v2 session) and no
+`localMembers: "on"`, and it enters the factor tables like any local-first session.
 - **`sessionId`** (optional) on `lqueue`, `mqueue`, `contact`, `ladder`, `quota`: the main session's id, as on the
   0.4.0 lines.
 
