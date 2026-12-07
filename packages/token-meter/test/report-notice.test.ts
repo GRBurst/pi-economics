@@ -1,7 +1,7 @@
 // sched NOT-1..3, NOT-10: the notice's pure parts (the newest report, its findings, the text, the seen file).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findingsOf, keysOf, newestReport, noticeText } from "../core/report-notice.ts";
+import { findingsOf, keysOf, newestReport, noticeText, parseSeen, seenText } from "../core/report-notice.ts";
 
 const report = (e17Harm: unknown) => ({ generated: "2026-12-14T06:00:00.000Z", inputs: {}, e17Harm });
 const stratum = (stratum: unknown, status: unknown) => ({ stratum, status });
@@ -48,4 +48,16 @@ test("noticeText: the literal line for STOP, PAUSE (one and two merges) and both
   assert.equal(at({ treat: "t", stops: [], units: ["A@1234567", "B@7654321"] }), `pi-economics: E17 harm rule: PAUSE FOR OWNER REVIEW (2 reverted t-arm merges: A@1234567, B@7654321) — see ${md}`);
   assert.equal(at({ treat: "t", stops: ["small"], units: ["T12@abc1234"] }), `pi-economics: E17 harm rule: STOP (small); PAUSE FOR OWNER REVIEW (1 reverted t-arm merge: T12@abc1234) — see ${md}`);
   assert.equal(at({ treat: "t", stops: [], units: [] }), undefined);
+});
+
+test("seen file (sched NOT-10): a valid text gives its findings; missing, unparsable or another shape gives none (no throw)", () => {
+  assert.deepEqual([...parseSeen(`{"v":1,"findings":["stop:t:small","pause:t:A@1"]}`)].sort(), ["pause:t:A@1", "stop:t:small"]);
+  for (const bad of [undefined, "{", "[]", "null", `{"v":2,"findings":["stop:t:small"]}`, `{"findings":["stop:t:small"]}`, `{"v":1,"findings":[1]}`, `{"v":1,"findings":["a",1]}`, `{"v":1}`, `{"v":1,"findings":"x"}`]) {
+    assert.deepEqual([...parseSeen(bad)], [], `pi-economics: ${JSON.stringify(bad)} gives findings`);
+  }
+});
+
+test("seen file: seenText is the sorted unique findings by code units, one line (sched NOT-10, L3)", () => {
+  assert.equal(seenText(["pause:t:a@1", "stop:t:small", "pause:t:B@1", "stop:t:small"]), `{"v":1,"findings":["pause:t:B@1","pause:t:a@1","stop:t:small"]}\n`);
+  assert.equal(seenText([]), `{"v":1,"findings":[]}\n`);
 });

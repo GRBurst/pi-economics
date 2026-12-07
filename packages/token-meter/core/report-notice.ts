@@ -35,3 +35,19 @@ export function noticeText(f: Findings, mdPath: string): string | undefined {
   ].filter(Boolean);
   return parts.length ? `pi-economics: E17 harm rule: ${parts.join("; ")} — see ${mdPath}` : undefined;
 }
+
+/** sched NOT-10: the seen findings of `.notice-seen.json` (`{"v":1,"findings":[…strings]}`); missing, unparsable or another shape → none. */
+export function parseSeen(text: string | undefined): Set<string> {
+  let v: unknown;
+  try {
+    v = JSON.parse(text ?? "");
+  } catch {
+    return new Set();
+  }
+  const o = rec(v);
+  if (!o || o.v !== 1 || !Array.isArray(o.findings) || !o.findings.every((x) => typeof x === "string")) return new Set();
+  return new Set(o.findings as string[]);
+}
+
+/** sched NOT-10: the seen file's text: the findings unique and sorted by code units (the default sort), one line. */
+export const seenText = (keys: Iterable<string>): string => JSON.stringify({ v: 1, findings: [...new Set(keys)].sort() }) + "\n";
