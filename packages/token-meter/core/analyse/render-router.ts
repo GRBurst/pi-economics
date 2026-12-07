@@ -112,6 +112,7 @@ function e0bBlock(b: E0bBlock): string {
   const lines = [
     `as-used ÷ cloud-only, $/unit: ${times(e.perUnit.adjusted)} Lin-adjusted (${e.perUnit.model.join("; ") || "no covariate"}); ${times(e.perUnit.unadjusted)} unadjusted`,
     `as-used ÷ cloud-only: $/accepted unit ${times(e.perAccepted)} (Σ $ ÷ accepted units); geometric mean $/unit ${times(e.geometric)}`,
+    ...(m && e.zeroCost.asUsed + e.zeroCost.cloudOnly ? [`geometric mean leaves out units that cost 0: cloud-only ${e.zeroCost.cloudOnly}, as-used ${e.zeroCost.asUsed} (a refused chain without a retry is one)`] : []),
     ...(e.perUnit.adjusted.ciUnit ? [`unit-level CIs (the clustering ignored): Lin-adjusted ${times(e.perUnit.adjusted, true)}; unadjusted ${times(e.perUnit.unadjusted, true)}; $/accepted unit ${times(e.perAccepted, true)}; geometric ${times(e.geometric, true)}`] : []),
     `as-used − cloud-only (95% CI: Newcombe; session bootstrap): ${(Object.keys(e.binary) as Binary[]).map((k) => `${k} ${pp(e.binary[k].diff)} (${ppCi(e.binary[k].newcombe)}; ${ppCi(e.binary[k].cluster)})`).join(", ")}`,
     `95% CIs of the ratios: bootstrap over ${e.clusters} main sessions (m̄ ${f2(e.mBar)} units each)`,

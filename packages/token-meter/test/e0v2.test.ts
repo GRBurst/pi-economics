@@ -137,6 +137,22 @@ test("estimate: Lin-adjusted on kind and ln(1+estTokens) removes a kind confound
   assert.ok(Math.abs(r.perUnit.adjusted.est - 3) < 1e-9, `adjusted ${r.perUnit.adjusted.est}`);
   assert.ok(r.perUnit.unadjusted.est > 5, `unadjusted ${r.perUnit.unadjusted.est}`);
   assert.deepEqual(r.perUnit.model, ["kind (other, small)", "ln(1+estTokens)"], "big is the reference; rare (4 as-used units) pooled into other");
+  assert.ok(Math.abs(r.geometric.est - 3) < 1e-9, `pi-economics: the geometric ratio is Lin-adjusted too (ln cost, the same model): ${r.geometric.est}`);
+  assert.ok(r.geometric.est !== unadjustedGeometric(us), "pi-economics: the unadjusted geometric ratio differs");
+});
+
+/** The unadjusted ratio of geometric means (positive costs). */
+const unadjustedGeometric = (us: E0v2Unit[]): number => {
+  const g = (arm: string) => { const xs = us.filter((u) => u.arm === arm && u.cost > 0).map((u) => Math.log(u.cost)); return Math.exp(xs.reduce((s, x) => s + x, 0) / xs.length); };
+  return g("as-used") / g("cloud-only");
+};
+
+test("estimate: the geometric ratio leaves out units that cost 0 (ln 0) and says how many per arm; the other ratios keep them", () => {
+  const us = [...many(0, 20, "as-used", "implement", 1, { estTokens: 1000 }), ...many(100, 10, "cloud-only", "implement", 1, { estTokens: 1000 }),
+    ...many(200, 10, "cloud-only", "implement", 0, { estTokens: 1000, refused: true, accepted: false, judged: false, verdict: "refused" })]; // a refused chain without a retry costs $0
+  const r = e0v2(us, O);
+  assert.deepEqual([r.zeroCost, r.perUnit.unadjusted.est, r.geometric.est], [{ asUsed: 0, cloudOnly: 10 }, 2, 1], "pi-economics: 10 cloud-only units at $0: counted; the mean ratio keeps them (×2), the geometric one does not (×1)");
+  assert.deepEqual(e0v2(many(0, 8, "as-used", "implement", 1).concat(many(100, 8, "cloud-only", "implement", 1)), O).zeroCost, { asUsed: 0, cloudOnly: 0 }, "pi-economics: none at $0: none counted");
 });
 
 test("estimate: importance and planned join the model only at ≥ 100 units per arm", () => {
@@ -147,8 +163,9 @@ test("estimate: importance and planned join the model only at ≥ 100 units per 
 });
 
 test("estimate: per accepted unit is a ratio of sums (Σ cost ÷ #accepted per arm), not the mean over accepted units; geometric beside it", () => {
-  const us = [unit(0, "as-used", 2), unit(1, "as-used", 2), unit(2, "as-used", 8, { accepted: false, verdict: "rejected" }), unit(3, "as-used", 8, { accepted: false, verdict: "rejected" }),
-    ...many(10, 4, "cloud-only", "implement", 1)];
+  const flat = { estTokens: 1000 }; // a constant covariate: the adjustment of the geometric ratio changes nothing
+  const us = [unit(0, "as-used", 2, flat), unit(1, "as-used", 2, flat), unit(2, "as-used", 8, { ...flat, accepted: false, verdict: "rejected" }), unit(3, "as-used", 8, { ...flat, accepted: false, verdict: "rejected" }),
+    ...many(10, 4, "cloud-only", "implement", 1, flat)];
   const r = e0v2(us, O);
   assert.deepEqual([r.perAccepted.est, r.perUnit.unadjusted.est, r.geometric.est].map((x) => Math.round(x * 1e9) / 1e9), [10, 5, 4]);
 });

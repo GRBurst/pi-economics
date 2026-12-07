@@ -21,7 +21,7 @@ share 0.2: trigger may differ between arms (p < 0.001): its ratios are not print
 | as-used | 22 | 0.80 | 21 | 2 | 1 | 0 | 0.15 | 0/1/21 |
 
 as-used ÷ cloud-only, $/unit: ×0.72 (0.70 – 0.75) Lin-adjusted (kind (test); ln(1+estTokens)); ×0.73 (0.69 – 0.76) unadjusted
-as-used ÷ cloud-only: $/accepted unit ×0.69 (0.58 – 0.83) (Σ $ ÷ accepted units); geometric mean $/unit ×0.72 (0.68 – 0.76)
+as-used ÷ cloud-only: $/accepted unit ×0.69 (0.58 – 0.83) (Σ $ ÷ accepted units); geometric mean $/unit ×0.71 (0.69 – 0.74)
 as-used − cloud-only (95% CI: Newcombe; session bootstrap): accepted +4.5 pp (−13.9 – 23.6; −10.0 – 18.2), escalated +9.1 pp (−7.2 – 27.8; 0.0 – 25.0), revised +4.5 pp (−10.8 – 21.8; 0.0 – 14.3), refused −9.1 pp (−27.8 – 7.2; −22.7 – 0.0)
 95% CIs of the ratios: bootstrap over 22 main sessions (m̄ 2.00 units each)
 warning: fewer than 200 units per arm: the binary differences are descriptive

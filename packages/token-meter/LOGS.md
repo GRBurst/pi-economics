@@ -1116,7 +1116,9 @@ inferred for older logs.
   `ability`, `planned` (never `level`: it follows the arm). **Estimates** per `cloudOnlyShare` block (the share on the unit's main
   `session` line): as-used ÷ cloud-only of mean $/unit, Lin-adjusted on `kind` (kinds below 5 units in an arm pooled into `other`)
   and ln(1 + `estTokens`), plus `importance` and `planned` from 100 units per arm, the unadjusted ratio beside it; $/accepted unit
-  as a ratio of sums; the ratio of geometric means; 95% CIs by a bootstrap over main sessions (2000 draws), G and m̄ printed, below 20
+  as a ratio of sums; the ratio of geometric means (the same model on ln cost, over the units that cost > 0: ln 0 is undefined and any
+  floor would decide the ratio, so the units at $0, a refused chain without a retry for one, are counted beside it,
+  `geometric mean leaves out units that cost 0`); 95% CIs by a bootstrap over main sessions (2000 draws), G and m̄ printed, below 20
   sessions also the unit-level CI and a warning. Acceptance, escalation, revision and refusal as risk differences with Newcombe and
   cluster CIs, descriptive below 200 units per arm. **$ measurable**: as in *E0*, a block's $ columns and its four $ ratios are `–`
   unless every unit in it has an exact cost (as-used holds the local requests, so dropping an unconverted local cost would make it

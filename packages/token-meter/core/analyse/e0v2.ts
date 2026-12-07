@@ -159,7 +159,8 @@ export function e0v2Units(i: { meter: readonly any[]; outcomes: readonly any[]; 
 export type Ratio = { est: number; ci: [number, number]; ciUnit?: [number, number] };
 export type E0v2Estimates = {
   perUnit: { adjusted: Ratio; unadjusted: Ratio; /** The covariates used (D110's rule), printed. */ model: string[] };
-  perAccepted: Ratio; geometric: Ratio; /** G: main sessions with a unit; m̄: units per session. */ clusters: number; mBar: number; warnings: string[];
+  perAccepted: Ratio; /** Lin-adjusted ln cost (the same model), over the units that cost > 0: `zeroCost` counts the others per arm. */ geometric: Ratio;
+  zeroCost: { asUsed: number; cloudOnly: number }; /** G: main sessions with a unit; m̄: units per session. */ clusters: number; mBar: number; warnings: string[];
   /** Risk differences as-used − cloud-only over all units of each arm (refused units included: ITT). */
   binary: Record<Binary, { diff: number; newcombe: [number, number]; cluster: [number, number] }>;
 };
@@ -186,13 +187,18 @@ function design(units: readonly E0v2Unit[]): { model: string[]; x: number[][] } 
   return { model: parts.flatMap((p) => (p.label ? [p.label] : [])), x: units.map((_, i) => parts.flatMap((p) => p.cols[i])) };
 }
 
-/** The point estimates of one sample of units (NaN when an arm is empty or a denominator 0). */
-function points(units: readonly E0v2Unit[], model: (us: readonly E0v2Unit[]) => { x: number[][] } = design) {
+/**
+ * The point estimates of one sample of units (NaN when an arm is empty or a denominator 0). The geometric ratio is the same model on ln cost
+ * (D110), over the units that cost > 0: ln 0 is undefined, and any floor would decide the ratio (the zero-cost units are counted beside it).
+ */
+function points(units: readonly E0v2Unit[]) {
   const A = units.filter((u) => u.arm === "as-used"), C = units.filter((u) => u.arm === "cloud-only"), cost = (us: E0v2Unit[]) => us.map((u) => u.cost);
-  const [c, a] = A.length && C.length ? linMeans(units.map((u) => u.cost), model(units).x, units.map(armIdx)) : [NaN, NaN];
+  const both = A.length > 0 && C.length > 0, arm = units.map(armIdx), x = both ? design(units).x : [];
+  const [c, a] = both ? linMeans(cost(units), x, arm) : [NaN, NaN];
+  const pos = units.map((_, i) => i).filter((i) => units[i].cost > 0), [gc, ga] = pos.some((i) => arm[i] === 0) && pos.some((i) => arm[i] === 1)
+    ? linMeans(pos.map((i) => Math.log(units[i].cost)), pos.map((i) => x[i]), pos.map((i) => arm[i])) : [NaN, NaN];
   const perAcc = (us: E0v2Unit[]) => cost(us).reduce((s, x) => s + x, 0) / us.filter((u) => u.accepted).length;
-  const geo = (us: E0v2Unit[]) => Math.exp(avg(cost(us).filter((x) => x > 0).map(Math.log)));
-  return { adjusted: a / c, unadjusted: avg(cost(A)) / avg(cost(C)), perAccepted: perAcc(A) / perAcc(C), geometric: geo(A) / geo(C) };
+  return { adjusted: a / c, unadjusted: avg(cost(A)) / avg(cost(C)), perAccepted: perAcc(A) / perAcc(C), geometric: Math.exp(ga - gc) };
 }
 
 const BINARY = ["accepted", "escalated", "revised", "refused"] as const;
@@ -242,7 +248,7 @@ export function e0v2(units: readonly E0v2Unit[], o: { B: number; seed: string })
     return [b, { diff: p[b], newcombe: [nc.lo, nc.hi], cluster: cl[b] }];
   })) as E0v2Estimates["binary"];
   return { perUnit: { adjusted: ratio("adjusted"), unadjusted: ratio("unadjusted"), model: design(units).model }, perAccepted: ratio("perAccepted"), geometric: ratio("geometric"),
-    clusters: G, mBar: units.length / G, warnings, binary };
+    zeroCost: { asUsed: units.filter((u) => u.arm === "as-used" && !(u.cost > 0)).length, cloudOnly: units.filter((u) => u.arm === "cloud-only" && !(u.cost > 0)).length }, clusters: G, mBar: units.length / G, warnings, binary };
 }
 
 /** PA1-17: one block per `cloudOnlyShare` s (the unit's main session line's; a unit without one is in none); its cloud-only units vs s by the

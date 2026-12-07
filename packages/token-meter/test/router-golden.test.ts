@@ -333,6 +333,13 @@ test("e0v2: a flagged block prints the flag, not its ratios; the conflicting-dra
   assert.ok(has(text, "E0b: 0 units with conflicting draws"), "pi-economics: the conflicting-draws line (PA1-13)");
 });
 
+test("e0v2: units that cost 0 are named beside the geometric ratio, which leaves them out; none: no such line", () => {
+  const us = [...armUnits(0, 20, "cloud-only", 0.5), ...armUnits(100, 20, "as-used", 0.5)].map((u, i) => (i < 3 ? { ...u, cost: 0 } : u));
+  const text = renderE0b(e0bSection(e0bUnits(us), [], EO));
+  assert.ok(has(text, "geometric mean leaves out units that cost 0: cloud-only 3, as-used 0 (a refused chain without a retry is one)"), `pi-economics: the zero-cost line:\n${text}`);
+  assert.ok(!renderE0b(e0bSection(e0bFixture(), e0bAvail, EO)).includes("leaves out units"), "pi-economics: no zero-cost unit: no such line");
+});
+
 test("e0v2: a block with an inexact unit prints '–' for its $ cells and ratios, says why with the untimed count, keeps the binary rows", () => {
   const us = [...armUnits(0, 20, "cloud-only", 0.5), ...armUnits(100, 20, "as-used", 0.5)].map((u, i) => (i === 30 ? { ...u, exact: false, untimedLocal: 3 } : u));
   const text = renderE0b(e0bSection(e0bUnits(us), [], EO));
