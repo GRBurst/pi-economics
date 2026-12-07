@@ -463,7 +463,7 @@ test("sessions are independent", () => {
 
 test("settings.enabled=false installs nothing, writes nothing", () => {
   const { f, lines } = setup({ settings: { ...defaults(), enabled: false } });
-  assert.equal(f.handlerCount(), 0);
+  assert.equal(f.handlerCount(), 1, "pi-economics: only the report notice (session_start) is registered"); // sched NOT-8
   f.fire("message_end", assistant(), fakeCtx("s1"));
   assert.deepEqual(lines(), []);
 });
@@ -930,4 +930,29 @@ test("aborted: never sets failedAt (the next send is no retry) and clears an ear
   send(9000); f.fire("message_end", assistant(), ctx);
   assert.deepEqual(lines().map((l) => [l.status, l.retries, l.retryWaitMs]),
     [["error", 0, 0], [200, 0, 0], ["error", 0, 0], ["error", 1, 1000], [200, 0, 0]]);
+});
+
+// sched NOT-8: install registers the notice before the enabled check (a report with a STOP, a TUI session with a notify).
+async function noticeShown(settingsEnabled: boolean): Promise<string[]> {
+  const agentDir = mkdtempSync(join(tmpdir(), "token-meter-notice-"));
+  mkdirSync(join(agentDir, "reports"), { recursive: true });
+  writeFileSync(join(agentDir, "reports", "2026-12-14-0600-analysis.json"), JSON.stringify({ e17Harm: { treat: "t", strata: [{ stratum: "small", status: "stop" }], pause: [] } }));
+  writeFileSync(join(agentDir, "reports", "2026-12-14-0600-analysis.md"), "md\n");
+  const f = fakePi();
+  install(f.pi as unknown as PiLike, { agentDir, settings: { ...defaults(), enabled: settingsEnabled } });
+  const shown: string[] = [];
+  const ctx = Object.assign(fakeCtx("s-notice"), { hasUI: true, mode: "tui", ui: { notify: (text: string) => { shown.push(text); } } });
+  f.fire("session_start", {}, ctx);
+  await new Promise((r) => setTimeout(r, 300)); // the notice's file work (real fs) is not awaited by the handler
+  return shown;
+}
+
+test("report notice (sched NOT-8): install registers the notice; a TUI session with a new STOP shows its line", async () => {
+  const shown = await noticeShown(true);
+  assert.equal(shown.length, 1, "pi-economics: the notice is not registered by install");
+  assert.ok(shown[0].startsWith("pi-economics: E17 harm rule: STOP (small)"), shown[0]);
+});
+
+test("report notice with metering off (sched NOT-8, D15): the line still shows (it depends only on the reports)", async () => {
+  assert.equal((await noticeShown(false)).length, 1, "pi-economics: a disabled meter hides the notice");
 });

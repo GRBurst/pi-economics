@@ -13,6 +13,7 @@ import { billingOf } from "./plans.ts";
 import { QUOTA_WAIT_CHANNEL, toQuotaWaitLine } from "./quota-wait.ts";
 import { toDecisionLine, WARMING_DECISION } from "./warming-decision.ts";
 import type { Snapshot } from "./ratelimit.ts";
+import { installReportNotice, type NoticeFs } from "./report-notice.ts";
 import { defaults } from "./settings.ts";
 import type { Settings } from "./settings.ts";
 
@@ -25,6 +26,8 @@ export type Deps = {
   settings?: Settings;
   /** The environment pi reads (PI_CACHE_RETENTION); default: process.env. */
   env?: Record<string, string | undefined>;
+  /** The notice's file operations (sched NOT-7); default: node's fs/promises. */
+  reportsFs?: NoticeFs;
 };
 
 /** pi usage → meter usage (cost.total → costUsd; pi 1.4's `cacheWrite1h` only where the provider reports it). */
@@ -55,6 +58,7 @@ function parentOf(file: unknown): string | undefined {
 }
 
 export function install(pi: PiLike, deps: Deps): void {
+  installReportNotice(pi, { agentDir: deps.agentDir, fs: deps.reportsFs }); // sched NOT-8, D15: before the enabled check (it depends on the reports only)
   const settings = deps.settings ?? defaults();
   if (!settings.enabled) return;
   const now = deps.now ?? (() => new Date());
