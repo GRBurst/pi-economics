@@ -94,6 +94,14 @@ pi-setup that does not forward a moved `agentDir` leaves the components out of
 it). The components see the actor when `programs.piEconomics.extensions` has an entry
 `actor-subagents`; without one, `cacheLifecycle` and `experiments` warn.
 
+## Upgrading to 0.9.0
+
+Nothing to change; pair it with pi-task-router 0.6.0 or later (this repository's checks lock
+v0.6.0). From router 0.6.0 a `mode: "local"` session is a local-first one: its `session` line says
+`profile: "local-first"` and carries arms, so it enters the factor tables like any local-first
+session; lines of routers before 0.6.0 keep `local-mode` and stay out of them
+(`packages/token-meter/LOGS.md`).
+
 ## Upgrading to 0.8.0
 
 Nothing to change; pair it with pi-task-router 0.5.0 or later (this repository's checks lock
@@ -245,7 +253,7 @@ The task router is a package of its own,
 [pi-task-router](https://github.com/GRBurst/pi-task-router).
 
 ```sh
-pi install git:github.com/GRBurst/pi-economics@v0.8.0
+pi install git:github.com/GRBurst/pi-economics@v0.9.0
 ```
 
 Nix only: `bench`, the `piSettings` migration, the Home Manager options and
@@ -282,7 +290,7 @@ Use pi's object form of a `packages` entry in `~/.pi/agent/settings.json`, or
 <!-- checked: checks/pi-package/subset.json -->
 ```json
 {
-  "source": "git:github.com/GRBurst/pi-economics@v0.8.0",
+  "source": "git:github.com/GRBurst/pi-economics@v0.9.0",
   "extensions": [
     "packages/token-meter/index.ts",
     "packages/cache-lifecycle/index.ts"
