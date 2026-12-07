@@ -1,7 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -334,4 +334,18 @@ test("two runs (sched REP-7): the same arguments on the same inputs give JSON an
   assert.equal(stripJson(a.json), stripJson(b.json), "pi-economics: the JSON differs beyond the generated line");
   assert.equal(stripMd(a.md, a.generated), stripMd(b.md, b.generated), "pi-economics: the md differs beyond the generated line");
   assert.ok(a.md.includes("## Inputs"), "pi-economics: no ## Inputs section");
+});
+
+test("an unreadable log file exits 1 with a stderr message naming it (review m1; base aborted with an fs error)", { skip: process.getuid?.() === 0 }, () => {
+  const dir = agentDir(), out = join(dir, "r");
+  const file = join(dir, "meter", "2026-10.jsonl");
+  chmodSync(file, 0o000);
+  try {
+    const r = run(["--agent-dir", dir, "--out", out]);
+    assert.equal(r.status, 1, "pi-economics: an unreadable log did not exit 1");
+    assert.ok(r.stderr.includes("pi-analyse: meter/2026-10.jsonl unreadable"), `pi-economics: no stderr line: ${r.stderr}`);
+    assert.ok(!existsSync(out) || readdirSync(out).length === 0, "pi-economics: a report was written from partial data");
+  } finally {
+    chmodSync(file, 0o600);
+  }
 });

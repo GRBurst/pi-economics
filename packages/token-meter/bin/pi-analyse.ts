@@ -54,7 +54,11 @@ const hashes: InputFile[] = [];
 /** The text of `file` (undefined when unreadable), recorded as the input `log`/`name`. */
 function readHashed(log: InputFile["log"], name: string, file: string): string | undefined {
   let buf: Buffer;
-  try { buf = readFileSync(file); } catch { return undefined; }
+  try { buf = readFileSync(file); } catch (e) {
+    // review m1: a log that is listed but unreadable fails the run (base did); missing settings files are defaults
+    if (log !== "settings") { process.stderr.write(`pi-analyse: ${log}/${name} unreadable (${(e as NodeJS.ErrnoException).code ?? "error"})\n`); process.exit(1); }
+    return undefined;
+  }
   hashes.push(fileEntry(log, name, buf));
   return buf.toString("utf8");
 }
