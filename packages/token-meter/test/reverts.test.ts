@@ -118,8 +118,8 @@ test("status: unknown — git fails inside the chosen clone (the commits after t
 // ── pa34 H2 (T3c): a node's merge targets its parent node's branch, which the router deletes after the parent merges up (removeAfterMerge) ──
 // The check follows the `merged` lines to the branch the chain ends on (the main branch), where the leaf's commits and a revert are.
 
-const leaf = merged({ taskId: "lm/p.a", target: "lm/p", sessionId: "s1" });
-const parentLine = (o: Record<string, unknown> = {}) => merged({ taskId: "lm/p", target: "main", sessionId: "s1", ts: iso(T0 + DAY / 2), base: "e0e0e0e", commit: "e1e1e1e", ...o });
+const leaf = merged({ taskId: "lm/p.a", target: "lm/p", sessionId: "s1", node: "p.a" });
+const parentLine = (o: Record<string, unknown> = {}) => merged({ taskId: "lm/p", target: "main", sessionId: "s1", ts: iso(T0 + DAY / 2), base: "e0e0e0e", commit: "e1e1e1e", node: "p", ...o });
 /** The parent's branch is gone (the router deleted it): only `main` answers. */
 const goneClone = (f: Facts): Clone => ({ ...clone(f), onBranch: (_s, target) => (target === "main" ? f.onBranch : undefined) });
 const withRevert = history(goneClone({ ...known, after: [revert(C1, atDay(2))] }));
@@ -137,13 +137,24 @@ test("final target: a parent line of another session or repository, or before th
   assert.deepEqual(revertsOf([bare], withRevert, asOfAfter, [bare, parentLine()]).map((r) => r.status), ["reverted"], "the sessions are compared only when both lines name one");
 });
 
+test("final target (m5): only a local-first node merge (`node`) is followed up its chain; a legacy merge into a long-lived branch is checked on its logged target", () => {
+  const legacy = { ...leaf, node: undefined };
+  assert.deepEqual(revertsOf([legacy], withRevert, asOfAfter, [legacy, parentLine()]).map((r) => r.status), ["not on target"], "no node: the parent's line is not followed");
+  assert.deepEqual(revertsOf([leaf], withRevert, asOfAfter, [leaf, parentLine()]).map((r) => r.status), ["reverted"], "node: followed");
+});
+
+test("M1: a leaf whose parent's line exists but whose commit is not on main (the parent was rebased, MQ-2) is not on target, never clean", () => {
+  const rebased = history(goneClone({ ...known, onBranch: false, after: [revert(C1, atDay(2))] }));
+  assert.deepEqual(revertsOf([leaf], rebased, asOfAfter, [leaf, parentLine()]).map((r) => r.status), ["not on target"]);
+});
+
 test("final target: the chain ends (P12) — 40 hops, a cycle, any order of the lines", () => {
-  const link = (k: number) => merged({ taskId: `n${k}`, target: `n${k + 1}`, ts: iso(T0 + k * 1000) });
+  const link = (k: number) => merged({ taskId: `n${k}`, target: `n${k + 1}`, ts: iso(T0 + k * 1000), node: `n${k}` });
   const chain = Array.from({ length: 41 }, (_, k) => link(k));
   assert.equal(finalTarget(chain[0], chain), "n17", "16 hops, then the target of the last line reached");
   assert.equal(finalTarget(chain[0], [...chain].reverse()), "n17", "the order of the lines is irrelevant");
   assert.equal(finalTarget(chain[30], chain), "n41", "a short chain ends at its top: the target of the last line");
-  const a = merged({ taskId: "a", target: "b", ts: iso(T0) }), b = merged({ taskId: "b", target: "a", ts: iso(T0) });
+  const a = merged({ taskId: "a", target: "b", ts: iso(T0), node: "a" }), b = merged({ taskId: "b", target: "a", ts: iso(T0), node: "b" });
   assert.equal(finalTarget(a, [a, b]), "a", "a cycle at one instant: a visited line is not taken twice");
   assert.equal(finalTarget(merged({ target: "main" }), []), "main", "no merged line of the target: the target itself");
 });

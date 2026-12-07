@@ -21,6 +21,11 @@ test("lqueue: rows by waiter and outcome in the router's order, waits with total
     ["review", "timeout", 1, 9000, 9000, 9000, 9000], ["judge", "granted", 1, 10, 10, 10, 10]], "granted before aborted, main before child, an unknown waiter after the listed ones");
 });
 
+test("lqueue (m3b): p90 is nearest rank, so with ten waits it is the ninth, not the tenth", () => {
+  const q = lqueueOf([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((ms) => lq(ms)))!;
+  assert.deepEqual([q.rows[0].n, q.rows[0].p90, q.rows[0].max], [10, 9, 10]);
+});
+
 test("lqueue: P1 — the rows' waits plus the untimed lines are the period's lqueue lines; an untimed line is in no time cell", () => {
   const lines = [lq(10), lq(20), lq("5"), lq(undefined), lq(-1), lq(null), lq(Infinity), lq(0), { v: 2, ts: iso(T0), event: "mqueue", waitMs: 5 }];
   const q = lqueueOf(lines)!;

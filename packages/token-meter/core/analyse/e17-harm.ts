@@ -39,7 +39,7 @@ const emptyUnit = (key: string, arm: string, stratum: Stratum | undefined, l: an
   conflict: false, localUnavailable: false, created: false, shadows: [], shadowed: false, gate: "none", shadow: "none", escape: false, reviewUnavailable: false, t0FromShadow: false, countable: false });
 
 /** PA4-1: the gate lines as units, one per (session, branch, commit); batched lines and units of an unknown E17 level are counted, not united. */
-export function e17Units(outcomes: readonly any[], levels: readonly string[] = LEVELS): { units: E17Unit[]; leftOut: LeftOut } {
+export function e17Units(outcomes: readonly any[], levels: readonly string[] = LEVELS): { units: E17Unit[]; leftOut: LeftOut; /** The units of another level, left out (counted in `leftOut.otherArm`). */ excluded: E17Unit[] } {
   const leftOut = noneLeft(), by = new Map<string, E17Unit>();
   const lines = outcomes.filter(isGate).sort((a, b) => at(a) - at(b));
   for (const l of lines) {
@@ -52,14 +52,14 @@ export function e17Units(outcomes: readonly any[], levels: readonly string[] = L
     u.outcomeOf[str(l.taskId)] = str(l.outcome);
     if (l.fallback === "local-unavailable") u.localUnavailable = true;
   }
-  const units: E17Unit[] = [];
+  const units: E17Unit[] = [], excluded: E17Unit[] = [];
   for (const u of by.values()) {
-    if (!levels.includes(u.arm)) { leftOut.otherArm++; continue; }
+    if (!levels.includes(u.arm)) { leftOut.otherArm++; excluded.push(u); continue; }
     if (u.conflict) leftOut.armConflict++;
     if (u.stratum === undefined) leftOut.unknownStratum++;
     units.push(u);
   }
-  return { units, leftOut };
+  return { units, leftOut, excluded };
 }
 
 /** Q1 (pa34, owner-decided 2026-12-07: (a)): an escape is a shadow that asks for a revision where the unit's review did not (its verdict is not `revise`: a
@@ -78,9 +78,12 @@ const verdictOf = (v: unknown): Verdict => (v === "approve" || v === "revise" ||
  * shadow (inert-like, its arm, no gate verdict); (4) unjoined. A shadow without an E17 arm is another unit's spot-check: ignored. Each unit then has its
  * first shadow verdict (the first attempt that gave one), its gate verdict (the attempt `of` names) and its escape. Does not change its inputs.
  */
-export function joinShadows(units: readonly E17Unit[], outcomes: readonly any[], levels: readonly string[] = LEVELS): { units: E17Unit[]; unjoined: number; joinDisagree: number; duplicates: number; otherArm: number } {
+export function joinShadows(units: readonly E17Unit[], outcomes: readonly any[], levels: readonly string[] = LEVELS, excluded: readonly E17Unit[] = []): { units: E17Unit[]; unjoined: number; joinDisagree: number; duplicates: number; otherArm: number } {
   const out = units.map((u) => ({ ...u, shadows: [] as any[] })), byKey = new Map(out.map((u) => [u.key, u])), byId = new Map<string, E17Unit>();
   for (const u of out) for (const id of u.ids) byId.set(`${u.sessionId}\0${id}`, u);
+  // n1: a unit of another level is counted once, in leftOut.otherArm (e17Units): its shadows are not joined, and not counted apart either.
+  const exIds = new Set<string>(), exKeys = new Set<string>(), otherKeys = new Set<string>();
+  for (const x of excluded) { exKeys.add(x.key); for (const id of x.ids) exIds.add(`${x.sessionId}\0${id}`); }
   const r = { unjoined: 0, joinDisagree: 0, duplicates: 0, otherArm: 0 };
   const shadows = outcomes.filter(isShadow).sort((a, b) => at(a) - at(b));
   for (const s of shadows) {
@@ -88,13 +91,16 @@ export function joinShadows(units: readonly E17Unit[], outcomes: readonly any[],
     if (byOf && byOwn && byOf !== byOwn) r.joinDisagree++;
     let u = byOf ?? byOwn;
     if (!u) {
+      const own = str(s.commit) ? reviewUnitKey(s) : undefined;
+      if (exIds.has(`${str(s.sessionId)}\0${str(s.of)}`) || (own !== undefined && exKeys.has(own))) continue;
       const m = FAILED_ADVISORY.exec(str(s.of));
       if (!m) { r.unjoined++; continue; }
-      const key = str(s.commit) ? reviewUnitKey(s) : reviewUnitKey({ sessionId: s.sessionId, branch: m[1], commit: m[2] });
+      const key = own ?? reviewUnitKey({ sessionId: s.sessionId, branch: m[1], commit: m[2] });
+      if (exKeys.has(key)) continue;
       u = byKey.get(key);
       if (!u) {
         const arm = e17Of(s)!;
-        if (!levels.includes(arm)) { r.otherArm++; continue; }
+        if (!levels.includes(arm)) { otherKeys.add(key); continue; }
         u = { ...emptyUnit(key, arm, "inert-like", { sessionId: s.sessionId, branch: str(s.commit) ? s.branch : m[1], commit: str(s.commit) ? s.commit : m[2] }), created: true };
         byKey.set(key, u);
         out.push(u);
@@ -102,6 +108,7 @@ export function joinShadows(units: readonly E17Unit[], outcomes: readonly any[],
     }
     u.shadows.push(s);
   }
+  r.otherArm = otherKeys.size;
   const groups = new Map<string, number>();
   for (const s of shadows) if ((s.attempt ?? 1) === 1) groups.set(`${str(s.sessionId)}\0${str(s.of)}`, (groups.get(`${str(s.sessionId)}\0${str(s.of)}`) ?? 0) + 1);
   r.duplicates = [...groups.values()].filter((n) => n >= 2).length;
@@ -244,7 +251,7 @@ export type E17Harm = {
 export function e17Harm(i: { outcomes: readonly any[]; asOf?: string; repos?: RepoHistory; levels?: readonly string[] }): E17Harm | undefined {
   const levels = i.levels ?? LEVELS;
   if (!i.outcomes.some(isGate)) return undefined;
-  const { units: gated, leftOut } = e17Units(i.outcomes, levels), joined = joinShadows(gated, i.outcomes, levels), units = timeUnits(joined.units, i.outcomes, i.asOf);
+  const { units: gated, leftOut, excluded } = e17Units(i.outcomes, levels), joined = joinShadows(gated, i.outcomes, levels, excluded), units = timeUnits(joined.units, i.outcomes, i.asOf);
   const [ref, treat] = levels, arms = [ref, treat];
   const merged = units.filter(revertPopulation), rows = revertsOf(merged.map((u) => u.merged!.line), i.repos, i.asOf, i.outcomes);
   const status = new Map<E17Unit, RevertStatus>(merged.map((u, k) => [u, rows[k].status]));

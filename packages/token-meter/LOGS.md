@@ -534,6 +534,7 @@ Task-router 0.5.0 (PE-3; E0 v2 in cloud-first, the rest local-first) adds, still
   `outcome` (values `ENUMS_V2["quota.*"]`). A `threshold` carries its `utilization`, a `fallback` its `outcome`; an `end`
   of a quota-wait wait carries `waitedMs` only when quota-wait gave one. It is not the meter's quota-wait line
   (*Quota-wait lines*).
+- **Router 0.8.1, `threshold` from a claim (a):** a rejected response whose `representative-claim` names a window (`five_hour`, `seven_day`, `seven_day_<family>`) but carries no reading of it is read as exhausted: a `threshold` line with `utilization` 1 and `resetAt` possibly the `retry-after` time (until the window's own reset, the unified reset, or `retry-after`). The `quota` schema is unchanged; the line is a derived threshold, not a reading, and reads as any other `threshold`.
 - **`hint`**: the trips the router exports from 0.5.0 (`TRIPS`): `context-fold`, `uncached`, `budget-unsupported` and
   the local-first breakers `same-test`, `diff-apply`, `verify`, `turns` (`taskId` the package child's name, `verify`'s the
   node id), each entering the node's ladder.
@@ -1196,9 +1197,12 @@ tree's (`node`, `split`, `crossing`).
   patch id of such a commit or of the whole range; `clean` when none and the 7 days are over at the analysis time; `pending` before.
   A merge into a parent node's branch (the router deletes it once the parent has merged up) is checked on its **final target**: the branch the chain of `merged`
   lines (same repository, same session when both name one, not earlier) ends on, searched in the whole log; a chain whose parent's line is missing is `not on target`.
+  Only a line with a `node` (a local-first node's merge) is followed (pa34 m5; a legacy merge into a long-lived branch is checked on its logged target).
+  **Rebased parents (MQ-2, pa34 M1):** the router rebases a local-first node that is behind its target before it merges, a parent merging up included; the leaves' reviewed commits are then no longer on main, so their merge is `not on target` (not measurable), even though the parent's line is there. The chain does not map the leaf's range by patch id onto the rebased range (a known gap, *Known gaps*).
   Not measurable: no base or repoId, repository not configured, commits unknown, not on the target branch (a reset or force-push
   looks revert-like: printed beside the rate), unknown (git failed or timed out in the checkout before a revert was found: never
   counted clean). Rate = reverted ÷ (reverted + clean), Wilson interval.
+  **Changed meaning (this release, pa34 m1):** a leaf merged into its parent's branch is now measured on its final target, so its row is no longer `not on target`; one revert of a leaf's commit marks the leaf's row and each ancestor merge's row reverted (their ranges contain the commit). The revert rate and *By arm* `reverted` therefore count each merge at every level, with correlated nested rows. Under `--until`, the history is read as of the end of that day (as E17 reads it, pa34 m1), so a revert committed later is not seen: the merge is pending.
 - **By arm.** A review or merge line is attributed to the arms of its own `arms` (local-first), else to the arms of its session's
   snapshot, E0 included. The session is the line's `sessionId`, the main session's, when the router writes it (from 0.4.0, on
   legacy local mode's lines too: link `logged`); else a labelled **heuristic**: a merge takes its review's link (`reviewId`), a review the one session whose ticket
@@ -1280,8 +1284,8 @@ an E17 arm (E17 is off or not yet drawn)` and the JSON key is absent. The report
 - **Unit and arm.** A unit is one review of one branch at one commit in one session (as E3's, `core/analyse/review-unit.ts`), whose attempts, retries and
   fall-back steps are several lines. Its arm is the E17 arm of its first line, *as assigned*: a qwen review that fell back to the cloud reviewer stays
   `qwen` and is counted `local-unavailable`. Batched review lines never carry E17 and are counted apart. The router logs no stratum: it is the gate line's
-  `binding` (`true`: **small**, Sonnet, binding; `false`: **inert-like**, Haiku, advisory). A unit of unknown stratum (no `binding`) is in no table
-  (counted), and a unit of an E17 level outside the router's list is left out.
+  `binding` (`true`: **small**, Sonnet, binding; `false`: **inert-like**, Haiku, advisory). Router 0.8.1 documents it: the stratum is told by `binding` on the gate's own review lines, and a shadow (`role: spot`, `sample: shadow`, always `binding: false`) takes its stratum from the review its `of` names, not from its own `binding` (a shadow whose `of` names no review line, a failed advisory review, makes an inert-like unit). A unit of unknown stratum (no `binding`) is in no table
+  (counted), and a unit of an E17 level outside the router's list is left out (once: its shadows are neither joined nor counted again, n1).
 - **Shadow and escape.** A shadow (`role: spot`, `sample: shadow`, E17 arm) joins its unit in this order, within its session: `of` is a review id of the
   unit; the shadow's own branch and commit are the unit's; `of` is `<branch>@<commit>` (a failed advisory review leaves no attempt line: a unit is made
   from the shadow, inert-like); else it is *unjoined* (counted). A unit's shadow verdict is that of its first shadow attempt that gave one (`approve` or
@@ -1308,14 +1312,14 @@ an E17 arm (E17 is off or not yet drawn)` and the JSON key is absent. The report
   git, `repos` / `--repo`), as of the analysis time, and on the **final target**: a leaf merged into its parent node's branch is checked on the branch the chain of
   `merged` lines ends on. Any qwen-arm merge (any stratum, the unknown one too) reverted within its 7 days raises **PAUSE FOR OWNER REVIEW** at once, naming
   `<branch>@<sha7>` and the merge date, before its 7 days are over; a cloud-arm revert raises none. Without `repos` the flag cannot be raised, and the summary says
-  `reverts not checked (no repository configured)`.
+  `reverts not checked (no repository configured)`. With `repos`, a treat-arm merge that is not measurable (a rebased parent, *Router quality*) is no clean bill: the summary reads `no reverted qwen-arm merge among <c> checked (<k> not measurable)`, c being the measured merges (reverted, clean, pending), k the not measurable ones. The 7-day window of the pause is PA-2's: router spec §2.7 states a flag on any reverted qwen-arm unit with no window; reading it as 7 days is an interpretation for the owner to confirm.
 - **Left out and counted.** Batched review lines, units of unknown stratum or of another E17 level, shadows joined to no review, units whose lines disagree on E17
   (counted in their first line's arm), duplicate shadows (attempt 1 twice for one `of`), shadows whose `of` and own branch and commit name different units,
   units timed from their shadow. JSON `e17Harm.leftOut`.
 - **Gaps.** E17 draws per review round (`<node>:<commit>`) and only a round that let the merge go is shadowed: in the binding stratum an arm that asks for more rounds
   is shadowed on later commits, a selection the rule does not see. Units are taken as independent, though those of one node or session share context. A leaf's merge is
   timed from its own `merge` line: a revert on the final branch more than 7 days later is not counted, whenever the parent merged up; a chain whose parent's `merged`
-  line is not in the log stays `not on target`. E17's queue wait and cost per arm need a review id on the review child's `lqueue` line, which is not logged. No real E17
+  line is not in the log stays `not on target`, and so does a leaf whose parent was rebased (MQ-2: its commits are off main; the summary counts them as not measurable). E17's queue wait and cost per arm need a review id on the review child's `lqueue` line, which is not logged. No real E17
   line has been seen yet: the readers follow the router's writer and docs (synthetic lines in `log-contract`).
 
 ## Data contract (`pi-analyse --check`)
@@ -1348,6 +1352,8 @@ every report section has data.
 
 ## Known gaps
 
+- **Rebased parents and patch ids (pa34).** A leaf whose parent was rebased (MQ-2) is `not on target`, not measurable, though its commits were merged: mapping the leaf's range by patch id onto the final line's rebased range would measure it (the git port has `patchId` and `range`); not done.
+- **E17 PAUSE window (pa34).** The pause is windowed to 7 days (PA-2's); router spec §2.7 states no window.
 - **Branch summaries** (`/tree` with a summary) are summary requests outside the agent loop like compactions; pi 1.4 keeps
   their usage on the branch-summary entry, which the meter does not read yet: they are not metered.
 - A **resumed** child session of a run of the v1 engine (before 0.3.0) took its arm from the spawn event only,

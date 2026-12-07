@@ -210,10 +210,30 @@ test("routerArms.e0v2 (review M2): `since` cuts units by their first E0b line, n
 test("routerQuality: a leaf merged into its parent node's branch (deleted since) is checked on the branch the parent merged into, though the parent's line is after the period", () => {
   const day = 86_400_000, all = qualityLogs();
   const gone: RepoHistory = { has: history.has, clones: () => history.clones("rid").map((c): Clone => ({ ...c, onBranch: (_s, target) => (target === "main" ? true : undefined) })) };
-  const lines = [...all.outcomes, mg("lm/p.a", 54, { sessionId: "au1", target: "lm/p" }), { ...mg("lm/p", 0, { sessionId: "au1", base: "e0e0e0e", commit: "e1e1e1e" }), ts: iso(T0 + 2 * day) }];
-  const q = analyse({ ...all, outcomes: lines, repos: gone }, { since: "2026-10-05", until: "2026-10-05" }).routerQuality.reverts;
+  const lines = [...all.outcomes, mg("lm/p.a", 54, { sessionId: "au1", target: "lm/p", node: "p.a" }), { ...mg("lm/p", 0, { sessionId: "au1", base: "e0e0e0e", commit: "e1e1e1e", node: "p" }), ts: iso(T0 + 2 * day) }];
+  const q = analyse({ ...all, outcomes: lines, repos: gone }, { since: "2026-10-05" }).routerQuality.reverts;
   assert.equal(q.notMeasurable["not on target"], 0, "the leaf is on main");
-  assert.deepEqual(q.byRepo.map((r) => [r.merged, r.reverted]), [[3, 2]], "a and the leaf are reverted; b has no commit");
+  assert.deepEqual(q.byRepo.map((r) => [r.merged, r.reverted]), [[4, 2]], "a and the leaf are reverted; b has no commit; the parent is in the period too");
+});
+
+test("routerQuality (m1): under --until the git history is read as of the end of that day, as E17 reads it: a revert committed later is not seen", () => {
+  const q = analyse(qualityLogs(), { since: "2026-10-05", until: "2026-10-05" }).routerQuality.reverts;
+  assert.deepEqual(q.byRepo.map((r) => [r.merged, r.reverted, r.pending]), [[2, 0, 1]], "the day-1 revert is after the cut: a is pending (b has no commit)");
+});
+
+test("E0b (m3a): a chain's leaf takes the revert of the main branch its parent merged into, though the parent's line is after the period", () => {
+  const day = 86_400_000, gone: RepoHistory = { has: history.has, clones: () => history.clones("rid").map((c): Clone => ({ ...c, onBranch: (_s, target) => (target === "main" ? true : undefined) })) };
+  const base = logs();
+  const all = { ...base, repos: gone, outcomes: [...base.outcomes, session("v2", 8, [], { routerVersion: "0.5.0", cloudOnlyShare: 0.5, arms: undefined }),
+    spawn("lm/p.a", "kb", "v2", 13, { arms: ["E0b=cloud-only"], planned: "qwen-local", localUp: true, triggered: true, estTokens: 900 }), verdict("lm/p.a", 21),
+    mg("lm/p.a", 14, { sessionId: "v2", target: "lm/p", node: "p.a" }), { ...mg("lm/p", 0, { sessionId: "v2", base: "e0e0e0e", commit: "e1e1e1e", node: "p" }), ts: iso(T0 + 2 * day) }] };
+  const revertedOf = (e: ReturnType<typeof analyse>["routerArms"]["e0v2"]) => e.blocks.flatMap((b) => b.rows).reduce((s, r) => ({ yes: s.yes + r.reverted.yes, no: s.no + r.reverted.no, na: s.na + r.reverted.na }), { yes: 0, no: 0, na: 0 });
+  const e = analyse(all, { since: "2026-10-05" }).routerArms.e0v2;
+  assert.deepEqual(revertedOf(e), { yes: 1, no: 0, na: 0 }, "the leaf is on main: its revert is seen");
+  const noParent = { ...all, outcomes: all.outcomes.filter((l) => l.taskId !== "lm/p") };
+  assert.deepEqual(revertedOf(analyse(noParent, { since: "2026-10-05" }).routerArms.e0v2), { yes: 0, no: 0, na: 1 }, "no parent line: the deleted branch cannot be asked");
+  const cutAt = revertedOf(analyse(all, { since: "2026-10-05", until: "2026-10-05" }).routerArms.e0v2);
+  assert.deepEqual(cutAt, { yes: 0, no: 0, na: 1 }, "m1: a parent that merged up after `until` is not known as of it: the leaf is not on main then");
 });
 
 // ── pa34 PA-3: `analyse(logs).routerWaits` ──

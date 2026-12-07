@@ -30,7 +30,7 @@ export type RouterBase = { snaps: Snapshots; tree: Tree };
 export const routerBase = (all: Logs): RouterBase => ({ snaps: snapshots(all.outcomes), tree: treeOf(all.meter, all.outcomes) });
 
 export function routerArms(all: Logs, period: Period = {}, base: RouterBase = routerBase(all)): RouterArms {
-  const logs = inPeriod(all, period), plans = all.plans ?? {}, rates = all.currencyRates ?? {};
+  const logs = inPeriod(all, period), plans = all.plans ?? {}, rates = all.currencyRates ?? {}, cut = cutOf(all, period);
   const { snaps, tree } = base;
   const meter = logs.meter.filter(isRequestLine);
   const units = sessionUnits({ meter, outcomes: logs.outcomes, snaps, tree, plans, rates });
@@ -42,7 +42,7 @@ export function routerArms(all: Logs, period: Period = {}, base: RouterBase = ro
       malformedSpawnArms: logs.outcomes.reduce((s, e) => s + (e?.event === "spawn" ? parseArms(e.arms).malformed : 0), 0) },
     switched: switchedOf(all.outcomes, new Set(units.map((u) => u.snap.id))),
     e0: e0(units, snaps),
-    e0v2: e0bSection(e0v2Units({ meter, outcomes: all.outcomes, period, snaps, tree, plans, rates, reverts: revertsOf(logs.outcomes, all.repos, all.asOf, all.outcomes) }),
+    e0v2: e0bSection(e0v2Units({ meter, outcomes: all.outcomes, period, snaps, tree, plans, rates, reverts: revertsOf(logs.outcomes, all.repos, cut.asOf, cut.outcomes) }),
       availability(logs.outcomes), { B: 2000, seed: "E0b" }),
     factors: factorsSection(units, logs.outcomes),
     e1: e1(e1Requests(all.meter.filter(isRequestLine), period, plans, tree, snaps, all.e1SplitAt), all.e1SplitAt),
@@ -55,8 +55,8 @@ export function routerArms(all: Logs, period: Period = {}, base: RouterBase = ro
  * and ticket spawns from the whole log, reverts from `all.repos` as of `all.asOf`.
  */
 export function routerQualitySection(all: Logs, period: Period = {}, base: RouterBase = routerBase(all)): RouterQuality {
-  const logs = inPeriod(all, period), { snaps } = base, links = linksOf(all.outcomes, base.tree);
-  return routerQuality(logs.outcomes, revertsOf(logs.outcomes, all.repos, all.asOf, all.outcomes), snaps, links, all.outcomes); // pa34 H2: the parent's merge may be outside the period
+  const logs = inPeriod(all, period), { snaps } = base, links = linksOf(all.outcomes, base.tree), cut = cutOf(all, period);
+  return routerQuality(logs.outcomes, revertsOf(logs.outcomes, all.repos, cut.asOf, cut.outcomes), snaps, links, all.outcomes); // pa34 H2: the parent's merge may be outside the period
 }
 
 /**
@@ -75,12 +75,17 @@ export const asOfStar = (asOf: string | undefined, p: Period): string | undefine
   return Date.parse(cap) < Date.parse(asOf) ? cap : asOf;
 };
 
+/** pa34 M6, review m1: what a `--until` run may see, for the reverts of Router quality, E0b and E17: the lines up to the end of `until`'s day, git as of asOf* (`asOfStar`). */
+export const cutOf = (all: Logs, p: Period): { asOf: string | undefined; outcomes: readonly any[] } => {
+  const asOf = asOfStar(all.asOf, p), cut = asOf ?? (p.until === undefined ? undefined : `${p.until}T23:59:59.999Z`);
+  return { asOf, outcomes: cut === undefined ? all.outcomes : all.outcomes.filter((l) => !(Date.parse(l?.ts) > Date.parse(cut))) };
+};
+
 /**
  * The `## E17 harm rule` data (pa34 PA-4): a sequential rule over the whole log, so `since` is ignored; the outcome lines up to asOf* (up to the end of `until`'s day
  * when the analysis time is unknown), the repositories' history up to asOf* (M6). Undefined without an E17 gate line.
  */
 export function e17HarmSection(all: Logs, period: Period = {}): E17Harm | undefined {
-  const asOf = asOfStar(all.asOf, period), cut = asOf ?? (period.until === undefined ? undefined : `${period.until}T23:59:59.999Z`);
-  const outcomes = cut === undefined ? all.outcomes : all.outcomes.filter((l) => !(Date.parse(l?.ts) > Date.parse(cut)));
+  const { asOf, outcomes } = cutOf(all, period);
   return e17Harm({ outcomes, asOf, repos: all.repos });
 }

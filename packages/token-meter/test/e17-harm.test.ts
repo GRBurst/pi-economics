@@ -4,11 +4,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { armRows, E17_RULE, e17Harm, e17Units, escapeOf, joinShadows, looksOf, shareBalance, statusOf, stops, stratumOf, timeUnits } from "../core/analyse/e17-harm.ts";
 import { attempt, DAY, e17Lines, merged, repos, shadow, sha, unitLines, type Ctx, type Kit } from "./e17-kit.ts";
+import { type RepoHistory } from "../core/analyse/reverts.ts";
 import { iso } from "./world.ts";
 import { WINDOW_MS } from "../core/analyse/reverts.ts";
 import { fisherExact, probDiffExceeds } from "../core/stats.ts";
 import { xIntegral } from "./beta-oracle.ts";
 import { MIN, T0 } from "./world.ts";
+import { pText, renderE17Harm } from "../core/analyse/render-router.ts";
 
 const near = (a: number, b: number, eps = 1e-3) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`);
 const ctx = (o: Partial<Ctx> = {}): Ctx => ({ sessionId: "s1", branch: "lm/x.a", commit: sha(1), stratum: "small", arm: "qwen", ...o });
@@ -384,9 +386,9 @@ test("reverts: no repository configured — every merge is not measurable, no fl
 });
 
 test("reverts (H2): a leaf merged into its parent's branch is checked on main — a revert there on day 2 is a revert and raises the flag; no parent line: not measurable", () => {
-  const leaf = spec(1, "qwen", 5).map((l: any) => (l.event === "merge" ? { ...l, target: "lm/p" } : l));
+  const leaf = spec(1, "qwen", 5).map((l: any) => (l.event === "merge" ? { ...l, target: "lm/p", node: "p.a" } : l));
   const c: Ctx = { sessionId: "s-1", branch: "lm/p", commit: sha(2000), stratum: "small", arm: "qwen" };
-  const parent = merged(c, mergeAt(5) + DAY / 2, undefined, { target: "main", base: sha(2) });
+  const parent = merged(c, mergeAt(5) + DAY / 2, undefined, { target: "main", base: sha(2), node: "p" });
   const withParent = harm([...leaf, parent], { repos: repos(Object.fromEntries([rvOf(1, 5, 2)])) });
   assert.deepEqual(withParent.pause.map((p) => p.unit), [`lm/b1@${sha(101).slice(0, 7)}`], "fails with the logged target `lm/p` (not on target: the branch is gone)");
   assert.equal(revArm(withParent, "small", "qwen").reverted, 1);
@@ -434,4 +436,29 @@ test("reverts: the result does not depend on the order of the lines (P13)", () =
   const lines = [...e17Lines({ stratum: "small", arm: "cloud", n: 6, escapes: 1 }), ...e17Lines({ stratum: "small", arm: "qwen", n: 6, escapes: 2, base: 100 }), ...spec(40, "qwen", 3, {}, "inert-like")];
   const rv = repos(Object.fromEntries([rvOf(100, 0, 2)]));
   assert.deepEqual(harm([...lines].reverse(), { repos: rv }), harm(lines, { repos: rv }));
+});
+
+// ── pa34 review (n1 left-out counts, M1 summary, m4 digits of P) ──
+
+test("n1: a shadow of a unit of another E17 level is counted once, as its unit: never also as unjoined; a failed advisory review's shadows are one unit", () => {
+  const c: Ctx = { sessionId: "s-9", branch: "lm/z1", commit: sha(900), stratum: "small", arm: "zz" as any };
+  const g = attempt(c, T0);
+  const one = [g, merged(c, T0 + MIN, g.taskId as string), shadow(c, T0 + 2 * MIN, g.taskId as string)];
+  const h1 = harm(one);
+  assert.deepEqual([h1.leftOut.otherArm, h1.leftOut.unjoined], [1, 0], "its unit is left out once; its shadow joins no unit and is not counted apart");
+  const d: Ctx = { ...c, branch: "lm/z2", commit: sha(901), stratum: "inert-like" };
+  const two = [...one, shadow(d, T0 + 3 * MIN, `lm/z2@${sha(901)}`), shadow(d, T0 + 4 * MIN, `lm/z2@${sha(901)}`, { attempt: 2 })];
+  const h2 = harm(two);
+  assert.deepEqual([h2.leftOut.otherArm, h2.leftOut.unjoined], [2, 0], "two units of another level, one of them made from two shadows: counted once");
+});
+
+test("M1 summary: with repos configured, treat-arm merges that are not measurable are no clean bill: the summary says how many", () => {
+  const r = repos();
+  const notOnMain: RepoHistory = { has: r.has, clones: (id) => r.clones(id).map((c) => ({ ...c, onBranch: () => false })) };
+  const h = harm(spec(1, "qwen", 5), { repos: notOnMain });
+  assert.equal(renderE17Harm(h).split("\n")[0], "summary: small collecting, inert-like collecting; no reverted qwen-arm merge among 0 checked (1 not measurable)");
+});
+
+test("m4: P is printed with the digits that show its side of 0.9: 0.9004 is not 0.900 > 0.9", () => {
+  assert.deepEqual([pText(0.9004), pText(0.8996), pText(0.9), pText(0.90004), pText(0.123456)], ["0.9004", "0.8996", "0.900", "0.90004", "0.123"]);
 });

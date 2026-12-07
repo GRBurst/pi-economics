@@ -432,10 +432,10 @@ test("e17: the rendered section equals the golden — a STOP that the last look 
   const text = renderE17Harm(e17Fixture());
   golden("e17-harm", text);
   const lines = text.split("\n");
-  assert.equal(lines[0], "summary: small STOP, inert-like collecting; PAUSE FOR OWNER REVIEW (1 reverted qwen-arm merges)", "STOP and PAUSE are the first line");
+  assert.equal(lines[0], "summary: small STOP, inert-like collecting; PAUSE FOR OWNER REVIEW (1 reverted qwen-arm merge)", "STOP and PAUSE are the first line");
   assert.ok(lines.some((l) => l.startsWith("status: STOP (first at look 50: P = 0.9") && l.includes("; latest look 75: P = ") && l.endsWith("at look 50): the owner decides (experiments.factors.E17.enabled)")), text);
   assert.ok(lines.includes("status: collecting (first look at 50 counted units per arm: cloud 12, qwen 9)"), text);
-  assert.ok(lines.includes(`PAUSE FOR OWNER REVIEW: 1 qwen-arm merges reverted within 7 days (lm/b1003@${sha(1103).slice(0, 7)} merged 2026-10-05)`), text);
+  assert.ok(lines.includes(`PAUSE FOR OWNER REVIEW: 1 qwen-arm merge reverted within 7 days (lm/b1003@${sha(1103).slice(0, 7)} merged 2026-10-05)`), text);
   assert.ok(lines.some((l) => l.startsWith("reverts within 7 days, both strata: cloud 0 of 87, qwen 1 of 83 (Fisher exact, two-sided p = ")), text);
   assert.ok(lines.includes("left out: 1 batched review lines carrying E17, 0 units of unknown stratum, 0 units of an E17 level outside the router's list, 1 shadows joined to no review; 0 units whose lines disagree on E17 (counted in their first line's arm), 0 duplicate shadows, 0 shadows whose `of` and own branch/commit name different units, 1 units timed from their shadow (no merged line)"), text);
   assert.deepEqual(lines.filter((l) => l.startsWith("### ")), ["### small (binding, δ 3 pp)", "### inert-like (advisory, δ 5 pp)"]);
@@ -445,9 +445,9 @@ test("e17: the rendered section equals the golden — a STOP that the last look 
 test("e17: no gate line — the one no-data line; no analysis time — said under the summary, nothing counted; no repository — the revert lines say not measurable", () => {
   assert.equal(renderE17Harm(undefined), "E17: no review line carries an E17 arm (E17 is off or not yet drawn)");
   const noTime = renderE17Harm(e17Fixture({ asOf: null })).split("\n");
-  assert.equal(noTime[0], "summary: small collecting, inert-like collecting; PAUSE FOR OWNER REVIEW (1 reverted qwen-arm merges)", "a revert found is final: the flag needs no analysis time");
+  assert.equal(noTime[0], "summary: small collecting, inert-like collecting; PAUSE FOR OWNER REVIEW (1 reverted qwen-arm merge)", "a revert found is final: the flag needs no analysis time");
   assert.ok(noTime.includes("analysis time unknown: no unit is counted"));
-  assert.ok(noTime.some((l) => l.startsWith("| cloud | 75 | 75 | 75 (100%) | 0 | 0 | 0 |")), noTime.join("\n"));
+  assert.ok(noTime.some((l) => l.startsWith("| cloud | 75 | 75 | 75 of 75 (100%) | 0 | 0 | 0 |")), noTime.join("\n"));
   const noRepos = renderE17Harm(e17Fixture({ repos: false })).split("\n");
   assert.equal(noRepos.filter((l) => l === "reverts within 7 days: not measurable (no repository configured: setting repos, --repo)").length, 2, "one per stratum");
   assert.ok(noRepos.includes("reverts within 7 days, both strata: not measurable (no repository configured: setting repos, --repo)"));

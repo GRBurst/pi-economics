@@ -55,7 +55,7 @@ function statusOf(m: any, history: RepoHistory | undefined, asOf: string | undef
   return asOf !== undefined && Date.parse(asOf) >= t + WINDOW_MS ? "clean" : "pending";
 }
 
-// pa34 H2 (TREE-7 d): a node's merge targets its parent node's branch, which the router deletes once the parent has merged up
+// pa34 H2 (TREE-7 d): a node's merge (`node`, local-first only) targets its parent node's branch, which the router deletes once the parent has merged up
 // (worktrees.removeAfterMerge): git cannot be asked about it. The merge is checked on the branch the chain of `merged` lines ends on.
 const MAX_HOPS = 16;
 type MergeIndex = Map<string, any[]>;
@@ -72,6 +72,7 @@ function walk(by: MergeIndex, m: any): string {
   const taken = new Set<any>([m]);
   let cur = m;
   for (let hop = 0; hop < MAX_HOPS; hop++) {
+    if (str(cur.node) === "") break; // m5: only a local-first node merge (its `node`) merges into a parent node's branch
     const t = Date.parse(cur.ts), s = str(cur.sessionId);
     const next = (by.get(`${str(cur.repoId)}\0${str(cur.target)}`) ?? []).find((p) => !taken.has(p) && Date.parse(p.ts) >= t && (s === "" || str(p.sessionId) === "" || str(p.sessionId) === s));
     if (!next) break;

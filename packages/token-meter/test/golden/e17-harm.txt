@@ -1,13 +1,13 @@
-summary: small STOP, inert-like collecting; PAUSE FOR OWNER REVIEW (1 reverted qwen-arm merges)
+summary: small STOP, inert-like collecting; PAUSE FOR OWNER REVIEW (1 reverted qwen-arm merge)
 
 _Pre-registered (router spec §2.7, PA-4), over the whole log as of 2027-11-09T10:00:00.000Z: per stratum, the E17 reviews with an Opus shadow review whose merge is at least 7 days old; batched reviews are never in E17. Escape = the shadow asks for a revision where the unit's review did not (binding: it approved; advisory: it approved or gave no verdict). Arms as assigned: a qwen review that fell back to the cloud reviewer stays qwen. Beta(1,1) priors; looks at 50 shadow-reviewed units per arm, then every 25; STOP when P(p_qwen − p_cloud > δ) > 0.9 at any look; a STOP stays (the owner's decision is the switch). The report recommends; the switch is the owner's (experiments.factors.E17.enabled)._
 
 ### small (binding, δ 3 pp)
 
-| arm | units | merged | shadowed (share) | shadow without verdict | counted (7 days) | escapes | escape rate (95% CI) | local-unavailable | review-unavailable |
+| arm | units | merged | shadowed of merged (share) | shadow without verdict | counted (7 days) | escapes | escape rate (95% CI) | local-unavailable | review-unavailable |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| cloud | 75 | 75 | 75 (100%) | 0 | 75 | 6 | 8.0% (3.7% – 16.4%) | 0 | 0 |
-| qwen | 75 | 75 | 75 (100%) | 0 | 75 | 10 | 13.3% (7.4% – 22.8%) | 0 | 0 |
+| cloud | 75 | 75 | 75 of 75 (100%) | 0 | 75 | 6 | 8.0% (3.7% – 16.4%) | 0 | 0 |
+| qwen | 75 | 75 | 75 of 75 (100%) | 0 | 75 | 10 | 13.3% (7.4% – 22.8%) | 0 | 0 |
 
 | look | at | cloud n | cloud escapes | qwen n | qwen escapes | P(p_qwen − p_cloud > 3 pp) | cloud shadow-vs-gate disagreement (95% CI) | result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -19,14 +19,14 @@ reverts within 7 days: cloud 0 of 75, qwen 1 of 75 (Fisher exact, two-sided p = 
 
 ### inert-like (advisory, δ 5 pp)
 
-| arm | units | merged | shadowed (share) | shadow without verdict | counted (7 days) | escapes | escape rate (95% CI) | local-unavailable | review-unavailable |
+| arm | units | merged | shadowed of merged (share) | shadow without verdict | counted (7 days) | escapes | escape rate (95% CI) | local-unavailable | review-unavailable |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| cloud | 12 | 12 | 12 (100%) | 0 | 12 | 1 | 8.3% (1.5% – 35.4%) | 0 | 0 |
-| qwen | 9 | 8 | 9 (100%) | 0 | 9 | 0 | 0.0% (0.0% – 29.9%) | 0 | 0 |
+| cloud | 12 | 12 | 12 of 12 (100%) | 0 | 12 | 1 | 8.3% (1.5% – 35.4%) | 0 | 0 |
+| qwen | 9 | 8 | 8 of 8 (100%) | 0 | 9 | 0 | 0.0% (0.0% – 29.9%) | 0 | 0 |
 
 status: collecting (first look at 50 counted units per arm: cloud 12, qwen 9)
 reverts within 7 days: cloud 0 of 12, qwen 0 of 8 (Fisher exact, two-sided p = 1.000; qwen > cloud p = 1.000); pending 0, not measurable 0, not merged 1
 
 reverts within 7 days, both strata: cloud 0 of 87, qwen 1 of 83 (Fisher exact, two-sided p = 0.488; qwen > cloud p = 0.488); pending 0, not measurable 0, not merged 1
-PAUSE FOR OWNER REVIEW: 1 qwen-arm merges reverted within 7 days (lm/b1003@0000044 merged 2026-10-05)
+PAUSE FOR OWNER REVIEW: 1 qwen-arm merge reverted within 7 days (lm/b1003@0000044 merged 2026-10-05)
 left out: 1 batched review lines carrying E17, 0 units of unknown stratum, 0 units of an E17 level outside the router's list, 1 shadows joined to no review; 0 units whose lines disagree on E17 (counted in their first line's arm), 0 duplicate shadows, 0 shadows whose `of` and own branch/commit name different units, 1 units timed from their shadow (no merged line)
