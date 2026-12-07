@@ -603,7 +603,7 @@ and flags (the v2 engine never counts them in its blocks). A row without
 A v4 boundary: 0.7.0 changes the idle warming of the `mainCacheTtl = 1h` arms (both `warmPolicy` levels): an idle session
 whose requests carry the 1 h lifetime gets no idle pings any more (`retention-1h-idle`, *Warming decision lines*). The design
 id `b4d458675108` stays (it hashes levers and levels only), so the two periods are one design: analyse them separately. The
-boundary is the day 0.7.0 first ran here, not its tag date (`<DATE>`, the earliest possible day): the first
+boundary is the day 0.7.0 first ran here, not its tag date (`2026-12-07`, the earliest possible day): the first
 `warming-decision` line of your meter (only 0.7.0 or later writes them),
 `jq -R -r 'fromjson? | select(.kind=="warming-decision") | .ts[0:10]' ~/.pi/agent/meter/*.jsonl | sort | head -1` = D. Analyse
 `pi-analyse --until <D − 1 day>` and `pi-analyse --since <D + 1 day>`: D itself mixes both (and a pi started before the

@@ -298,7 +298,7 @@ every 1 h idle stop the time to the session's next turn (≤60 / 60–90 / >90 m
 old pings kept warm by accident. `packages/token-meter/LOGS.md` has the fields, the definitions and `jq` recipes.
 
 The change hits experiment v4's `mainCacheTtl = 1h` arms from the day 0.7.0 first runs, while its design id
-`b4d458675108` stays: analyse the periods before and after apart. That day is not the tag date (`<DATE>`, the
+`b4d458675108` stays: analyse the periods before and after apart. That day is not the tag date (`2026-12-07`, the
 earliest possible day) but the first `warming-decision` line of the meter (only 0.7.0 or later writes them),
 `jq -R -r 'fromjson? | select(.kind=="warming-decision") | .ts[0:10]' ~/.pi/agent/meter/*.jsonl | sort | head -1` = D:
 `pi-analyse --until <D − 1 day>` and `pi-analyse --since <D + 1 day>` (D itself mixes both).
