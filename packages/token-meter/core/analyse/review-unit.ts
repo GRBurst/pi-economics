@@ -23,5 +23,5 @@ export const E3_ROLES: readonly string[] = ["merge", "integration"];
 export const e3Decides = (l: any): boolean => E3_ROLES.includes(l?.role) && l?.class === "standard" && l?.actualTier === "standard";
 
 /** The review-unit factors that Router quality counts by unit, each with the filter on the review lines it decides (the other lines carry the arm
- *  but are no unit): the one place that says which. E17 (router 0.8.0, per review-run line) joins when its analysis lands. */
+ *  but are no unit): the one place that says which. E17 (router 0.8.0) is not among them: its unit is the review (session, branch, commit) with its shadow and merge, analysed in `## E17 harm rule` (core/analyse/e17-harm.ts), not by Router quality's per-line By arm table. */
 export const REVIEW_UNIT_FACTORS: Readonly<Record<string, (l: any) => boolean>> = { E3: e3Decides };

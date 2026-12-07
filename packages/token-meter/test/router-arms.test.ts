@@ -173,9 +173,9 @@ test("not analysed: a factor of another unit that some line lists is named with 
   const out = [{ event: "spawn", arms: ["E3=opus", "E13=16k"] }, { event: "review", arms: ["E3=sonnet"] }, { event: "session", arms: ["E0=as-used"] }, { event: "merge" }];
   const s = factorsSection([], out, FACTORS);
   assert.deepEqual(s.notAnalysed, [{ factor: "E3", unit: "review", lines: 2, analysedIn: "Router quality › By arm" }], "E3 is analysed as review units in Router quality");
-  // a review-unit factor is analysed there only when REVIEW_UNIT_FACTORS lists it (one place: core/analyse/review-unit.ts); E17 (router 0.8.0) is not yet
+  // a review-unit factor is analysed there only when REVIEW_UNIT_FACTORS lists it (one place: core/analyse/review-unit.ts); E17 (router 0.8.0) is analysed per unit in `## E17 harm rule`
   assert.deepEqual(Object.keys(REVIEW_UNIT_FACTORS), ["E3"]);
-  assert.deepEqual(factorsSection([], [{ event: "review", arms: ["E17=shadow"] }], FACTORS).notAnalysed, [{ factor: "E17", unit: "review", lines: 1 }]);
+  assert.deepEqual(factorsSection([], [{ event: "review", arms: ["E17=shadow"] }], FACTORS).notAnalysed, [{ factor: "E17", unit: "review", lines: 1, analysedIn: "E17 harm rule" }], "pa34 M3: E17 points to its section");
   assert.deepEqual(s.tables, []);
 });
 

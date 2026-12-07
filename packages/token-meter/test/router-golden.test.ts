@@ -130,6 +130,7 @@ test("factors: a table whose reference level has no units says so; a factor not 
   assert.ok(t.includes("reference standard has no units"));
   assert.ok(t.includes("E3: unit review, analysed in Router quality › By arm (3 lines)"));
   assert.ok(renderFactors({ tables: [], notAnalysed: [{ factor: "E17", unit: "review", lines: 2 }] }).split("\n").includes("E17: unit review not analysed yet (2 lines)"));
+  assert.ok(renderFactors({ tables: [], notAnalysed: [{ factor: "E17", unit: "review", lines: 2, analysedIn: "E17 harm rule" }] }).split("\n").includes("E17: unit review, analysed in E17 harm rule (2 lines)"), "pa34 M3");
   assert.ok(t.some((l) => l.startsWith("| weird (not in the locked FACTORS) |")));
 });
 
