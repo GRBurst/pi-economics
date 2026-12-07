@@ -13,7 +13,10 @@
   sch = cfg.analyse.schedule;
   # sched SCH-4: the command of the timer; the home directory and agentDir as the bin resolves them
   agentAbs = "${config.home.homeDirectory}/${pe.agentDir}";
-  argv = [(lib.getExe cfg.package.analyse) "--agent-dir" agentAbs "--out" "${agentAbs}/reports" "--until" "yesterday"];
+  argv =
+    [(lib.getExe cfg.package.analyse) "--agent-dir" agentAbs "--out" "${agentAbs}/reports" "--until" "yesterday"]
+    ++ lib.concatMap (r: ["--repo" r]) sch.repos
+    ++ sch.extraArgs;
   # settings.json: `settings`, `plans` without unset rates, and `currency.rates`.
   plan = p: {inherit (p) billing windows;} // lib.optionalAttrs (p.rate != null) {inherit (p) rate;};
   file =

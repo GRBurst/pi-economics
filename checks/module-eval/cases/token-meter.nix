@@ -282,4 +282,21 @@ in {
       ++ eq "failed assertions (${dir})" (failed "" c) [])
     dirs
     ++ eq "custom onCalendar" (sched ".pi/agent" {onCalendar = "daily";}).systemd.user.timers.pi-analyse.Timer.OnCalendar "daily";
+
+  # sched SCH-4: repos as --repo pairs, then extraArgs, after the managed arguments.
+  analyse-schedule-args = let
+    c = eval ".pi/agent" {
+      analyse.schedule = {
+        enable = true;
+        repos = ["/home/u/src/a" "/home/u/src/b"];
+        extraArgs = ["--since" "2026-11-01"];
+      };
+    };
+    a = "/home/u/.pi/agent";
+    t = (pe c).tokenMeter;
+  in
+    eq "ExecStart (repos, extraArgs)" c.systemd.user.services.pi-analyse.Service.ExecStart [
+      (lib.escapeShellArgs ([(lib.getExe t.package.analyse) "--agent-dir" a "--out" "${a}/reports" "--until" "yesterday"]
+        ++ ["--repo" "/home/u/src/a" "--repo" "/home/u/src/b" "--since" "2026-11-01"]))
+    ];
 }
