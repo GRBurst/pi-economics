@@ -43,7 +43,7 @@
     # quota-wait events token-meter meters and the registry cache-lifecycle
     # reads (`iface-quota-wait-*`, `quota-wait-contract`). Sources only.
     pi-quota-wait = {
-      url = "github:GRBurst/pi-quota-wait";
+      url = "github:GRBurst/pi-quota-wait/v0.1.0";
       flake = false;
     };
   };
