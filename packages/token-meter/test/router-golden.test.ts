@@ -286,7 +286,7 @@ const e0bUnit = (i: number, session: number, arm: E0v2Unit["arm"], cost: number,
   ability: "write", planned: "qwen-local", preTreatment: 0, refused: false, conflicting: false, cost, exact: true, untimedLocal: 0, verdict: "accepted", judged: true, accepted: true,
   escalated: false, revised: false, mainCost: 0.2, reverted7d: "n/a", ...o });
 const e0bUnits = (units: E0v2Unit[], o: Partial<E0v2Units> = {}): E0v2Units => ({ units, refused: units.filter((u) => u.refused).length,
-  conflicting: units.filter((u) => u.conflicting).length, forced: 0, preTreatment: units.reduce((n, u) => n + u.preTreatment, 0), ...o });
+  conflicting: units.filter((u) => u.conflicting).length, forced: 0, preTreatment: units.reduce((n, u) => n + u.preTreatment, 0), unplaced: 0, ...o });
 /** n units of one arm, all of block `share`, numbered from `from`; refused ones are not accepted. */
 const armUnits = (from: number, n: number, arm: E0v2Unit["arm"], share: number, refused = 0) =>
   Array.from({ length: n }, (_, k) => e0bUnit(from + k, from + k, arm, 1, { share, ...(k < refused ? { refused: true, accepted: false, verdict: "refused", judged: false } : {}) }));
@@ -331,6 +331,12 @@ test("e0v2: a flagged block prints the flag, not its ratios; the conflicting-dra
   assert.ok(!has(text, "#### share 0.2"), "pi-economics: a flagged block has no subsection of ratios");
   assert.ok(has(text, "#### share 0.5"), "pi-economics: an unflagged block has its subsection");
   assert.ok(has(text, "E0b: 0 units with conflicting draws"), "pi-economics: the conflicting-draws line (PA1-13)");
+});
+
+test("e0v2: chain lines without a main session are counted in the units paragraph, only when there are some", () => {
+  const us = [...armUnits(0, 3, "cloud-only", 0.5), ...armUnits(100, 3, "as-used", 0.5)];
+  assert.ok(has(renderE0b(e0bSection(e0bUnits(us, { unplaced: 2 }), [], EO)), "E0b lines without a main session (in no unit): 2"), "pi-economics: the unplaced line");
+  assert.ok(!renderE0b(e0bSection(e0bUnits(us), [], EO)).includes("without a main session"), "pi-economics: none unplaced: no such line");
 });
 
 test("e0v2: units that cost 0 are named beside the geometric ratio, which leaves them out; none: no such line", () => {

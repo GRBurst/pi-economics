@@ -1106,7 +1106,9 @@ inferred for older logs.
   (main session, root of the `attemptOf` chain) from its first line carrying `E0b=…`, a `spawn` or a `refuse` line; its arm is
   that line's level (intention to treat: a later line with the other level keeps the unit in its first arm and is counted,
   `E0b: n units with conflicting draws`). Earlier attempts of the chain are pre-treatment (excluded, counted); a forced line never
-  starts a unit; a unit whose first triggered spawn was refused is a unit of its arm, not accepted. **Period**: the chain is read
+  starts a unit; a unit whose first triggered spawn was refused is a unit of its arm, not accepted (a `refuse` line written with
+  `sessionId: ""`, the router not knowing the main, takes the main of its chain's next line; with none it is counted,
+  `E0b lines without a main session (in no unit)`). **Period**: the chain is read
   from the whole log, and a unit is in the period iff its first E0b line is (a re-spawn of a chain begun before `--since` is no start:
   the router labels a re-spawn only of a cloud-only chain or one triggered again, so cutting the lines would cut the arms unequally);
   outcomes after `--until` are not yet seen. **Outcomes** from the start on:

@@ -27,6 +27,7 @@ export type E0v2Unit = {
 };
 export type E0v2Units = { units: E0v2Unit[]; /** Units with a `refuse` line. */ refused: number; /** Units with conflicting draws (0 expected, D109). */ conflicting: number;
   /** Forced lines that carry `E0b=…`: never a unit's start (MEAS-10 makes it structural). */ forced: number;
+  /** Chain lines (`E0b=…`) whose main session is unknown, even by a later line of their chain: in no unit. */ unplaced: number;
   /** Σ preTreatment. */ preTreatment: number };
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -36,8 +37,8 @@ const levelOf = (l: any): E0bArm | undefined => {
 };
 const t = (ts: string): number => Date.parse(ts);
 
-/** The main session of a chain line: a `refuse` line's `sessionId` (`""` when the router did not know it: none), a spawn's spawner
- *  (`parentSessionId`), each up the parent chain. */
+/** The main session of a chain line: a `refuse` line's `sessionId` (`""` when the router did not know it: none here, `chains` asks the chain's
+ *  next line), a spawn's spawner (`parentSessionId`), each up the parent chain. */
 const mainOf = (l: any, tree: Tree): string | undefined => {
   const s = str(l.event === "refuse" ? l.sessionId : l.parentSessionId);
   return s ? tree.root(s) : undefined;
@@ -46,7 +47,7 @@ const mainOf = (l: any, tree: Tree): string | undefined => {
 type Chain = { session: string; lines: any[] };
 /** The chain lines (`spawn`, `refuse`) per unit id, each group in ts order; the root follows `attemptOf` within the main session. A review
  *  child's spawn (`reviewOf`) is the reviewed chain's cost, never a chain line: its child sessions by `<main>\0<reviewOf>`. */
-function chains(outcomes: readonly any[], tree: Tree): { chains: Map<string, Chain>; reviews: Map<string, string[]> } {
+function chains(outcomes: readonly any[], tree: Tree): { chains: Map<string, Chain>; reviews: Map<string, string[]>; unplaced: number } {
   const all = outcomes.filter((e) => (e?.event === "spawn" || e?.event === "refuse") && str(e.taskId) && typeof e.ts === "string").sort(byTs);
   const reviews = new Map<string, string[]>();
   for (const l of all) {
@@ -55,7 +56,11 @@ function chains(outcomes: readonly any[], tree: Tree): { chains: Map<string, Cha
   }
   const lines = all.filter((l) => !(l.event === "spawn" && str(l.reviewOf)));
   const prev = new Map<string, string>(); // `<main>\0<taskId>` → attemptOf (its first line's)
-  const mains = lines.map((l) => mainOf(l, tree));
+  const mains = lines.map((l) => mainOf(l, tree)), next = new Map<string, number[]>(); // attemptOf → the lines that retry it
+  lines.forEach((l, i) => { if (str(l.attemptOf)) push(next, l.attemptOf, i); });
+  for (let i = lines.length - 1; i >= 0; i--) { // a refuse line the router wrote with no main session: the main of its chain's next line (later lines first)
+    if (mains[i] === undefined && lines[i].event === "refuse") mains[i] = (next.get(lines[i].taskId) ?? []).map((j) => (j > i ? mains[j] : undefined)).find((m) => m !== undefined);
+  }
   lines.forEach((l, i) => {
     const k = `${mains[i]}\0${l.taskId}`;
     if (mains[i] !== undefined && str(l.attemptOf) && !prev.has(k)) prev.set(k, l.attemptOf);
@@ -73,7 +78,7 @@ function chains(outcomes: readonly any[], tree: Tree): { chains: Map<string, Cha
     if (!out.has(u)) out.set(u, { session: main, lines: [] });
     out.get(u)!.lines.push(l);
   });
-  return { chains: out, reviews };
+  return { chains: out, reviews, unplaced: lines.filter((l, i) => mains[i] === undefined && levelOf(l) !== undefined).length };
 }
 
 /** Each request's cost split equally over the units open at its ts (no unit open: no one's); per unit, the sum. */
@@ -106,7 +111,7 @@ type Raw = { u: string; c: Chain; start: number; from: any[]; ids: Set<string>; 
 export function e0v2Units(i: { meter: readonly any[]; outcomes: readonly any[]; period?: Period; snaps: Snapshots; tree: Tree; plans: Plans; rates: Readonly<Record<string, number>>; reverts: readonly RevertRow[] }): E0v2Units {
   const shares = new Map(i.snaps.sessions.map((s) => [s.id, s.share ?? NaN]));
   const inside = inDays(i.period ?? {}), outcomes = i.outcomes.filter(inDays({ until: i.period?.until }));
-  const { chains: cs, reviews } = chains(outcomes, i.tree), verdicts = index(outcomes, "verdict", "taskId");
+  const { chains: cs, reviews, unplaced } = chains(outcomes, i.tree), verdicts = index(outcomes, "verdict", "taskId");
   const raw: Raw[] = [], owner = new Map<string, string>(); // child session → its unit ("": a pre-treatment attempt's, no unit's)
   let forced = 0;
   for (const [u, c] of cs) {
@@ -152,7 +157,7 @@ export function e0v2Units(i: { meter: readonly any[]; outcomes: readonly any[]; 
       revised: revises.some((e) => (ids.has(e.taskId) || ids.has(e.of)) && since(e)), mainCost: mainCost.get(u) ?? 0,
       reverted7d: rv.includes("reverted") ? "yes" : rv.includes("clean") ? "no" : "n/a" };
   });
-  return { units, refused: units.filter((x) => x.refused).length, conflicting: units.filter((x) => x.conflicting).length, forced, preTreatment: units.reduce((n, x) => n + x.preTreatment, 0) };
+  return { units, refused: units.filter((x) => x.refused).length, conflicting: units.filter((x) => x.conflicting).length, forced, unplaced, preTreatment: units.reduce((n, x) => n + x.preTreatment, 0) };
 }
 
 /** An estimate as-used ÷ cloud-only with its session-clustered bootstrap CI; `ciUnit` the unit-level one (below MIN_CLUSTERS sessions). */
@@ -306,7 +311,7 @@ export type E0bArmRow = { arm: E0bArm; units: number; cost: number; accepted: nu
  *  and the four $ ratios are NaN (as-used holds the local requests: dropping their cost would make it cheaper by construction); the binary rows stay. */
 export type E0bBlock = SrmBlock & { dollars: Dollars; rows: E0bArmRow[]; estimates?: E0v2Estimates };
 export type E0bSection = { gate: { met: boolean; cloudOnly: number; asUsed: number }; units: number; clusters: number; refused: number; conflicting: number;
-  forced: number; preTreatment: number; /** Units whose main session line has no share: in no block. */ noShare: number; blocks: E0bBlock[]; availability: Availability[] };
+  forced: number; unplaced: number; preTreatment: number; /** Units whose main session line has no share: in no block. */ noShare: number; blocks: E0bBlock[]; availability: Availability[] };
 
 const armRow = (us: readonly E0v2Unit[], arm: E0bArm): E0bArmRow => {
   const a = us.filter((u) => u.arm === arm), n = (f: (u: E0v2Unit) => boolean) => a.filter(f).length;
@@ -329,6 +334,6 @@ export function e0bSection(us: E0v2Units, avail: readonly Availability[], o: { B
     return { ...b, dollars, rows, ...(est ? { estimates: dollars.measurable ? est : blankDollars(est) } : {}) };
   });
   return { gate: { met: n("cloud-only") >= E0B_GATE && n("as-used") >= E0B_GATE, cloudOnly: n("cloud-only"), asUsed: n("as-used") }, units: us.units.length,
-    clusters: new Set(us.units.map((u) => u.session)).size, refused: us.refused, conflicting: us.conflicting, forced: us.forced, preTreatment: us.preTreatment,
+    clusters: new Set(us.units.map((u) => u.session)).size, refused: us.refused, conflicting: us.conflicting, forced: us.forced, unplaced: us.unplaced, preTreatment: us.preTreatment,
     noShare: us.units.filter((u) => !Number.isFinite(u.share)).length, blocks, availability: [...avail] };
 }

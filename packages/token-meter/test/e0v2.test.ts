@@ -64,6 +64,18 @@ test("unit refused: a chain whose first triggered spawn was refused is a unit of
   assert.equal(r.refused, 2);
 });
 
+test("unit refused without a main: a refuse line with sessionId \"\" takes the main of the chain's next line (attemptOf); with none it is counted, in no unit", () => {
+  const r = unitsOf([
+    session("m1"),
+    refuse(1, "y", "as-used", { sessionId: "" }), spawn(2, "y2", "as-used", { attemptOf: "y" }), // the retry knows the main
+    refuse(3, "w", "cloud-only", { sessionId: "" }), refuse(4, "w2", "cloud-only", { sessionId: "", attemptOf: "w" }), spawn(5, "w3", "cloud-only", { attemptOf: "w2" }), // two refusals, then a spawn
+    refuse(6, "z", "cloud-only", { sessionId: "" }), // nothing follows: the main stays unknown
+    spawn(7, "q", "cloud-only"),
+  ]);
+  assert.deepEqual(r.units.map((u) => [u.u, u.arm, u.refused]), [["m1:y", "as-used", true], ["m1:w", "cloud-only", true], ["m1:q", "cloud-only", false]], "pi-economics: the refused chains are units of their arm");
+  assert.equal(r.unplaced, 1, "pi-economics: one chain line without a main session, counted");
+});
+
 test("unit conflicting: a later line with the other level keeps the unit with the first line's arm, counted", () => {
   const r = unitsOf([
     session("m1"),
@@ -272,7 +284,7 @@ test("unit: a request of a local provider without a duration counts untimed and 
 
 test("e0bSection: a block with an inexact unit has no $ ratio (as-used holds the local requests, so dropping their cost would favour it); the binary rows stay", () => {
   const mk = (inexact: boolean) => [...many(0, 8, "as-used", "implement", 1).map((u, i) => (inexact && i === 3 ? { ...u, exact: false, untimedLocal: 2 } : u)), ...many(100, 8, "cloud-only", "implement", 2)];
-  const by = (inexact: boolean) => e0bSection({ units: mk(inexact), refused: 0, conflicting: 0, forced: 0, preTreatment: 0 }, [], O).blocks[0];
+  const by = (inexact: boolean) => e0bSection({ units: mk(inexact), refused: 0, conflicting: 0, forced: 0, preTreatment: 0, unplaced: 0 }, [], O).blocks[0];
   const ok = by(false), bad = by(true);
   assert.deepEqual([ok.dollars, ok.estimates!.perUnit.adjusted.est, ok.estimates!.geometric.est], [{ measurable: true, untimedLocal: 0 }, 0.5, 0.5], "pi-economics: all exact: measurable");
   assert.deepEqual(bad.dollars, { measurable: false, untimedLocal: 2 }, "pi-economics: one inexact unit: not measurable, its untimed requests counted");

@@ -133,7 +133,8 @@ export function renderE0b(s: E0bSection): string {
     : ["no routed spawn or refuse line carries the counterfactual (`triggered`) in the period"];
   if (!s.units) return [head, gate, "no task chain carries an E0b arm in the period", ...avail].join("\n\n");
   const units = [`units: ${s.units} task chains (main session, attemptOf root) from their first E0b line on (ITT), in ${s.clusters} main sessions; refused ${s.refused} (kept in their arm); pre-treatment attempts excluded: ${s.preTreatment}; forced E0b lines (never a start): ${s.forced}`,
-    `E0b: ${s.conflicting} units with conflicting draws`, ...(s.noShare ? [`units without a session share (in no block, no estimate): ${s.noShare}`] : [])].join("\n");
+    `E0b: ${s.conflicting} units with conflicting draws`, ...(s.noShare ? [`units without a session share (in no block, no estimate): ${s.noShare}`] : []),
+    ...(s.unplaced ? [`E0b lines without a main session (in no unit): ${s.unplaced}`] : [])].join("\n");
   const srm = table(["share", "units", "cloud-only", "expected", "binomial", "allocation"], s.blocks.map((b) => [String(b.block), String(b.n), String(b.cloudOnly),
     (b.n * b.block).toFixed(1), pvalue(b.p), b.flagged ? "trigger may differ between arms" : "as drawn"]));
   const blocks = s.blocks.map((b) => (b.flagged ? `share ${b.block}: trigger may differ between arms (${pvalue(b.p)}): its ratios are not printed` : e0bBlock(b)));
