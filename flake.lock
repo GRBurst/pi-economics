@@ -213,11 +213,11 @@
         "pi-upstream": "pi-upstream"
       },
       "locked": {
-        "lastModified": 1796650426,
-        "narHash": "sha256-yfa4thDjkecouzHHHWl8S0CzhB3GEzqzUmNwO7oFmiU=",
+        "lastModified": 1796668760,
+        "narHash": "sha256-oWrC4xvJulZIVbZ93b1UOe35TlVdDQd3ZbBY5R+NO3A=",
         "owner": "GRBurst",
         "repo": "pi-setup",
-        "rev": "965b064f1d26b2a82f53eec32bfd69c2d1147899",
+        "rev": "d5da32596d2f211f5922adf43519330d6636db9b",
         "type": "github"
       },
       "original": {
@@ -239,16 +239,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1796664664,
-        "narHash": "sha256-PaWfYRjuBh3p3XbRlyKrk/ZKfkYZ9hhjbsH6RJpPDHo=",
+        "lastModified": 1796669333,
+        "narHash": "sha256-UBllmzggufU6gPPQBP0v6AdTeprjkdmIHpVRaPMI+iU=",
         "owner": "GRBurst",
         "repo": "pi-task-router",
-        "rev": "e63b419850296e7d1cc81d7779ae52a3bebd1644",
+        "rev": "f67c0ab8c123f35f71f2596bd95d7f1f77cf8942",
         "type": "github"
       },
       "original": {
         "owner": "GRBurst",
-        "ref": "v0.8.0",
+        "ref": "v0.8.1",
         "repo": "pi-task-router",
         "type": "github"
       }
