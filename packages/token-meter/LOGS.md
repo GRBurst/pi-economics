@@ -5,14 +5,21 @@ it lives, what every field means and how the files join. Installed as
 `~/.pi/agent/LOGS.md` by the token-meter Home Manager module; the source is
 `packages/token-meter/LOGS.md` in the repo. The analysis of all of it is one command:
 
-    pi-analyse [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--agent-dir P] [--out DIR] [--check] [--apply]
+    pi-analyse [--since YYYY-MM-DD] [--until YYYY-MM-DD|yesterday] [--agent-dir P] [--out DIR] [--repo P]... [--check] [--apply]
 
 It writes `<out>/<YYYY-MM-DD>-<HHMM>-analysis.md` and `.json` (UTC date and time of
 the run, so runs of one day keep their reports; default out:
 `~/.pi/agent/reports`). `--check` only checks the data contract below for the period
 and exits 1 when a required field is missing (it prints which, how often, and one
 example). `--apply` also writes the kill-switch arms to `experiments/state.json`.
-Nothing runs on a timer: the analysis runs when the user asks for it.
+Only the scheduled report (`tokenMeter.analyse.schedule`, off by default) runs on a timer: it runs
+`pi-analyse --until yesterday` and never `--apply`. Otherwise the analysis runs when the user asks for it.
+`--until` (a UTC day, or `yesterday`: the UTC day before the run) takes the time-dependent judgements as of the end of that day:
+the 7-day revert windows of Router quality and E0b, and E17's looks. Whole-log sections still count the lines after that day, so a
+rerun gives the same report only on the same inputs. Each report lists them (`## Inputs`, JSON `inputs`): every log and settings
+file with its bytes and SHA-256, each repository's HEAD and branch refs, and the token-meter version. The notice at session start
+shows the new E17 findings of the newest report once; `reports/.notice-seen.json` (in the reports directory, not a report) holds
+the findings shown.
 
 All paths are relative to the agent dir (`~/.pi/agent`, or `$PI_CODING_AGENT_DIR`).
 All files are append-only JSON Lines (one object per line, UTF-8, `\n`), no prompt or

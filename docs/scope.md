@@ -24,6 +24,8 @@ drive work. Everything below stays:
 pi-economics keeps **observing** the router after the split: the meter reads
 the router's outcome log (`task-router/outcomes/*.jsonl`). The observation
 relationship survives; the ownership does not (see below).
+The schedule of the analysis writes reports; the session notice shows one line for new E17 findings and writes only the list of
+findings it showed (`reports/.notice-seen.json`). Nothing switches, gates or routes on either.
 
 Measuring covers pi's own defaults (compaction, cache warming, thinking levels, codemode,
 transport, retry) and the opt-in interventions this repository ships (cache lifecycle, fold-reminder

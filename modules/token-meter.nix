@@ -26,10 +26,15 @@
     else let
       f = builtins.head args;
       rest = builtins.tail args;
-      v = if rest == [] then null else builtins.head rest;
+      v =
+        if rest == []
+        then null
+        else builtins.head rest;
       ok = v != null && ((f == "--since" && builtins.match "[0-9]{4}-[0-9]{2}-[0-9]{2}" v != null) || (f == "--repo" && lib.hasPrefix "/" v));
     in
-      if ok then badExtra (builtins.tail rest) else [f] ++ badExtra rest;
+      if ok
+      then badExtra (builtins.tail rest)
+      else [f] ++ badExtra rest;
   # sched SCH-9: a short option value (systemd would unescape a backslash)
   unescapable = v: lib.hasInfix "\\" v || lib.hasInfix "\n" v;
   # settings.json: `settings`, `plans` without unset rates, and `currency.rates`.
@@ -172,41 +177,41 @@ in {
   };
 
   config = lib.mkMerge [
-  (lib.mkIf cfg.enable {
-    # (M3.3) Loaded into children too: their requests are what the meter is for.
-    programs.piEconomics.extensions.token-meter = {
-      path = "${cfg.package}";
-      # The source, not the package: probing a build output would be
-      # import-from-derivation.
-      checkPath = ../packages/token-meter/index.ts;
-      forChildren = true;
-      description = "Appends one JSONL line per provider request (tokens, cost, quota headers, retries) to <agentDir>/meter/YYYY-MM.jsonl; no prompt or response text.";
-    };
+    (lib.mkIf cfg.enable {
+      # (M3.3) Loaded into children too: their requests are what the meter is for.
+      programs.piEconomics.extensions.token-meter = {
+        path = "${cfg.package}";
+        # The source, not the package: probing a build output would be
+        # import-from-derivation.
+        checkPath = ../packages/token-meter/index.ts;
+        forChildren = true;
+        description = "Appends one JSONL line per provider request (tokens, cost, quota headers, retries) to <agentDir>/meter/YYYY-MM.jsonl; no prompt or response text.";
+      };
 
-    # (M3a) A rate prices a local provider's active time (design §9.3).
-    assertions = let
-      bad = lib.attrNames (lib.filterAttrs (_: p: p.rate != null && p.billing != "local") cfg.plans);
-    in
-      [
-        {
-          assertion = bad == [];
-          message = "pi-economics: tokenMeter.plans: a rate is set but billing is not \"local\" for ${lib.concatStringsSep ", " bad}";
-        }
-      ]
-      # (M8) A key is two ISO-style codes; the key is short, so a regex is fine.
-      ++ map (k: {
-        assertion = builtins.match "[A-Z]{3}/[A-Z]{3}" k != null;
-        message = "pi-economics: tokenMeter.currencyRates key ${k} is not \"XXX/YYY\"";
-      }) (lib.attrNames cfg.currencyRates);
+      # (M3a) A rate prices a local provider's active time (design §9.3).
+      assertions = let
+        bad = lib.attrNames (lib.filterAttrs (_: p: p.rate != null && p.billing != "local") cfg.plans);
+      in
+        [
+          {
+            assertion = bad == [];
+            message = "pi-economics: tokenMeter.plans: a rate is set but billing is not \"local\" for ${lib.concatStringsSep ", " bad}";
+          }
+        ]
+        # (M8) A key is two ISO-style codes; the key is short, so a regex is fine.
+        ++ map (k: {
+          assertion = builtins.match "[A-Z]{3}/[A-Z]{3}" k != null;
+          message = "pi-economics: tokenMeter.currencyRates key ${k} is not \"XXX/YYY\"";
+        }) (lib.attrNames cfg.currencyRates);
 
-    # (M3.4)
-    home.packages = [cfg.package.report cfg.package.analyse];
-    home.file."${pe.agentDir}/LOGS.md".source = "${cfg.package}/LOGS.md";
+      # (M3.4)
+      home.packages = [cfg.package.report cfg.package.analyse];
+      home.file."${pe.agentDir}/LOGS.md".source = "${cfg.package}/LOGS.md";
 
-    # (M3.5) Literal text (spec §4): checks read it with builtins.fromJSON.
-    home.file."${pe.agentDir}/token-meter/settings.json" =
-      lib.mkIf (file != {}) {text = builtins.toJSON file;};
-  })
+      # (M3.5) Literal text (spec §4): checks read it with builtins.fromJSON.
+      home.file."${pe.agentDir}/token-meter/settings.json" =
+        lib.mkIf (file != {}) {text = builtins.toJSON file;};
+    })
     # sched SCH-2, SCH-3: the service runs the command once; the timer starts it (no Install on the service).
     (lib.mkIf sch.enable {
       assertions =
@@ -223,7 +228,8 @@ in {
         ++ map (r: {
           assertion = lib.hasPrefix "/" r;
           message = "pi-economics: tokenMeter.analyse.schedule.repos entry ${r} is not an absolute path";
-        }) sch.repos
+        })
+        sch.repos
         ++ map (a: {
           assertion = false;
           message = "pi-economics: tokenMeter.analyse.schedule.extraArgs: ${a} is not allowed (allowed: --since YYYY-MM-DD, --repo /absolute/path; the schedule sets --agent-dir, --out and --until)";

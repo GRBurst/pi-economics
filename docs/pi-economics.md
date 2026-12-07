@@ -197,6 +197,7 @@ reports over every log pi writes about itself.
 | `package` | the flake's `packages/token-meter` | the extension; `passthru.report` and `passthru.analyse` are the two commands |
 | `settings` | `{}` | written to `<agentDir>/token-meter/settings.json` when non-empty (`enabled`, `dir`, `rawRatelimit`; each has a default in the package) |
 | `plans` | `{}` | per provider name: `billing` (`subscription`, `api`, `free`, `local`; a provider without a plan is `api`), `windows` (`5h`, `7d`), `rate` (`amount`, `currency`, `per = "hour"`; only with `billing = "local"`, else an assertion names every such provider: `pi-economics: tokenMeter.plans: a rate is set but billing is not "local" for <names>`); written to the key `plans` of the same file when non-empty (an unset `rate` is left out); the meter writes `billing` on every line (LOGS.md, *Meter line v2*) |
+| `analyse.schedule` | `enable = false` | a systemd user timer runs `pi-analyse --until yesterday` at `onCalendar` (default `"Mon 06:00 UTC"`) and writes to `<agentDir>/reports`; `repos` (absolute paths, each a `--repo`) and `extraArgs` (only `--since YYYY-MM-DD` and `--repo /absolute/path`); Linux only; the paragraph below |
 | `currencyRates` | `{}` | conversion rates, written to `currency.rates` of `token-meter/settings.json`: the key `"FROM/TO"` (three capitals each; 1 FROM = rate TO), a positive number; the inverse is used when only `"TO/FROM"` is set (both set: the direct one; a pair that disagrees by more than 1 % warns once on stderr). A key of any other shape is an assertion naming it: `pi-economics: tokenMeter.currencyRates key <k> is not "XXX/YYY"`. The Budget's costs by currency (API-eq cash $ in USD, each local rate's currency) are totalled only with one currency or a conversion; the experiment table converts its secondary-currency column the same way |
 
 `pi-analyse` also reads two keys of `settings`: `repos` (absolute paths of git checkouts, default `[]`; a relative entry is dropped
@@ -205,6 +206,23 @@ before and after; default `""`; any other value is one period, with a warning). 
 repository by its `repoId` among these checkouts, reading them with read-only git commands; `git` is a runtime input of the
 `pi-analyse` command, and a path that is no repository root is reported by its index in `repos` (`repos[<i>]`, counted in the settings file) or its `--repo` number (`--repo #<j>`), never by its path. LOGS.md
 (*Analysis: router arms (PA-1)*, *Analysis: router quality (PA-2)*) defines both sections.
+
+`pi-analyse` also has a schedule (`tokenMeter.analyse.schedule`, off by default; sched D1: the command is the meter's, so its options sit
+under `tokenMeter`). With `enable = true` a systemd user timer runs `pi-analyse --until yesterday` (every time-dependent judgement as of the
+end of the previous UTC day) at `onCalendar` (default `"Mon 06:00 UTC"`: the zone is part of the default, since the day is a UTC day; a
+time without a zone is local time) and writes the report to `<agentDir>/reports`. `repos` adds `--repo` for each absolute path; `extraArgs`
+is an allowlist of the pairs `--since YYYY-MM-DD` and `--repo /absolute/path` (anything else, `--apply` included, fails the switch: pi-analyse's
+writing flag stays manual). The schedule needs the tokenMeter and the systemd user units, so it is Linux only: on another platform enabling it
+fails with `pi-economics: tokenMeter.analyse.schedule needs systemd user units (systemd.user.enable, Linux); run pi-analyse by hand elsewhere`.
+A user timer runs only while the user manager runs (you are logged in, or `loginctl enable-linger`); `Persistent` runs a missed run at the
+manager's next start. Paths are escaped for systemd (`%` and `$` doubled; a backslash or a newline in `repos` or `extraArgs` fails the switch).
+Every report carries its input manifest (`## Inputs`, JSON `inputs`).
+
+The notice: in an interactive pi session (the terminal, or an RPC front-end such as pi-web; not children, `pi -p`, or JSON mode) a new
+session start shows one warning line when the newest scheduled report holds an E17 STOP or PAUSE FOR OWNER REVIEW that has not been shown
+before. It names the new findings and the report's `.md`. It sends no request, uses no tokens and changes no setting; it shows even with
+metering off (it depends only on the reports). Its only write is `<agentDir>/reports/.notice-seen.json`, the findings it has shown
+(`{"v":1,"findings":[…]}`); delete that file to see the line again.
 
 Without the actor (`extensions.actor-subagents`) there are no children to
 meter and no `parentSessionId`; without `experiments` the lines carry no arm; without
@@ -302,7 +320,8 @@ randomize nothing) and a level that is not a level name (`a-z`, `0-9`, `_`, `-`,
 characters), a number or a boolean (`… has a level that is not a level name, a number or a boolean`); the package's
 `parseStrata` drops such a stratum with a warning.
 Corrections and `/rate` ratings go to `<agentDir>/guards/events.jsonl`. There
-is no timer: `meter-report --arms --posterior` updates the posterior on demand.
+is no timer for it: `meter-report --arms --posterior` updates the posterior on demand, and the scheduled report
+(`tokenMeter.analyse.schedule`) never passes `--apply`.
 
 A stratum can put `infiniteContext`'s fold-reminder limit under test (the add-on
 `addons/infinite-context.ts`, tier `seed`, lever `infinite-context.nudgeAtTokens`); the default `local` stratum does so with exactly this factor (levels 0.25 and 0.75, objective `localCost`):

@@ -7,8 +7,9 @@
 # read-back; the task router's levers are no factors any more: it randomizes
 # itself. Children load it too (child mode): a child never draws, it runs its
 # root's arm, derived from the root's row and served on the child's own bus.
-# No timer: the posterior update and the kill switch (token-meter's
-# `meter-report --arms --posterior`) run on demand.
+# No timer for the posterior update and the kill switch (token-meter's
+# `meter-report --arms --posterior`; they run on demand: the scheduled report
+# (`tokenMeter.analyse.schedule`) never passes `--apply`).
 {
   config,
   lib,
