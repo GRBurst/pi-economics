@@ -241,3 +241,15 @@ test("--until yesterday: the UTC day before the run (sched REP-1 c), the report 
   assert.equal(r.status, 0, r.stderr);
   assert.ok([before, after].includes(JSON.parse(reportOf(dir, out).json).quality.period.until), "pi-economics: --until yesterday is not the UTC day before the run");
 });
+
+test("asOf under until (sched REP-2): a merge 3 days before --until's last day with no revert is pending, not clean", () => {
+  const r = repo([["a.txt", "1\n"]]);
+  commit(r, "a.txt", "2\n");
+  const [base, head] = git(r, "rev-list", "--reverse", "HEAD").trim().split("\n");
+  const dir = agentDir((w) => { w.outcomes.push({ v: 2, ts: "2026-10-28T12:00:00.000Z", event: "merge", taskId: "lm/x", outcome: "merged", base, commit: head, target: "main", repo: "r", repoId: repoIdOf(r) }); });
+  const out = join(dir, "r");
+  const res = run(["--agent-dir", dir, "--out", out, "--until", "2026-10-31", "--repo", r]);
+  assert.equal(res.status, 0, res.stderr);
+  const q = JSON.parse(reportOf(dir, out).json).routerQuality;
+  assert.deepEqual(q.reverts.byRepo.map((x: any) => [x.merged, x.pending, x.clean]), [[1, 1, 0]], "pi-economics: the window is open at the end of --until's day, so the merge is pending");
+});

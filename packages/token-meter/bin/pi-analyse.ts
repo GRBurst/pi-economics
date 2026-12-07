@@ -9,6 +9,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSy
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { analyse, applyKill, inPeriod, renderAnalysis, reportName, type FileInfo, type LogName, type Logs } from "../core/analyse.ts";
+import { asOfStar } from "../core/analyse/router-section.ts";
 import { V2_SCOPE } from "../core/arms.ts";
 import { readState } from "../core/state-file.ts";
 import { check, renderProblems } from "../core/contract.ts";
@@ -83,7 +84,7 @@ const logs: Logs = {
   currencyRates: currency.rates,
   ...(e1SplitAt === "" ? {} : { e1SplitAt }),
   ...(history ? { repos: history } : {}),
-  asOf: new Date().toISOString(),
+  asOf: asOfStar(now.toISOString(), period), // sched REP-2: capped at the end of --until's day
 };
 
 if (args.includes("--check")) {
