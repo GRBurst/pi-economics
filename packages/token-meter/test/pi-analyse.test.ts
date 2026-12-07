@@ -284,3 +284,16 @@ test("inputs files (sched REP-3 a–c, REP-6): one entry per file read, relative
   const md = reportOf(dir, out2).md.split("\n## ").pop();
   assert.ok(md!.startsWith("Inputs\n"), "pi-economics: the md does not end with ## Inputs");
 });
+
+test("inputs scalars (sched REP-5): version = token-meter's package.json, asOf = the end of --until's day, since and until echoed, generated first", () => {
+  const dir = agentDir(), out = join(dir, "r");
+  const r = run(["--agent-dir", dir, "--out", out, "--since", "2026-10-01", "--until", "2026-10-31"]);
+  assert.equal(r.status, 0, r.stderr);
+  const j = JSON.parse(reportOf(dir, out).json);
+  const pkg = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "package.json"), "utf8"));
+  assert.deepEqual(j.inputs.version, pkg.version, "pi-economics: inputs.version is not the package version");
+  assert.equal(j.inputs.asOf, "2026-10-31T23:59:59.999Z", "pi-economics: asOf is not the end of --until's day");
+  assert.equal(j.inputs.since, "2026-10-01");
+  assert.equal(j.inputs.until, "2026-10-31");
+  assert.deepEqual(Object.keys(j).slice(0, 2), ["generated", "inputs"], "pi-economics: key order");
+});

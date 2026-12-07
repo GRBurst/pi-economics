@@ -46,6 +46,7 @@ for (const k of ["--since", "--until"]) {
 }
 const agentDir = opt["--agent-dir"] ?? process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent");
 const period = { since: opt["--since"], until: opt["--until"] };
+const pkgVersion: string = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version; // sched REP-5
 
 const files: FileInfo[] = [];
 // sched REP-3, D11: every file the run reads is recorded from the very buffer it parses (the manifest's `inputs.files`).
@@ -114,7 +115,7 @@ const a = analyse(logs, period);
 const out = opt["--out"] ?? join(agentDir, "reports");
 mkdirSync(out, { recursive: true });
 const base = join(out, reportName(now));
-const inputs = { files: hashes.sort(byLogName) }; // sched REP-3..5 (repos, version, period and asOf follow)
+const inputs = { version: pkgVersion, since: period.since, until: period.until, asOf: logs.asOf!, files: hashes.sort(byLogName) }; // sched REP-3..5 (repos follow)
 writeAtomic(`${base}.md`, renderAnalysis(a, now) + renderInputs(inputs as any));
 writeAtomic(`${base}.json`, JSON.stringify({ generated: now.toISOString(), inputs, ...a }, null, 2) + "\n");
 process.stdout.write(`${base}.md\n${base}.json\n$${a.cost.totalUsd.toFixed(2)} over ${a.cost.activeHours.toFixed(1)} active h; ${a.quality.problems.length} contract problem(s); kill switch: ${[...Object.keys(a.guards.kill), ...a.guards.perStratum.flatMap((s) => Object.keys(s.kill).map((k) => `${s.design}/${s.stratum}:${k}`))].join(", ") || "none"}\n${V2_SCOPE}\n`);
