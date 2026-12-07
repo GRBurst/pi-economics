@@ -279,6 +279,7 @@ in {
         WantedBy = ["timers.target"];
       }
       ++ eq "units (${dir})" (units c) (units bare ++ ["pi-analyse" "pi-analyse"])
+      ++ eq "no Install on the service (${dir}): only the timer starts it (review m2)" (s ? Install) false
       ++ eq "failed assertions (${dir})" (failed "" c) [])
     dirs
     ++ eq "custom onCalendar" (sched ".pi/agent" {onCalendar = "daily";}).systemd.user.timers.pi-analyse.Timer.OnCalendar "daily";
