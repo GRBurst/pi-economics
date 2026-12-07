@@ -1,7 +1,7 @@
 // PA1-8, PA1-9 and M3–M7, M10 (spec §5): the statistics of the router sections, closed-form values and limit properties.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { betaCdfInt, betaPdfInt, binomTest, probDiffExceeds, deff, icc, linFit, linMeans, mTilde, nCost, newcombe, nProp, pooledSd, quantile, sd, shareTest, wilson } from "../core/stats.ts";
+import { betaCdfInt, betaPdfInt, binomTest, fisherExact, probDiffExceeds, deff, icc, linFit, linMeans, mTilde, nCost, newcombe, nProp, pooledSd, quantile, sd, shareTest, wilson } from "../core/stats.ts";
 
 const near = (a: number, b: number, eps = 1e-3) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`);
 
@@ -194,4 +194,23 @@ test("probDiffExceeds at large n (H1): the closed form at δ = 0, an x-integral 
   near(probDiffExceeds(167, 4835, 2, 5000, 0.03), 0.8808078, 1e-7);
   for (const [aX, bX, aY, bY, d] of [[167, 4835, 2, 5000, 0.03], [11, 40, 4, 47, 0.03], [1, 51, 11, 41, 0.03], [21, 81, 3, 99, 0.05]] as const)
     near(probDiffExceeds(aX, bX, aY, bY, d), xIntegral(aX, bX, aY, bY, d), 1e-7);
+});
+
+// ── pa34 ST-3 (M2): Fisher's exact test of a 2×2 table ──
+
+test("fisherExact: [[3,1],[1,3]] and [[1,9],[11,3]] against their hypergeometric values", () => {
+  const a = fisherExact(3, 1, 1, 3);
+  near(a.two, 34 / 70, 1e-12); near(a.greater, 17 / 70, 1e-12);
+  const b = fisherExact(1, 9, 11, 3);
+  near(b.two, 0.002759, 1e-6); near(b.greater, 1 - 66 / 1961256, 1e-9);
+});
+
+test("fisherExact: an empty margin is p 1; two ≤ 1; greater + the lower tail = 1", () => {
+  assert.deepEqual(fisherExact(0, 0, 0, 0), { two: 1, greater: 1 });
+  assert.deepEqual(fisherExact(0, 5, 0, 7), { two: 1, greater: 1 }, "an empty column");
+  assert.deepEqual(fisherExact(4, 0, 6, 0), { two: 1, greater: 1 }, "an empty column (the other)");
+  for (const [a, b, c, d] of [[3, 1, 1, 3], [10, 2, 1, 12], [0, 6, 6, 0], [2, 2, 2, 2]]) assert.ok(fisherExact(a, b, c, d).two <= 1);
+  // greater(a) + P(x < a) = 1: for [[3,1],[1,3]] the lower tail P(x ≤ 2) is (1 + 16 + 36) / 70
+  near(fisherExact(3, 1, 1, 3).greater + 53 / 70, 1, 1e-12);
+  near(fisherExact(0, 6, 6, 0).greater, 1, 1e-12); // a = 0: every table is at least as large
 });

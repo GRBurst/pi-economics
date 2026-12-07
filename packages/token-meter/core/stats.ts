@@ -274,3 +274,17 @@ export function probDiffExceeds(aX: number, bX: number, aY: number, bY: number, 
   for (let i = 1; i < N; i++) s += (i % 2 ? 4 : 2) * g(lo + i * h);
   return Math.min(1, Math.max(0, (s * h) / 3));
 }
+
+/** Fisher's exact test of [[a, b], [c, d]] (spec ST-3, M2): two-sided (P(x) ≤ P(a)(1 + 1e-7)) and one-sided greater (x ≥ a). */
+export function fisherExact(a: number, b: number, c: number, d: number): { two: number; greater: number } {
+  const r1 = a + b, r2 = c + d, c1 = a + c, N = r1 + r2;
+  if (N === 0 || r1 === 0 || r2 === 0 || c1 === 0 || c1 === N) return { two: 1, greater: 1 };
+  const p = (x: number): number => Math.exp(lnC(r1, x) + lnC(r2, c1 - x) - lnC(N, c1)), lo = Math.max(0, c1 - r2), hi = Math.min(r1, c1), pa = p(a);
+  let two = 0, greater = 0;
+  for (let x = lo; x <= hi; x++) {
+    const q = p(x);
+    if (q <= pa * (1 + 1e-7)) two += q;
+    if (x >= a) greater += q;
+  }
+  return { two: Math.min(1, two), greater: Math.min(1, greater) };
+}
