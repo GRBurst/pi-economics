@@ -5,7 +5,7 @@
 // `statusOf` Q4).
 import { LISTS } from "../contract.ts";
 import { isLine, push } from "./logs.ts";
-import { WINDOW_MS } from "./reverts.ts";
+import { revertsOf, WINDOW_MS, type RepoHistory, type RevertStatus } from "./reverts.ts";
 import { mergeUnitKey, reviewUnitKey } from "./review-unit.ts";
 import { parseArms } from "./router-sessions.ts";
 import { fisherExact, probDiffExceeds, wilson, type Prop } from "../stats.ts";
@@ -200,4 +200,64 @@ export function armRows(units: readonly E17Unit[], arms: readonly string[]): Arm
 export function shareBalance(rows: readonly ArmRow[]): { p: number; flag: boolean } {
   const [r, t] = rows, p = fisherExact(r.share.k, r.share.n - r.share.k, t.share.k, t.share.n - t.share.k).two;
   return { p, flag: p < E17_RULE.shareFlagP };
+}
+
+export type RevertArm = { arm: string; reverted: number; clean: number; pending: number; notMeasurable: number; notMerged: number };
+export type Reverts = { arms: RevertArm[]; /** Treat's reverted of (reverted + clean) against ref's: two-sided and "treat has more". */ fisher: { two: number; greater: number } };
+
+/**
+ * PA4-6: the revert table of some units (one stratum's, or both): per arm, the merges `reverted` or `clean` once their 7 days are over (the Fisher
+ * population), `pending` (the window is open, whatever was found so far), `notMeasurable` (no clone, a branch git cannot answer, no base) and `notMerged`.
+ * Q2 (pa34, owner-decided 2026-12-07) is `revertPopulation`: the units counted are every merged unit.
+ */
+function revertTable(units: readonly E17Unit[], status: ReadonlyMap<E17Unit, RevertStatus>, arms: readonly string[], asOf: string | undefined): Reverts {
+  const now = asOf === undefined ? NaN : Date.parse(asOf);
+  const rows: RevertArm[] = arms.map((arm) => {
+    const r: RevertArm = { arm, reverted: 0, clean: 0, pending: 0, notMeasurable: 0, notMerged: 0 };
+    for (const u of units.filter((x) => x.arm === arm)) {
+      const s = status.get(u);
+      if (!revertPopulation(u)) r.notMerged++;
+      else if (s === "clean") r.clean++;
+      else if (s === "reverted") { if (now >= Date.parse(u.merged!.ts) + WINDOW_MS) r.reverted++; else r.pending++; }
+      else if (s === "pending") r.pending++;
+      else r.notMeasurable++;
+    }
+    return r;
+  });
+  const [ref, treat] = rows;
+  return { arms: rows, fisher: fisherExact(treat.reverted, treat.clean, ref.reverted, ref.clean) };
+}
+
+export type HarmStratum = {
+  stratum: Stratum; binding: boolean; delta: number; arms: ArmRow[]; looks: Look[]; status: "collecting" | "continue" | "stop"; stoppedAt: Array<{ look: number; p: number }>;
+  firstStop?: Look; latest?: Look; next: { look: number; n: Record<string, number> }; shadowShare: { p: number; flag: boolean }; reverts: Reverts;
+};
+export type E17Harm = {
+  asOf?: string; ref: string; treat: string; /** A `repos` history was given (false: no revert could be checked). */ reposConfigured: boolean; strata: HarmStratum[]; /** Both strata in one table. */ pooled: Reverts;
+  /** Treat-arm merges reverted within their 7 days, in any stratum, by merge time: `<branch>@<commit 7>`. */ pause: Array<{ unit: string; merged: string }>; leftOut: LeftOut;
+};
+
+/**
+ * The PA-4 data (spec §2–§3): `outcomes` are the router lines up to the analysis instant `asOf` (the caller cuts them; `since` never cuts), `repos` the git
+ * history for the reverts, `levels` the router's E17 arms (reference first). Undefined without a gate line (E17 off or not yet drawn). Pure but for `repos`.
+ */
+export function e17Harm(i: { outcomes: readonly any[]; asOf?: string; repos?: RepoHistory; levels?: readonly string[] }): E17Harm | undefined {
+  const levels = i.levels ?? LEVELS;
+  if (!i.outcomes.some(isGate)) return undefined;
+  const { units: gated, leftOut } = e17Units(i.outcomes, levels), joined = joinShadows(gated, i.outcomes, levels), units = timeUnits(joined.units, i.outcomes, i.asOf);
+  const [ref, treat] = levels, arms = [ref, treat];
+  const merged = units.filter(revertPopulation), rows = revertsOf(merged.map((u) => u.merged!.line), i.repos, i.asOf, i.outcomes);
+  const status = new Map<E17Unit, RevertStatus>(merged.map((u, k) => [u, rows[k].status]));
+  const known = units.filter((u) => u.stratum !== undefined);
+  const strata: HarmStratum[] = (Object.keys(E17_RULE.delta) as Stratum[]).map((stratum) => {
+    const us = known.filter((u) => u.stratum === stratum), rowsOf = armRows(us, arms), delta = E17_RULE.delta[stratum];
+    const { looks, next } = looksOf(us.filter((u) => u.countable), ref, treat, delta);
+    return { stratum, binding: stratum === "small", delta, arms: rowsOf, looks, status: statusOf(looks), stoppedAt: looks.filter((l) => l.stop).map((l) => ({ look: l.look, p: l.p })),
+      ...(looks.some((l) => l.stop) && { firstStop: looks.find((l) => l.stop) }), ...(looks.length > 0 && { latest: looks[looks.length - 1] }), next, shadowShare: shareBalance(rowsOf),
+      reverts: revertTable(us, status, arms, i.asOf) };
+  });
+  const pause = merged.filter((u) => u.arm === treat && status.get(u) === "reverted").sort((a, b) => Date.parse(a.merged!.ts) - Date.parse(b.merged!.ts) || (a.key < b.key ? -1 : 1))
+    .map((u) => ({ unit: `${str(u.merged!.taskId)}@${str(u.merged!.line.commit).slice(0, 7)}`, merged: u.merged!.ts }));
+  return { ...(i.asOf !== undefined && { asOf: i.asOf }), ref, treat, reposConfigured: i.repos !== undefined, strata, pooled: revertTable(known, status, arms, i.asOf), pause,
+    leftOut: { ...leftOut, otherArm: leftOut.otherArm + joined.otherArm, unjoined: joined.unjoined, joinDisagree: joined.joinDisagree, duplicateShadows: joined.duplicates, t0FromShadow: known.filter((u) => u.t0FromShadow).length } };
 }

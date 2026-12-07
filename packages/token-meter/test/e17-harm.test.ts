@@ -2,10 +2,10 @@
 // Lines are the router's (test/e17-kit.ts); the counts are chosen by hand.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { armRows, E17_RULE, e17Units, escapeOf, joinShadows, looksOf, shareBalance, statusOf, stops, stratumOf, timeUnits } from "../core/analyse/e17-harm.ts";
+import { armRows, E17_RULE, e17Harm, e17Units, escapeOf, joinShadows, looksOf, shareBalance, statusOf, stops, stratumOf, timeUnits } from "../core/analyse/e17-harm.ts";
 import { attempt, DAY, e17Lines, merged, shadow, sha, unitLines, type Ctx, type Kit } from "./e17-kit.ts";
 import { iso } from "./world.ts";
-import { WINDOW_MS } from "../core/analyse/reverts.ts";
+import { WINDOW_MS, type Clone, type RepoHistory } from "../core/analyse/reverts.ts";
 import { fisherExact, probDiffExceeds } from "../core/stats.ts";
 import { xIntegral } from "./beta-oracle.ts";
 import { MIN, T0 } from "./world.ts";
@@ -322,4 +322,118 @@ test("context: a shadowed unit with no merge line is in `shadowed` but not in th
   const lone = unitLines({ i: 77, arm: "qwen", stratum: "small", at: 0, merge: false });
   const rows = ROWS([...unitLines({ i: 1, arm: "qwen", stratum: "small", at: 0 }), ...lone]);
   assert.deepEqual([rows[1].units, rows[1].merged, rows[1].shadowed, rows[1].share.k, rows[1].share.n], [2, 1, 2, 1, 1]);
+});
+
+// ── PA4-6: reverts, the pause flag, e17Harm ──
+const AS_OF = iso(T0 + 30 * DAY);
+/** A clone of repository `rid` (as reverts.test.ts fakes it): every merge's range is its commit, the commits after it are the reverts `rv` (commit → instant, ms), only `main` is a branch. */
+const repos = (rv: Record<string, number> = {}): RepoHistory => {
+  const clone: Clone = {
+    range: (from, to) => (from === sha(1) ? [{ sha: to, committed: iso(T0), body: "" }] : to === "refs/heads/main" ? (rv[from] === undefined ? [] : [{ sha: "d" + from.slice(1), committed: iso(rv[from]), body: `Revert\n\nThis reverts commit ${from}.\n` }]) : undefined),
+    onBranch: (_s, target) => (target === "main" ? true : undefined),
+    patchId: (s, inv) => `own:${s}${inv}`,
+    rangeId: (a, b, inv) => `own:${a}..${b}${inv}`,
+  };
+  return { has: (id) => id === "rid", clones: (id) => (id === "rid" ? [clone] : []) };
+};
+/** Unit `i` merged at day `d` (a minute into it); a revert `after` days later is the pair for `repos`. */
+const mergeAt = (d: number) => T0 + d * DAY + MIN;
+const rvOf = (i: number, d: number, after: number): [string, number] => [sha(100 + i), mergeAt(d) + after * DAY];
+const spec = (i: number, arm: "cloud" | "qwen", d: number, o: Record<string, unknown> = {}, stratum: "small" | "inert-like" = "small") => unitLines({ i, arm, stratum, at: d * DAY, ...o } as any);
+const harm = (lines: any[], o: Record<string, unknown> = {}) => e17Harm({ outcomes: lines, asOf: AS_OF, repos: repos(), ...o } as any)!;
+const revArm = (h: ReturnType<typeof harm>, stratum: string, arm: string) => h.strata.find((s) => s.stratum === stratum)!.reverts.arms.find((a) => a.arm === arm)!;
+
+test("reverts: per arm — reverted, clean, pending (window open), not measurable (no clone), not merged; shadowed or not (Q2), the pause flag from the treat arm's reverted units only", () => {
+  const other = (ls: any[]) => ls.map((l) => (l.event === "merge" ? { ...l, repoId: "other" } : l));
+  const lines = [
+    ...spec(1, "cloud", 5, { shadow: "none" }), ...spec(2, "cloud", 5), ...spec(3, "cloud", 5), ...spec(4, "cloud", 28), ...other(spec(5, "cloud", 5)), ...spec(6, "cloud", 5, { merge: false }),
+    ...spec(11, "qwen", 5), ...spec(12, "qwen", 6, { shadow: "none" }), ...spec(13, "qwen", 5), ...spec(14, "qwen", 5), ...spec(15, "qwen", 28), ...spec(16, "qwen", 28),
+  ];
+  const h = harm(lines, { repos: repos(Object.fromEntries([rvOf(1, 5, 2), rvOf(11, 5, 3), rvOf(12, 6, 1), rvOf(16, 28, 1)])) });
+  const pick = (a: any) => [a.reverted, a.clean, a.pending, a.notMeasurable, a.notMerged];
+  assert.deepEqual(pick(revArm(h, "small", "cloud")), [1, 2, 1, 1, 1]);
+  assert.deepEqual(pick(revArm(h, "small", "qwen")), [2, 2, 2, 0, 0], "unit 16 is reverted on day 29 of 30: its window is open, so it is pending, not in the table's reverted");
+  const f = h.strata[0].reverts.fisher;
+  assert.deepEqual([f.two, f.greater], [fisherExact(2, 2, 1, 2).two, fisherExact(2, 2, 1, 2).greater], "[[reverted_treat, clean_treat], [reverted_ref, clean_ref]]");
+  assert.deepEqual(h.pause, [11, 12, 16].map((i) => ({ unit: `lm/b${i}@${sha(100 + i).slice(0, 7)}`, merged: iso(mergeAt(i === 12 ? 6 : i === 16 ? 28 : 5)) })), "every reverted treat unit, at once, by merge time; the ref arm's revert (unit 1) is none");
+  assert.equal(h.reposConfigured, true);
+});
+
+test("reverts: a treat unit reverted on day 2 raises the flag before its 7 days are over and is not yet in Fisher; a ref-arm revert raises none", () => {
+  const h = harm([...spec(1, "qwen", 28), ...spec(2, "cloud", 28)], { repos: repos(Object.fromEntries([rvOf(1, 28, 1)])) });
+  assert.deepEqual(h.pause.map((p) => p.unit), [`lm/b1@${sha(101).slice(0, 7)}`]);
+  assert.deepEqual([revArm(h, "small", "qwen").reverted, revArm(h, "small", "qwen").pending], [0, 1]);
+  assert.deepEqual(h.strata[0].reverts.fisher, { two: 1, greater: 1 });
+  const r = harm([...spec(1, "qwen", 5), ...spec(2, "cloud", 5)], { repos: repos(Object.fromEntries([rvOf(2, 5, 2)])) });
+  assert.deepEqual([r.pause, revArm(r, "small", "cloud").reverted], [[], 1]);
+});
+
+test("reverts: Fisher compares the treat arm's reverted of (reverted + clean) with the ref arm's, per stratum and pooled over both", () => {
+  const lines = [
+    ...[1, 2, 3].flatMap((i) => spec(i, "cloud", 5)), ...[11, 12, 13, 14].flatMap((i) => spec(i, "qwen", 5)), // small: qwen 1 of 4 reverted, cloud 0 of 3
+    ...[21, 22].flatMap((i) => spec(i, "cloud", 5, {}, "inert-like")), ...[31, 32].flatMap((i) => spec(i, "qwen", 5, {}, "inert-like")), // inert-like: qwen 1 of 2, cloud 0 of 2
+  ];
+  const h = harm(lines, { repos: repos(Object.fromEntries([rvOf(11, 5, 2), rvOf(31, 5, 2)])) });
+  assert.deepEqual(h.strata.map((s) => s.reverts.fisher.two), [fisherExact(1, 3, 0, 3).two, fisherExact(1, 1, 0, 2).two]);
+  assert.deepEqual(h.pooled.arms.map((a) => [a.arm, a.reverted, a.clean]), [["cloud", 0, 5], ["qwen", 2, 4]]);
+  assert.deepEqual([h.pooled.fisher.two, h.pooled.fisher.greater], [fisherExact(2, 4, 0, 5).two, fisherExact(2, 4, 0, 5).greater]);
+});
+
+test("reverts: no repository configured — every merge is not measurable, no flag, the table says so", () => {
+  const h = harm([...spec(1, "qwen", 5), ...spec(2, "cloud", 5)], { repos: undefined });
+  assert.equal(h.reposConfigured, false);
+  assert.deepEqual([revArm(h, "small", "qwen").notMeasurable, revArm(h, "small", "cloud").notMeasurable, h.pause, h.strata[0].reverts.fisher], [1, 1, [], { two: 1, greater: 1 }]);
+});
+
+test("reverts (H2): a leaf merged into its parent's branch is checked on main — a revert there on day 2 is a revert and raises the flag; no parent line: not measurable", () => {
+  const leaf = spec(1, "qwen", 5).map((l: any) => (l.event === "merge" ? { ...l, target: "lm/p" } : l));
+  const c: Ctx = { sessionId: "s-1", branch: "lm/p", commit: sha(2000), stratum: "small", arm: "qwen" };
+  const parent = merged(c, mergeAt(5) + DAY / 2, undefined, { target: "main", base: sha(2) });
+  const withParent = harm([...leaf, parent], { repos: repos(Object.fromEntries([rvOf(1, 5, 2)])) });
+  assert.deepEqual(withParent.pause.map((p) => p.unit), [`lm/b1@${sha(101).slice(0, 7)}`], "fails with the logged target `lm/p` (not on target: the branch is gone)");
+  assert.equal(revArm(withParent, "small", "qwen").reverted, 1);
+  const without = harm(leaf, { repos: repos(Object.fromEntries([rvOf(1, 5, 2)])) });
+  assert.deepEqual([revArm(without, "small", "qwen").notMeasurable, without.pause], [1, []]);
+});
+
+test("reverts (M6): a revert committed after the analysis instant is not seen — the unit stays pending, no flag", () => {
+  const rv = repos(Object.fromEntries([rvOf(1, 28, 1.5)])); // merged day 28, reverted day 29.5
+  const before = harm(spec(1, "qwen", 28), { repos: rv, asOf: iso(T0 + 29 * DAY) }), after = harm(spec(1, "qwen", 28), { repos: rv, asOf: iso(T0 + 30 * DAY) });
+  assert.deepEqual([before.pause, revArm(before, "small", "qwen").pending], [[], 1]);
+  assert.equal(after.pause.length, 1);
+});
+
+test("reverts: a unit of unknown stratum, reverted, raises the flag but is in no table (D17); the batched line and the unjoined shadow are left out, counted", () => {
+  const strip = (ls: any[]) => ls.map((l) => { const { binding, ...r } = l; return r; });
+  const lines = [...strip(spec(1, "qwen", 5)), ...spec(2, "qwen", 5)];
+  const batched = { ...attempt(ctx({ branch: "lm/bb" }), T0), batch: ["lm/x", "lm/y"] }, stray = shadow(ctx({ branch: "lm/zz", commit: sha(999) }), T0 + MIN, "rv-nowhere");
+  const h = harm([...lines, batched, stray], { repos: repos(Object.fromEntries([rvOf(1, 5, 2)])) });
+  assert.deepEqual(h.pause.map((p) => p.unit), [`lm/b1@${sha(101).slice(0, 7)}`]);
+  assert.deepEqual([revArm(h, "small", "qwen").reverted, revArm(h, "small", "qwen").clean, h.pooled.arms[1].reverted, h.pooled.arms[1].clean], [0, 1, 0, 1]);
+  assert.deepEqual([h.leftOut.unknownStratum, h.leftOut.batched, h.leftOut.unjoined], [1, 1, 1]);
+});
+
+test("reverts: e17Harm is undefined without a gate line; both strata are always present, collecting when empty", () => {
+  assert.equal(e17Harm({ outcomes: [merged(ctx(), T0, undefined), shadow(ctx({ arms: ["E3=on"] }), T0, "x")], asOf: AS_OF, repos: repos() }), undefined);
+  const h = harm(spec(1, "qwen", 5));
+  assert.deepEqual(h.strata.map((s) => [s.stratum, s.binding, s.delta, s.status]), [["small", true, 0.03, "collecting"], ["inert-like", false, 0.05, "collecting"]]);
+  assert.deepEqual([h.ref, h.treat], ["cloud", "qwen"]);
+  assert.deepEqual(h.strata[1].arms.map((a) => a.units), [0, 0]);
+});
+
+test("reverts: e17Harm joins the looks — 75 cloud units without an escape and 75 qwen units with fifteen: stop at looks 50 and 75, the first is reported, the next look 100; the inert-like stratum collects", () => {
+  const lines = [...e17Lines({ stratum: "small", arm: "cloud", n: 75, escapes: 0 }), ...e17Lines({ stratum: "small", arm: "qwen", n: 75, escapes: (j) => j < 10 || (j >= 50 && j < 55), base: 1000 })];
+  const h = harm(lines, { asOf: iso(T0 + 400 * DAY) });
+  const s = h.strata[0];
+  assert.equal(s.status, "stop");
+  assert.deepEqual([s.looks.length, s.firstStop?.look, s.latest?.look, s.stoppedAt.map((x) => x.look), s.next.look], [2, 50, 75, [50, 75], 100]);
+  assert.deepEqual(s.arms.map((a) => [a.counted, a.escapes]), [[75, 0], [75, 15]]);
+  assert.equal(s.shadowShare.flag, false);
+  assert.equal(h.strata[1].status, "collecting");
+});
+
+test("reverts: the result does not depend on the order of the lines (P13)", () => {
+  const lines = [...e17Lines({ stratum: "small", arm: "cloud", n: 6, escapes: 1 }), ...e17Lines({ stratum: "small", arm: "qwen", n: 6, escapes: 2, base: 100 }), ...spec(40, "qwen", 3, {}, "inert-like")];
+  const rv = repos(Object.fromEntries([rvOf(100, 0, 2)]));
+  assert.deepEqual(harm([...lines].reverse(), { repos: rv }), harm(lines, { repos: rv }));
 });
