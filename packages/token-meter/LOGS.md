@@ -1157,7 +1157,7 @@ inferred for older logs.
   analyses yet is listed as not analysed. The factors counted by
   unit are one list in the code, `REVIEW_UNIT_FACTORS` (`core/analyse/review-unit.ts`).
 - **Factors of router 0.7.0 and 0.8.0 (PE-5, PE-6): E6, E8, E9, E10, E11, E16 and E17 are units other than a session or a child (a request,
-  node, package, ladder entry or review): listed as not analysed yet. The analysis notes, fixed before their tables exist: E7 is read on the
+  node, package, ladder entry or review): listed as not analysed yet, but E17, which *Analysis: E17 harm rule (PA-4)* analyses per review unit (listed with that pointer). The analysis notes, fixed before their tables exist: E7 is read on the
   requests with E16 = `local` and E9 off, the only place where it acts (D130, D134); a review line joins its node by `branch` (its node's
   branch: a review line carries no node id, D131); a plan author's `plan-author` review carries the root's branch, and an E16 = `opus`
   request's cost counts those lines, the author writing no `contact`; E17 is analysed as assigned (intention to treat): a qwen review's
@@ -1194,6 +1194,8 @@ tree's (`node`, `split`, `crossing`).
   `rev-parse`; a path is accepted only at a repository root, and never printed). It is `reverted` when a commit on the local target
   branch committed within 7 days after the merge says `This reverts commit <sha>` of a commit of `base..commit`, or has the inverse
   patch id of such a commit or of the whole range; `clean` when none and the 7 days are over at the analysis time; `pending` before.
+  A merge into a parent node's branch (the router deletes it once the parent has merged up) is checked on its **final target**: the branch the chain of `merged`
+  lines (same repository, same session when both name one, not earlier) ends on, searched in the whole log; a chain whose parent's line is missing is `not on target`.
   Not measurable: no base or repoId, repository not configured, commits unknown, not on the target branch (a reset or force-push
   looks revert-like: printed beside the rate), unknown (git failed or timed out in the checkout before a revert was found: never
   counted clean). Rate = reverted ÷ (reverted + clean), Wilson interval.
@@ -1203,7 +1205,7 @@ tree's (`node`, `split`, `crossing`).
   spawn of its role and member started inside [`ts` − `durationMs`, `ts`]; two sessions are `ambiguous`, none is `none`. Cells with
   heuristic lines say `(heuristic: n)`; the footer counts lines by source and those that cannot be attributed. A branch counts in an
   arm when its attributable lines agree on the arms (lines without a link say nothing); lines that disagree make it ambiguous, in no
-  row. A merge's revert goes to its branch's row.
+  row. A merge's revert goes to its branch's row. An E17 arm is counted here per review run (a line is a run), not per unit: the unit analysis is *Analysis: E17 harm rule (PA-4)*.
 - **E3** (router 0.4.0, drawn per review: a review line's own `arms`) counts review **units**, not lines: one (`sessionId`, `branch`, `commit`), the
   router's unit, whose attempts and retries are one unit (a line without `commit` is its own unit; the key is built in one place,
   `core/analyse/review-unit.ts`), and only reviews of the roles `merge` and `integration` (the reviewers E3's draw picks,
@@ -1232,7 +1234,7 @@ tree's (`node`, `split`, `crossing`).
   `stage`), and the review fields 0.5.0 writes (`reviews`: `rereview` rounds, spot-checks by `sample`, batch reviews and
   the leaves they cover); a node is one (`sessionId`, node id), and `sessions` counts the main sessions with a contact,
   ladder, lqueue, mqueue or quota line. Values in the order of the router's lists, others by name after them. Counts only:
-  no rate, no arm, no cost, no wait time (PA-3). A router `quota` line is
+  no rate, no arm, no cost; the wait times are *Analysis: router waits (PA-3)*. A router `quota` line is
   not the meter's quota-wait line: a wait's time is the Budget's *Quota waits* (*Analysis: budget*), from the meter's
   lines only. Without such lines the subsection says
   `no contact, ladder, lqueue, mqueue, quota or hint lines and no review fields of router 0.5.0 in the period (local-first)`.
@@ -1241,6 +1243,80 @@ tree's (`node`, `split`, `crossing`).
   from `merge` and `integration` reviews only (above). A re-review round (`rereview`: a new commit) is a unit of its own,
   as the router defines it. A batched merge without `reviewId` joins its unit by commit. The merge reasons `conflict` and
   `aborted-queue`, `node.kind: fix` and `split.reason: review` are rows of their own.
+
+### Analysis: router waits (PA-3)
+
+The report's `## Router waits` (JSON `routerWaits`; after Router quality) shows the waits that local-first writes down: the local queue's, the merge queue's,
+and the router's quota-wait lines against the meter's. Counts and quantiles only: no rate, no cost of a wait, no effect of waiting on anything. A part without its
+lines is absent from the JSON and one empty-state line in the report (`no lqueue lines in the period (local-first)`, `no mqueue lines in the period (local-first)`,
+`no quota-wait line in the meter and no router quota line of source quota-wait in the period`). Every table is of the period's lines; durations are `ms`, `s`,
+`min` or `h`, quantiles nearest rank.
+
+- **Local queue** (`lqueue`, router 0.5.0: one line per wait for the local model's single stream). Rows per waiter × outcome in the order of the router's
+  `ENUMS_V2` (`lqueue.waiter`, `lqueue.outcome`; other values by name, an absent one `?`): waits, total, median, p90 and max of `waitedMs`. A granted wait of
+  0 ms is a wait. A second table counts the waits of each waiter by the holder of the stream (`holder`; `holder not logged` where the line has none). The
+  sessions line gives the main sessions that waited and their total wait per session (median, max); lines without `sessionId` are counted. A line without a
+  `waitedMs` is *untimed*: counted apart, in no time cell.
+- **Merge queue** (`mqueue`: one line per queued `request_merge`). Rows per `outcome` (the router's `mqueue.outcome` order): turns, total, median, p90 and max
+  of `waitMs`, and the turns whose review was a re-review (`rereview`); untimed lines counted apart.
+- **Quota waits: router and meter.** The meter's `quota-wait` lines (`start`, `end`, `skip`: one per session the quota waiter ran in, so a child session
+  too) are read unfiltered, since the cost sections' request filter would drop them. Each is matched to at most one router `quota` line of `source: quota-wait`
+  (the router logs these only while its local-first features are on): same provider, phase (`kind`), window and, when both give one, `resetAt`; the router
+  line's `sessionId` (the main session) is the root of the meter line's session; the times at most 60 s apart. Among several candidates the one whose
+  `taskId` names the meter line's session wins (`main` for the root, else the child's name from its spawn line), then the nearest in time, then the earlier.
+  Per phase: meter lines, router lines, matched, meter-only (split: sessions whose start profile is local-first, where a router line was due, and other
+  sessions, where none is expected) and router-only; and of the matched ends the number whose two `waitedMs` differ and the sum of the differences. Router
+  `threshold` and `fallback` lines and `source: headers` are no quota-wait lines. How long a wait took, as the meter measured it, stays in *Analysis: budget*
+  (*Quota waits*).
+
+### Analysis: E17 harm rule (PA-4)
+
+The report's `## E17 harm rule` (JSON `e17Harm`, after Router waits) judges E17, the local qwen model as the reviewer of the small and inert-like strata
+(router 0.8.0), by the router's pre-registered rule (router spec §2.7). It is **sequential over the whole log up to the analysis time**: `since` changes
+nothing, `--until` caps the lines and the git history at the end of its day (a past run is reproducible: a revert committed later is not seen). Its summary
+line comes first, so that a STOP or a pause flag cannot hide below the tables; without an E17 review line the section is the one line `E17: no review line carries
+an E17 arm (E17 is off or not yet drawn)` and the JSON key is absent. The report **recommends; the switch is the owner's** (`experiments.factors.E17.enabled`).
+
+- **Unit and arm.** A unit is one review of one branch at one commit in one session (as E3's, `core/analyse/review-unit.ts`), whose attempts, retries and
+  fall-back steps are several lines. Its arm is the E17 arm of its first line, *as assigned*: a qwen review that fell back to the cloud reviewer stays
+  `qwen` and is counted `local-unavailable`. Batched review lines never carry E17 and are counted apart. The router logs no stratum: it is the gate line's
+  `binding` (`true`: **small**, Sonnet, binding; `false`: **inert-like**, Haiku, advisory). A unit of unknown stratum (no `binding`) is in no table
+  (counted), and a unit of an E17 level outside the router's list is left out.
+- **Shadow and escape.** A shadow (`role: spot`, `sample: shadow`, E17 arm) joins its unit in this order, within its session: `of` is a review id of the
+  unit; the shadow's own branch and commit are the unit's; `of` is `<branch>@<commit>` (a failed advisory review leaves no attempt line: a unit is made
+  from the shadow, inert-like); else it is *unjoined* (counted). A unit's shadow verdict is that of its first shadow attempt that gave one (`approve` or
+  `revise`; none: *shadow without verdict*). Its gate verdict is that of the review line the shadow's `of` names. **Escape** (owner decision Q1, verdict level;
+  the log holds no finding text): the shadow says `revise` where the gate verdict was not `revise` (a failed advisory review flags nothing).
+- **Seven days and the look.** A unit's time t0 is its `merged` line (joined by `reviewId`, else by session, branch and commit: a failed advisory review's
+  merge has no `reviewId`); with none, its first shadow's (counted: *timed from their shadow*). A unit counts when it is shadow-reviewed and t0 is 7 days
+  old at the analysis time (before: not yet). A **look** is the moment at which both arms have 50 counted units, then 75, 100, … (owner decision Q3: a calendar cut:
+  every counted unit up to that moment is in it, the faster arm's extra units too; later units leave the look unchanged). At a look,
+  P = P(p_qwen − p_cloud > δ) for Beta(1 + escapes, 1 + n − escapes) posteriors, δ = 3 pp (small) or 5 pp (inert-like); **STOP when P > 0.9** at any look. The
+  integral is numerical and deterministic (no sampling; verified against closed forms and an independent integral, to n = 10 000 per arm). No α-spending: the
+  rule is Bayesian and pre-registered as such; its frequentist error rate is not claimed. The table of each stratum lists the looks with the cloud arm's
+  shadow-vs-gate disagreement as a baseline (for the binding stratum it equals the cloud arm's escape rate).
+- **Status** (owner decision Q4: a STOP is lasting). `collecting` (no look yet: the counts per arm and the first look at 50), `continue` (looks, none stopped:
+  the latest, and the next look with the current counts), `STOP (first at look L …; latest look L' …)`: the first stop is reported with the cloud arm's baseline at
+  that look; a later look that does not stop does not undo it, so that a daily and a weekly report agree. JSON `e17Harm.strata[]`: `status`, `looks[]`,
+  `stoppedAt`, `firstStop`, `latest`, `next`.
+- **Context of a STOP.** Per arm: units, merged, shadowed (share of the merged units that were shadowed), shadows without verdict, counted, escapes with a
+  Wilson interval, `local-unavailable` units, `review-unavailable` units (a merge that failed for that reason). The router shadows both arms at the same share
+  (REV-11): a difference between the shares (Fisher exact, p < 0.01) is flagged, since the shadowed subsets may then not be comparable.
+- **Reverts and the pause.** Every merged E17 unit, shadowed or not (owner decision Q2), per stratum and for both strata together (units of unknown stratum
+  are in neither): reverted, clean, pending, not measurable (no repository configured, commits or branch unknown), not merged; Fisher's exact test of the qwen arm's
+  reverted of (reverted + clean) against the cloud arm's, two-sided and "qwen has more", on merges 7 days old. Revert detection is *Router quality*'s (read-only
+  git, `repos` / `--repo`), as of the analysis time, and on the **final target**: a leaf merged into its parent node's branch is checked on the branch the chain of
+  `merged` lines ends on. Any qwen-arm merge (any stratum, the unknown one too) reverted within its 7 days raises **PAUSE FOR OWNER REVIEW** at once, naming
+  `<branch>@<sha7>` and the merge date, before its 7 days are over; a cloud-arm revert raises none. Without `repos` the flag cannot be raised, and the summary says
+  `reverts not checked (no repository configured)`.
+- **Left out and counted.** Batched review lines, units of unknown stratum or of another E17 level, shadows joined to no review, units whose lines disagree on E17
+  (counted in their first line's arm), duplicate shadows (attempt 1 twice for one `of`), shadows whose `of` and own branch and commit name different units,
+  units timed from their shadow. JSON `e17Harm.leftOut`.
+- **Gaps.** E17 draws per review round (`<node>:<commit>`) and only a round that let the merge go is shadowed: in the binding stratum an arm that asks for more rounds
+  is shadowed on later commits, a selection the rule does not see. Units are taken as independent, though those of one node or session share context. A leaf's merge is
+  timed from its own `merge` line: a revert on the final branch more than 7 days later is not counted, whenever the parent merged up; a chain whose parent's `merged`
+  line is not in the log stays `not on target`. E17's queue wait and cost per arm need a review id on the review child's `lqueue` line, which is not logged. No real E17
+  line has been seen yet: the readers follow the router's writer and docs (synthetic lines in `log-contract`).
 
 ## Data contract (`pi-analyse --check`)
 
@@ -1302,9 +1378,12 @@ every report section has data.
   heuristic (or none); until it writes `cloudOnlyShare`, E0 is blocked by `routerVersion` only and the report says so (the share
   stays the owner's commitment, fixed during E0). Only the local target branch is read: pull (update) it before `pi-analyse`; a
   revert that is not on the local branch is not seen, and its merge counts clean. Partial manual undos are not detected as reverts.
-- **Local-first, router 0.5.0** (`pi-analyse`): waits (the local queue's `waitedMs`, the merge queue's `waitMs`, the
-  router's quota waits), the costs of contacts and ladder steps, and the ladder's effects are not analysed: *Local-first
-  events* counts lines (PA-3; O1–O9). The `lqueue`, `ladder` and `quota` lines and the spot reviews of ungated children
+- **Local-first, router 0.5.0** (`pi-analyse`): the costs of contacts and ladder steps, and the ladder's effects are not analysed: *Local-first
+  events* counts lines (O1–O9); the waits are *Analysis: router waits (PA-3)*. The `lqueue`, `ladder` and `quota` lines and the spot reviews of ungated children
   are seen in synthetic logs only (`log-contract`'s scenarios, the router's tests), none from a real session yet: their
   readers follow the router's docs and writer, not observed data. *Router arms* › *E0b* has read synthetic chains only
   (`log-contract`'s E0 v2 pair, the router's examples); below the gate its estimates and its allocation check are weak.
+- **E17 harm rule and router waits** (`pi-analyse`): no real E17, `lqueue`, `mqueue` or router `quota` line has been seen yet, the readers follow the router's
+  writer and docs (synthetic fixtures). The rule's gaps (rounds drawn per commit, units taken as independent, a leaf's merge timed from its own line, a missing
+  parent line) are listed in *Analysis: E17 harm rule (PA-4)*. The router logs `quota` lines only while its local-first features are on, and a profile switch
+  mid-session blurs the local-first split of the meter-only quota-wait lines (the start profile is used).

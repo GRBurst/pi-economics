@@ -141,7 +141,7 @@
     {
       f = "packages/token-meter/LOGS.md";
       ls = logs;
-      headings = ["### Analysis: router arms (PA-1)" "### Analysis: router quality (PA-2)" "### Warming decision lines" "### Analysis: warming by state"];
+      headings = ["### Analysis: router arms (PA-1)" "### Analysis: router quality (PA-2)" "### Analysis: router waits (PA-3)" "### Analysis: E17 harm rule (PA-4)" "### Warming decision lines" "### Analysis: warming by state"];
       # A fetch does not move the local target branch, which is all the revert analysis reads (pa-cd mi8). (PE-2 review L4) The JSON of the
       # review rows and E3's units is documented.
       # (CW) the warming decisions: the line's reason of the 1 h rule, its no-request kind list, the v4 split by date.
