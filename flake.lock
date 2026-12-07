@@ -236,16 +236,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1796650996,
-        "narHash": "sha256-t3gjBxJzBZJvvpnU1chOBblKXyoCSmsZ53VCtFc905w=",
+        "lastModified": 1796664664,
+        "narHash": "sha256-PaWfYRjuBh3p3XbRlyKrk/ZKfkYZ9hhjbsH6RJpPDHo=",
         "owner": "GRBurst",
         "repo": "pi-task-router",
-        "rev": "23ff893cb84f91e66c71e58ea8dd1bcebd8150d7",
+        "rev": "e63b419850296e7d1cc81d7779ae52a3bebd1644",
         "type": "github"
       },
       "original": {
         "owner": "GRBurst",
-        "ref": "v0.6.0",
+        "ref": "v0.8.0",
         "repo": "pi-task-router",
         "type": "github"
       }
