@@ -2,7 +2,8 @@
 // Lines are shaped on the router's docs/outcome-log.md rows (`lqueue`, `mqueue`, `quota`) and quota-wait's meter line (LOGS.md).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lqueueOf } from "../core/analyse/router-waits.ts";
+import { LISTS } from "../core/contract.ts";
+import { lqueueOf, mqueueOf } from "../core/analyse/router-waits.ts";
 import { iso, T0 } from "./world.ts";
 
 const lq = (waitedMs: unknown, o: Record<string, unknown> = {}) =>
@@ -49,4 +50,28 @@ test("lqueue: no lqueue line is undefined; a log of other events too", () => {
   assert.equal(lqueueOf([]), undefined);
   assert.equal(lqueueOf([{ v: 2, ts: iso(T0), event: "mqueue", waitMs: 1 }]), undefined);
   assert.equal(lqueueOf([null, "x", lq(1)] as any[])?.rows.length, 1, "a torn line is skipped");
+});
+
+const mq = (waitMs: unknown, o: Record<string, unknown> = {}) =>
+  ({ v: 2, ts: iso(T0), event: "mqueue", taskId: "r.a", target: "lm/r", branch: "lm/r.a", waitMs, outcome: "merged", rereview: false, sessionId: "s1", ...o });
+
+test("mqueue: a row per outcome in the router's order, with turns, total, median, p90, max of waitMs and the re-reviews", () => {
+  const list = LISTS.ENUMS_V2["mqueue.outcome"]!;
+  const lines = [...list].reverse().map((outcome, i) => mq(100 * (i + 1), { outcome })).concat([mq(5, { rereview: true }), mq(15, { rereview: true }), mq(0), mq(1000, { outcome: "x-new" })]);
+  const q = mqueueOf(lines)!;
+  assert.deepEqual(q.rows.map((r) => r.outcome), [...list, "x-new"], "the router's order, an unknown outcome after it");
+  const merged = q.rows[0];
+  assert.deepEqual([merged.n, merged.totalMs, merged.median, merged.p90, merged.max, merged.rereview], [4, 820, 5, 800, 800, 2], "waitMs 800, 5, 15, 0: nearest-rank median 5");
+});
+
+test("mqueue: P2 — the rows' turns plus the untimed lines are the period's mqueue lines; empty is undefined", () => {
+  const q = mqueueOf([mq(1), mq(undefined), mq("2"), mq(-3), mq(0, { outcome: "left" }), { v: 2, ts: iso(T0), event: "lqueue", waitedMs: 3 }])!;
+  assert.deepEqual([q.rows.reduce((s, r) => s + r.n, 0), q.untimed, q.rows.length], [2, 3, 2]);
+  assert.equal(mqueueOf([]), undefined);
+  assert.equal(mqueueOf([lq(1)]), undefined);
+});
+
+test("mqueue: only a line with rereview true is a re-review (a string or a missing field is not)", () => {
+  const q = mqueueOf([mq(1, { rereview: "true" }), mq(2, { rereview: undefined }), mq(3, { rereview: 1 }), mq(4, { rereview: true })])!;
+  assert.equal(q.rows[0].rereview, 1);
 });

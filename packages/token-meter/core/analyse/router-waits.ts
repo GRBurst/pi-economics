@@ -58,3 +58,17 @@ export function lqueueOf(outcomes: readonly any[]): Lqueue | undefined {
   return { rows, holderOrder: columns, holders, sessions: bySession.size, perSession: { median: quantile(totals, 0.5), max: totals.length ? Math.max(...totals) : NaN },
     noSession: timed.filter((l) => !id(l.sessionId)).length, untimed: lines.length - timed.length };
 }
+
+export type MqueueRow = { outcome: string; rereview: number } & Dist;
+export type Mqueue = { rows: MqueueRow[]; untimed: number };
+/** PA3-2: turns of the merge queue by outcome (the router's order, others after), their `waitMs`, and the re-review turns. Undefined iff no `mqueue` line. */
+export function mqueueOf(outcomes: readonly any[]): Mqueue | undefined {
+  const lines = of(outcomes, "mqueue");
+  if (!lines.length) return undefined;
+  const timed = lines.filter((l) => ms(l.waitMs) !== undefined), key = (v: unknown): string => (typeof v === "string" && v !== "" ? v : "?");
+  const rows = ordered(LISTS.ENUMS_V2["mqueue.outcome"] ?? [], timed.map((l) => l.outcome)).map((o) => {
+    const ls = timed.filter((l) => key(l.outcome) === o);
+    return { outcome: o, rereview: ls.filter((l) => l.rereview === true).length, ...dist(ls.map((l) => ms(l.waitMs)!)) };
+  });
+  return { rows, untimed: lines.length - timed.length };
+}
