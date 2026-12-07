@@ -138,7 +138,7 @@ export function renderE0b(s: E0bSection): string {
   const srm = table(["share", "units", "cloud-only", "expected", "binomial", "allocation"], s.blocks.map((b) => [String(b.block), String(b.n), String(b.cloudOnly),
     (b.n * b.block).toFixed(1), pvalue(b.p), b.flagged ? "trigger may differ between arms" : "as drawn"]));
   const blocks = s.blocks.map((b) => (b.flagged ? `share ${b.block}: trigger may differ between arms (${pvalue(b.p)}): its ratios are not printed` : e0bBlock(b)));
-  const notes = "Read an estimate with the share it was measured at: at share s only 1 − s of the triggered chains use the local slot, a lighter load than in production (E10r). main $/unit splits each request of the main session equally over the units open at it: a model, secondary (E6r).";
+  const notes = "Read an estimate with the share it was measured at: at share s only 1 − s of the triggered chains use the local slot, a lighter load than in production (E10r). main $/unit splits each request of the main session equally over the session's tasks open at it (a task that is no unit takes a share too): a model, secondary (E6r).";
   return [head, gate, units, srm, ...blocks, notes, ...avail].join("\n\n");
 }
 

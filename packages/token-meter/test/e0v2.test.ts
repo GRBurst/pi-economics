@@ -116,7 +116,7 @@ test("outcomes: cost of every attempt's subtree from the start on (forced re-spa
   assert.deepEqual([by.g.accepted, by.g.reverted7d, by.a.reverted7d], [true, "no", "n/a"]);
 });
 
-test("mainCost: the main's requests from the first triggered spawn to the last verdict, split equally over the units open at each (P5)", () => {
+test("mainCost: the main's requests from the first triggered spawn to the last verdict, split equally over the session's tasks open at each, a unit taking its share (P5)", () => {
   const outcomes = [
     session("m1"),
     spawn(-10, "a", undefined), spawn(0, "a2", "cloud-only", { attemptOf: "a" }), verdict(20, "a2", "accepted"),
@@ -126,9 +126,22 @@ test("mainCost: the main's requests from the first triggered spawn to the last v
   const r = unitsOf(outcomes, meter);
   assert.deepEqual(r.units.map((u) => [u.u, u.mainCost]), [["m1:a", 1 + 1], ["m1:b", 1 + 4]], "the pre-treatment request (16) and the one after every verdict (8) are no unit's");
   assert.ok(r.units.reduce((s, u) => s + u.mainCost, 0) <= 16 + 1 + 2 + 4 + 8);
-  const split = apportionMain([{ ts: at(1), cost: 1 }, { ts: at(2), cost: 3 }], (ts) => (ts === at(1) ? ["x", "y", "z"] : []));
+  const split = apportionMain([{ ts: at(1), cost: 1 }, { ts: at(2), cost: 3 }], (ts) => (ts === at(1) ? { units: ["x", "y", "z"], tasks: 3 } : { units: [], tasks: 2 }));
   assert.deepEqual([...split].map(([u, c]) => [u, Math.round(c * 1e9) / 1e9]), [["x", 0.333333333], ["y", 0.333333333], ["z", 0.333333333]]);
   assert.ok(Math.abs([...split.values()].reduce((s, c) => s + c, 0) - 1) < 1e-12, "the weights of a request sum to 1");
+  const rest = apportionMain([{ ts: at(1), cost: 1 }], () => ({ units: ["x"], tasks: 4 }));
+  assert.deepEqual([...rest], [["x", 0.25]], "pi-economics: a request is split over the session's open tasks; the other tasks' shares are no unit's");
+});
+
+test("mainCost: the divisor is the session's tasks open at the request, units or not (untriggered, forced); a task open is a chain from its first line to its last verdict", () => {
+  const outcomes = [
+    session("m1"),
+    spawn(0, "a", "cloud-only"), verdict(20, "a", "accepted"),
+    spawn(5, "n", undefined), verdict(15, "n", "accepted"), // an untriggered task: no unit, it uses the main's turns too
+    spawn(8, "f", "as-used", { forced: true }), verdict(12, "f", "accepted"), // a forced one
+  ];
+  const r = unitsOf(outcomes, [req("m1", 2, 6), req("m1", 10, 6), req("m1", 18, 6)]);
+  assert.deepEqual(r.units.map((u) => [u.u, u.mainCost]), [["m1:a", 6 + 6 / 3 + 6]], "pi-economics: alone at 2 and 18, one of three tasks (a, n, f) at 10");
 });
 
 /** An E0b unit of `session` with the given arm and cost (accepted, as-used's covariates by default). */

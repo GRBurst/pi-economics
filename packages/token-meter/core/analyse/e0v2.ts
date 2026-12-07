@@ -22,7 +22,7 @@ export type E0v2Unit = {
   /** The last attempt's verdict; `refused` when the chain's last line is a `refuse`; `""` without one. */ verdict: string;
   /** As TaskUnit: judged = a judged verdict; accepted = `accepted`, the last router check passed, no spot review asked for a revision. */ judged: boolean; accepted: boolean;
   /** An `escalate` line or a re-spawn in the chain. */ escalated: boolean; /** A `review` with `outcome: revise` naming an attempt. */ revised: boolean;
-  /** The main session's requests in [start, last verdict], each split equally over the session's units open at it (E6r: a model). */ mainCost: number;
+  /** The main session's requests in [start, last verdict], each split equally over the session's tasks (chains: units or not) open at it (E6r: a model). */ mainCost: number;
   /** PA-2's revert status of a merge of an attempt: `reverted` yes, `clean` no, else (none, pending, unknown) n/a. */ reverted7d: "yes" | "no" | "n/a";
 };
 export type E0v2Units = { units: E0v2Unit[]; /** Units with a `refuse` line. */ refused: number; /** Units with conflicting draws (0 expected, D109). */ conflicting: number;
@@ -81,12 +81,13 @@ function chains(outcomes: readonly any[], tree: Tree): { chains: Map<string, Cha
   return { chains: out, reviews, unplaced: lines.filter((l, i) => mains[i] === undefined && levelOf(l) !== undefined).length };
 }
 
-/** Each request's cost split equally over the units open at its ts (no unit open: no one's); per unit, the sum. */
-export function apportionMain(mainReqs: readonly { ts: string; cost: number }[], open: (ts: string) => string[]): Map<string, number> {
+/** Each request's cost split equally over the session's tasks open at its ts (PA1-14), a unit taking its share; the shares of the open tasks that are
+ *  no unit are no one's (so is a request with no task open); per unit, the sum. */
+export function apportionMain(mainReqs: readonly { ts: string; cost: number }[], open: (ts: string) => { units: string[]; tasks: number }): Map<string, number> {
   const out = new Map<string, number>();
   for (const r of mainReqs) {
-    const us = open(r.ts);
-    for (const u of us) out.set(u, (out.get(u) ?? 0) + r.cost / us.length);
+    const { units, tasks } = open(r.ts), n = Math.max(tasks, units.length);
+    for (const u of units) out.set(u, (out.get(u) ?? 0) + r.cost / n);
   }
   return out;
 }
@@ -112,6 +113,11 @@ export function e0v2Units(i: { meter: readonly any[]; outcomes: readonly any[]; 
   const shares = new Map(i.snaps.sessions.map((s) => [s.id, s.share ?? NaN]));
   const inside = inDays(i.period ?? {}), outcomes = i.outcomes.filter(inDays({ until: i.period?.until }));
   const { chains: cs, reviews, unplaced } = chains(outcomes, i.tree), verdicts = index(outcomes, "verdict", "taskId");
+  /** A chain's last verdict from its first line (else its last line): the end of its window. */
+  const endOf = (ls: any[]): string => {
+    const vs = [...new Set(ls.map((l) => String(l.taskId)))].flatMap((id) => after(verdicts.get(id), ls[0].ts)).sort(byTs);
+    return (vs.length ? vs[vs.length - 1] : ls[ls.length - 1]).ts;
+  };
   const raw: Raw[] = [], owner = new Map<string, string>(); // child session → its unit ("": a pre-treatment attempt's, no unit's)
   let forced = 0;
   for (const [u, c] of cs) {
@@ -123,8 +129,7 @@ export function e0v2Units(i: { meter: readonly any[]; outcomes: readonly any[]; 
     for (const l of from) if (l.event === "spawn" && str(l.sessionId)) owner.set(l.sessionId, mine);
     for (const id of ids) for (const s of reviews.get(`${c.session}\0${id}`) ?? []) owner.set(s, mine);
     if (!mine) continue;
-    const vs = [...ids].flatMap((id) => after(verdicts.get(id), from[0].ts)).sort(byTs);
-    raw.push({ u, c, start, from, ids, end: (vs.length ? vs[vs.length - 1] : from[from.length - 1]).ts });
+    raw.push({ u, c, start, from, ids, end: endOf(from) });
   }
   // A request line counts to its nearest attempt up the parent chain (a nested unit's lines are its own), the main's to mainCost.
   const lines = new Map<string, any[]>(), mainReqs = new Map<string, { ts: string; cost: number }[]>(), mains = new Set(raw.map((r) => r.c.session));
@@ -136,8 +141,9 @@ export function e0v2Units(i: { meter: readonly any[]; outcomes: readonly any[]; 
   }
   const mainCost = new Map<string, number>();
   for (const m of mains) {
-    const open = raw.filter((r) => r.c.session === m);
-    for (const [u, c] of apportionMain(mainReqs.get(m) ?? [], (ts) => open.filter((r) => t(r.from[0].ts) <= t(ts) && t(ts) <= t(r.end)).map((r) => r.u))) mainCost.set(u, c);
+    const open = raw.filter((r) => r.c.session === m), tasks = [...cs.values()].filter((c) => c.session === m).map((c) => [t(c.lines[0].ts), t(endOf(c.lines))]); // every chain of the session is a task
+    for (const [u, c] of apportionMain(mainReqs.get(m) ?? [], (ts) => ({ units: open.filter((r) => t(r.from[0].ts) <= t(ts) && t(ts) <= t(r.end)).map((r) => r.u),
+      tasks: tasks.filter(([a, b]) => a <= t(ts) && t(ts) <= b).length }))) mainCost.set(u, c);
   }
   const checks = index(outcomes, "check", "taskId"), spots = index(outcomes.filter((e) => e?.role === "spot"), "review", "of");
   const revises = outcomes.filter((e) => e?.event === "review" && e.outcome === "revise"), escalates = outcomes.filter((e) => e?.event === "escalate");

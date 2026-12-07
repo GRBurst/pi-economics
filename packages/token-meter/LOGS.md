@@ -1114,7 +1114,8 @@ inferred for older logs.
   outcomes after `--until` are not yet seen. **Outcomes** from the start on:
   cost = every attempt's child subtree and its review children (forced and explicit re-spawns included), verdict, accepted (as for
   tasks), escalated, revised, refused, a joined merge's revert within 7 days, and main $/unit: each request of the main session split
-  equally over the units open at it (a model, secondary). Covariates are the first line's `kind`, `estTokens`, `importance`,
+  equally over the session's tasks open at it, a task being a chain, unit or not (untriggered, forced; a review card is no task
+  here), and a unit taking its share; the others' shares are no unit's (a model, secondary). Covariates are the first line's `kind`, `estTokens`, `importance`,
   `ability`, `planned` (never `level`: it follows the arm). **Estimates** per `cloudOnlyShare` block (the share on the unit's main
   `session` line): as-used ÷ cloud-only of mean $/unit, Lin-adjusted on `kind` (kinds below 5 units in an arm pooled into `other`)
   and ln(1 + `estTokens`), plus `importance` and `planned` from 100 units per arm, the unadjusted ratio beside it (a covariate absent
