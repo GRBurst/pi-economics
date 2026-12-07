@@ -29,10 +29,21 @@ const SPLIT_AT = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\
 
 /** Missing or invalid file → defaults(); known keys of the right type override, others are ignored. `warn` hears each entry dropped from a list. */
 export function loadSettings(file: string, warn: (message: string) => void = () => {}): Settings {
+  let text: string | undefined;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch {
+    text = undefined;
+  }
+  return parseSettings(text, warn);
+}
+
+/** sched D11: the parse of loadSettings's text, for a caller that read (and hashed) the text itself; undefined (missing) → defaults(). */
+export function parseSettings(text: string | undefined, warn: (message: string) => void = () => {}): Settings {
   const base = defaults();
   let raw: unknown;
   try {
-    raw = JSON.parse(readFileSync(file, "utf8"));
+    raw = JSON.parse(text ?? "");
   } catch {
     return base;
   }
