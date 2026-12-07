@@ -1103,7 +1103,8 @@ inferred for older logs.
   writes it, not in 0.3.0), else by `routerVersion`. A permutation χ² test (2000 draws, seed 1) of the block × arm table flags
   unequal allocation (p < 0.05, ≥ 2 blocks of ≥ 10 sessions); then the ratios per block with ≥ 5 sessions per arm are printed.
 - **E0b** (E0 v2, router ≥ 0.5.0: the cloud-only reference drawn per task chain; JSON `routerArms.e0v2`, after *E0*). **Unit** =
-  (main session, root of the `attemptOf` chain) from its first line carrying `E0b=…`, a `spawn` or a `refuse` line; its arm is
+  (main session, root of the `attemptOf` chain) from its first line carrying `E0b=…`, a `spawn` or a `refuse` line (a review card, a
+  `spawn` with `reviewOf`, is never a unit: its cost is the reviewed chain's); its arm is
   that line's level (intention to treat: a later line with the other level keeps the unit in its first arm and is counted,
   `E0b: n units with conflicting draws`). Earlier attempts of the chain are pre-treatment (excluded, counted); a forced line never
   starts a unit; a unit whose first triggered spawn was refused is a unit of its arm, not accepted (a `refuse` line written with
@@ -1134,7 +1135,8 @@ inferred for older logs.
   against the share; p < 0.001 flags it `trigger may differ between arms` and its ratios are not printed. **Availability** per
   week: of the routed `spawn` and `refuse` lines (those carrying `triggered`), the share planned on a local member, its uptime
   (`localUp`) and the trigger rate over those. **Gate**: one line, `E0b gate (≥ 30 units per arm): met | not met (cloud-only n_c,
-  as-used n_a)`, refused units counted; the owner may waive it, the report only reads it. An estimate holds at the share it was
+  as-used n_a)`, refused units counted, over every unit of every share block (the estimates are per block, and a block may hold
+  fewer than 30 per arm while the gate reads met); the owner may waive it, the report only reads it. An estimate holds at the share it was
   measured at: at share s only 1 − s of the triggered chains load the local slot. E0 reads `E0` arms only (an E0 v2 session is
   outside it, never a contradiction), and the readers of a task's arms (factor tables, the forced spawns left out) skip `E0b`.
 - **Factors.** Per factor, stratum and unit: levels in curve order (numeric levels by value, `unbounded` last), $/unit, $/accepted,
