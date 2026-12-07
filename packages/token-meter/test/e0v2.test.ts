@@ -15,8 +15,8 @@ const session = (sid: string, share = 0.5, m = 0) =>
 const spawn = (m: number, taskId: string, arm: string | undefined, o: Record<string, unknown> = {}, sid = "m1") => ({
   v: 2, ts: at(m), event: "spawn", taskId, kind: "implement", importance: "normal", ability: "write", sessionId: `c-${taskId}`, parentSessionId: sid,
   planned: "qwen-local", localUp: true, triggered: arm !== undefined, estTokens: 1000, ...(arm === undefined ? {} : { arms: [`E0b=${arm}`] }), ...o });
-const unitsOf = (outcomes: any[], meter: any[] = [], reverts: RevertRow[] = []) =>
-  e0v2Units({ meter, outcomes, snaps: snapshots(outcomes), tree: treeOf(meter, outcomes), plans: {}, rates: {}, reverts });
+const unitsOf = (outcomes: any[], meter: any[] = [], reverts: RevertRow[] = [], period: { since?: string; until?: string } = {}) =>
+  e0v2Units({ meter, outcomes, period, snaps: snapshots(outcomes), tree: treeOf(meter, outcomes), plans: {}, rates: {}, reverts });
 
 test("unit: one per (main session, chain root); the arm and covariates of the chain's first E0b line; earlier attempts pre-treatment; forced none", () => {
   const r = unitsOf([
@@ -252,4 +252,20 @@ test("e0bSection: a block with an inexact unit has no $ ratio (as-used holds the
   }
   assert.ok(Number.isFinite(e.binary.accepted.diff) && e.binary.accepted.newcombe.every(Number.isFinite), "pi-economics: the binary rows stay");
   assert.deepEqual(bad.rows.map((r) => [r.arm, Number.isNaN(r.cost), Number.isNaN(r.mainCost)]), [["cloud-only", true, true], ["as-used", true, true]], "pi-economics: both $ columns blank");
+});
+
+test("period: a unit is a chain whose first E0b line is in the period, the chain read whole from the log's start (a pre-period start is not re-founded at a re-spawn); lines after `until` are not yet seen", () => {
+  const day = 24 * 60;
+  const outcomes = [
+    session("m1", 0.5, -5 * day),
+    spawn(-5 * day, "a", "cloud-only"), spawn(1, "a2", "cloud-only", { attemptOf: "a", triggered: false }), // drawn before the period: a sticky retry in it is no start
+    spawn(-5 * day + 1, "b", "as-used"), spawn(2, "b2", "as-used", { attemptOf: "b" }), // the same, as-used
+    spawn(3, "c", "cloud-only"), spawn(4 * day, "c2", "cloud-only", { attemptOf: "c" }), // c's re-spawn is after the period
+    spawn(5, "d", "as-used"), spawn(6, "d2", "as-used", { attemptOf: "d" }),
+  ];
+  const all = unitsOf(outcomes);
+  assert.deepEqual(all.units.map((u) => [u.u, u.arm, u.escalated]), [["m1:a", "cloud-only", true], ["m1:b", "as-used", true], ["m1:c", "cloud-only", true], ["m1:d", "as-used", true]], "pi-economics: no period: every chain");
+  const r = unitsOf(outcomes, [], [], { since: "2026-10-05", until: "2026-10-05" });
+  assert.deepEqual(r.units.map((u) => [u.u, u.arm, u.escalated, u.preTreatment]), [["m1:c", "cloud-only", false, 0], ["m1:d", "as-used", true, 0]],
+    "pi-economics: the pre-period chains are no unit of the period, whichever arm; a re-spawn after `until` is no escalation");
 });

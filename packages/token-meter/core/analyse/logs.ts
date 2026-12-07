@@ -37,9 +37,12 @@ export const byTs = (a: any, b: any): number => Date.parse(a.ts) - Date.parse(b.
 export const sum = (xs: number[]): number => xs.reduce((s, x) => s + x, 0);
 export const countBy = <T>(xs: T[], key: (x: T) => string): Record<string, number> => xs.reduce((m, x) => ((m[key(x)] = (m[key(x)] ?? 0) + 1), m), {} as Record<string, number>);
 
+/** Whether a line's UTC day is in the period. */
+export const inDays = (p: Period) => (l: any): boolean => isLine(l) && (p.since === undefined || l.ts.slice(0, 10) >= p.since) && (p.until === undefined || l.ts.slice(0, 10) <= p.until);
+
 /** Meter, outcomes and guards lines whose UTC day is in the period; assignments are kept whole (they are looked up by session). */
 export function inPeriod(logs: Logs, p: Period): Logs {
-  const keep = (l: any) => isLine(l) && (p.since === undefined || l.ts.slice(0, 10) >= p.since) && (p.until === undefined || l.ts.slice(0, 10) <= p.until);
+  const keep = inDays(p);
   return { ...logs, meter: logs.meter.filter(keep), outcomes: logs.outcomes.filter(keep), guards: logs.guards.filter(keep) };
 }
 

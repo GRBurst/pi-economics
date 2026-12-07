@@ -191,3 +191,16 @@ test("routerArms.e0v2 (PE-3): E0 v2's units of the period, rendered as `### E0b 
   assert.ok(i("### E0 (cloud-only reference)") >= 0 && i("### E0 (cloud-only reference)") < i("### E0b (triggered task chains)") && i("### E0b (triggered task chains)") < i("### Factors"),
     "pi-economics: ### E0b (triggered task chains) after ### E0, before ### Factors");
 });
+
+test("routerArms.e0v2 (review M2): `since` cuts units by their first E0b line, never by arm: a chain begun before it is no unit, cloud-only or as-used", () => {
+  const all = logs(), earlyTs = iso(Date.parse("2026-10-01T10:00:00Z"));
+  const e0b = (taskId: string, arm: string, extra: Record<string, unknown> = {}) =>
+    ({ ...spawn(taskId, `k-${taskId}`, "v2", 13, { arms: [`E0b=${arm}`], planned: "qwen-local", localUp: true, triggered: true, estTokens: 900, ...extra }) });
+  all.outcomes.push(session("v2", 8, [], { routerVersion: "0.5.0", cloudOnlyShare: 0.5, arms: undefined }),
+    { ...e0b("a", "cloud-only"), ts: earlyTs }, e0b("a2", "cloud-only", { attemptOf: "a", triggered: false }), // drawn cloud-only: every later re-spawn carries the level (router path S)
+    { ...e0b("b", "as-used"), ts: earlyTs }, e0b("b2", "as-used", { attemptOf: "b" }),
+    e0b("c", "as-used"));
+  const gate = (p: { since?: string }) => analyse(all, p).routerArms.e0v2.gate;
+  assert.deepEqual(gate({}), { met: false, cloudOnly: 1, asUsed: 2 }, "pi-economics: the whole log: chains a, b, c");
+  assert.deepEqual(gate(period), { met: false, cloudOnly: 0, asUsed: 1 }, "pi-economics: since: only c, whose first E0b line is in the period");
+});

@@ -1106,7 +1106,10 @@ inferred for older logs.
   (main session, root of the `attemptOf` chain) from its first line carrying `E0b=…`, a `spawn` or a `refuse` line; its arm is
   that line's level (intention to treat: a later line with the other level keeps the unit in its first arm and is counted,
   `E0b: n units with conflicting draws`). Earlier attempts of the chain are pre-treatment (excluded, counted); a forced line never
-  starts a unit; a unit whose first triggered spawn was refused is a unit of its arm, not accepted. **Outcomes** from the start on:
+  starts a unit; a unit whose first triggered spawn was refused is a unit of its arm, not accepted. **Period**: the chain is read
+  from the whole log, and a unit is in the period iff its first E0b line is (a re-spawn of a chain begun before `--since` is no start:
+  the router labels a re-spawn only of a cloud-only chain or one triggered again, so cutting the lines would cut the arms unequally);
+  outcomes after `--until` are not yet seen. **Outcomes** from the start on:
   cost = every attempt's child subtree and its review children (forced and explicit re-spawns included), verdict, accepted (as for
   tasks), escalated, revised, refused, a joined merge's revert within 7 days, and main $/unit: each request of the main session split
   equally over the units open at it (a model, secondary). Covariates are the first line's `kind`, `estTokens`, `importance`,

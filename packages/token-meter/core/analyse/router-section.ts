@@ -17,7 +17,7 @@ export type RouterArms = {
   /** Sessions the tables leave out or hold apart: lines that disagree on arms, forced spawns (and their subtrees' cost), `arms` entries skipped as malformed (on the session snapshots, on the period's spawn lines). */
   leftOut: { armsDisagree: number; forced: number; forcedCost: number; malformedArms: number; malformedSpawnArms: number };
   e0: E0Section; factors: FactorsSection; e1: E1Section; overlap: OverlapRow[];
-  /** E0 v2 per task chain (PA1-13 to PA1-19): the period's units from their first E0b line, reverts from `all.repos` as of `all.asOf`. */
+  /** E0 v2 per task chain (PA1-13 to PA1-19): the units whose first E0b line is in the period (the chain read whole), reverts from `all.repos` as of `all.asOf`. */
   e0v2: E0bSection;
   /** Sessions of the tables whose routing profile switched (`profile` lines): data quality only, they stay in the stratum and arms of their session line. */
   switched: Switched[];
@@ -40,7 +40,7 @@ export function routerArms(all: Logs, period: Period = {}, base: RouterBase = ro
       malformedSpawnArms: logs.outcomes.reduce((s, e) => s + (e?.event === "spawn" ? parseArms(e.arms).malformed : 0), 0) },
     switched: switchedOf(all.outcomes, new Set(units.map((u) => u.snap.id))),
     e0: e0(units, snaps),
-    e0v2: e0bSection(e0v2Units({ meter, outcomes: logs.outcomes, snaps, tree, plans, rates, reverts: revertsOf(logs.outcomes, all.repos, all.asOf) }),
+    e0v2: e0bSection(e0v2Units({ meter, outcomes: all.outcomes, period, snaps, tree, plans, rates, reverts: revertsOf(logs.outcomes, all.repos, all.asOf) }),
       availability(logs.outcomes), { B: 2000, seed: "E0b" }),
     factors: factorsSection(units, logs.outcomes),
     e1: e1(e1Requests(all.meter.filter(isRequestLine), period, plans, tree, snaps, all.e1SplitAt), all.e1SplitAt),

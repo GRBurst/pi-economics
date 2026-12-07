@@ -1,7 +1,7 @@
 // E0 v2 (PA1-13 to PA1-19; e0v2-delta §4.2): the router's per-task-chain cloud-only reference, factor `E0b`, unit `chain`.
 // A unit is (main session, root of the `attemptOf` chain) from its first line that carries `E0b=…` on (ITT). Pure: it reads logs and reports.
 import { type Plans } from "../plans.ts";
-import { byTs, isRequest, push } from "./logs.ts";
+import { byTs, inDays, isRequest, type Period, push } from "./logs.ts";
 import { type RevertRow } from "./reverts.ts";
 import { parseArms, type Snapshots, type Tree } from "./router-sessions.ts";
 import { type Dollars } from "./router-arms.ts";
@@ -97,19 +97,27 @@ const after = (es: readonly any[] | undefined, ts: string): any[] => (es ?? []).
 
 type Raw = { u: string; c: Chain; start: number; from: any[]; ids: Set<string>; end: string };
 
-export function e0v2Units(i: { meter: readonly any[]; outcomes: readonly any[]; snaps: Snapshots; tree: Tree; plans: Plans; rates: Readonly<Record<string, number>>; reverts: readonly RevertRow[] }): E0v2Units {
+/**
+ * `outcomes` is the whole log, `meter` the period's: a chain is read from its first line on, wherever that is, but a unit is a chain whose
+ * first E0b line is in `period`, with the lines up to the period's end (the outcomes after it are not yet seen). Counting a period's lines
+ * alone would take a pre-period chain's re-spawn for a start, and the router labels a re-spawn only of a cloud-only chain (path S) or one
+ * triggered again: the arms would be cut unequally.
+ */
+export function e0v2Units(i: { meter: readonly any[]; outcomes: readonly any[]; period?: Period; snaps: Snapshots; tree: Tree; plans: Plans; rates: Readonly<Record<string, number>>; reverts: readonly RevertRow[] }): E0v2Units {
   const shares = new Map(i.snaps.sessions.map((s) => [s.id, s.share ?? NaN]));
-  const { chains: cs, reviews } = chains(i.outcomes, i.tree), verdicts = index(i.outcomes, "verdict", "taskId");
+  const inside = inDays(i.period ?? {}), outcomes = i.outcomes.filter(inDays({ until: i.period?.until }));
+  const { chains: cs, reviews } = chains(outcomes, i.tree), verdicts = index(outcomes, "verdict", "taskId");
   const raw: Raw[] = [], owner = new Map<string, string>(); // child session → its unit ("": a pre-treatment attempt's, no unit's)
   let forced = 0;
   for (const [u, c] of cs) {
-    forced += c.lines.filter((l) => l.forced === true && levelOf(l) !== undefined).length;
+    forced += c.lines.filter((l) => l.forced === true && levelOf(l) !== undefined && inside(l)).length;
     const start = c.lines.findIndex((l) => l.forced !== true && levelOf(l) !== undefined);
     if (start < 0) continue;
-    const from = c.lines.slice(start), ids = new Set(from.map((l) => String(l.taskId)));
+    const from = c.lines.slice(start), ids = new Set(from.map((l) => String(l.taskId))), mine = inside(from[0]) ? u : ""; // a start before the period: nobody's
     for (const l of c.lines.slice(0, start)) if (l.event === "spawn" && str(l.sessionId)) owner.set(l.sessionId, "");
-    for (const l of from) if (l.event === "spawn" && str(l.sessionId)) owner.set(l.sessionId, u);
-    for (const id of ids) for (const s of reviews.get(`${c.session}\0${id}`) ?? []) owner.set(s, u);
+    for (const l of from) if (l.event === "spawn" && str(l.sessionId)) owner.set(l.sessionId, mine);
+    for (const id of ids) for (const s of reviews.get(`${c.session}\0${id}`) ?? []) owner.set(s, mine);
+    if (!mine) continue;
     const vs = [...ids].flatMap((id) => after(verdicts.get(id), from[0].ts)).sort(byTs);
     raw.push({ u, c, start, from, ids, end: (vs.length ? vs[vs.length - 1] : from[from.length - 1]).ts });
   }
@@ -126,8 +134,8 @@ export function e0v2Units(i: { meter: readonly any[]; outcomes: readonly any[]; 
     const open = raw.filter((r) => r.c.session === m);
     for (const [u, c] of apportionMain(mainReqs.get(m) ?? [], (ts) => open.filter((r) => t(r.from[0].ts) <= t(ts) && t(ts) <= t(r.end)).map((r) => r.u))) mainCost.set(u, c);
   }
-  const checks = index(i.outcomes, "check", "taskId"), spots = index(i.outcomes.filter((e) => e?.role === "spot"), "review", "of");
-  const revises = i.outcomes.filter((e) => e?.event === "review" && e.outcome === "revise"), escalates = i.outcomes.filter((e) => e?.event === "escalate");
+  const checks = index(outcomes, "check", "taskId"), spots = index(outcomes.filter((e) => e?.role === "spot"), "review", "of");
+  const revises = outcomes.filter((e) => e?.event === "review" && e.outcome === "revise"), escalates = outcomes.filter((e) => e?.event === "escalate");
   const units = raw.map(({ u, c, start, from, ids }): E0v2Unit => {
     const s = from[0], last = from[from.length - 1], attempt = [...from].reverse().find((l) => l.event === "spawn");
     const since = (e: any): boolean => typeof e.ts === "string" && t(e.ts) >= t(s.ts);
