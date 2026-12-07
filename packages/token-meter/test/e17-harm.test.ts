@@ -2,8 +2,10 @@
 // Lines are the router's (test/e17-kit.ts); the counts are chosen by hand.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { e17Units, escapeOf, joinShadows, stratumOf } from "../core/analyse/e17-harm.ts";
-import { attempt, e17Lines, shadow, sha, type Ctx } from "./e17-kit.ts";
+import { e17Units, escapeOf, joinShadows, stratumOf, timeUnits } from "../core/analyse/e17-harm.ts";
+import { attempt, DAY, e17Lines, merged, shadow, sha, type Ctx } from "./e17-kit.ts";
+import { iso } from "./world.ts";
+import { WINDOW_MS } from "../core/analyse/reverts.ts";
 import { MIN, T0 } from "./world.ts";
 
 const ctx = (o: Partial<Ctx> = {}): Ctx => ({ sessionId: "s1", branch: "lm/x.a", commit: sha(1), stratum: "small", arm: "qwen", ...o });
@@ -140,4 +142,45 @@ test("shadows: a shadow without an E17 arm (another unit's spot-check) is ignore
   const lines = [g, shadow(c, T0 + MIN, id, { arms: ["E3=opus"] }), shadow(c, T0 + MIN, "rv-nope", { branch: "lm/n", commit: sha(5) }), shadow(c, T0 + 2 * MIN, id)];
   const r = joined(lines);
   assert.deepEqual([r.units[0].shadows.length, r.unjoined], [1, 1]);
+});
+
+// ── PA4-3: the seven days ──
+/** Units, shadows joined, timed as of `asOf`. */
+const timed = (lines: any[], asOf?: string) => { const u = e17Units(lines), j = joinShadows(u.units, lines); return timeUnits(j.units, lines, asOf); };
+
+test("seven days: t0 is the merged line, joined by reviewId; an advisory failure's merge has no reviewId and joins by session, branch and commit", () => {
+  const c = ctx(), g = attempt(c, T0), m = merged(c, T0 + 5 * MIN, g.taskId as string), s = shadow(c, T0 + 9 * MIN, g.taskId as string);
+  const [u] = timed([g, s, m]);
+  assert.deepEqual([u.t0, u.t0FromShadow, u.merged?.taskId], [m.ts, false, "lm/x.a"]);
+  const d = adv({ branch: "lm/f" }), a1 = attempt(d, T0, { outcome: "invalid" }), md = merged(d, T0 + 5 * MIN, undefined);
+  const [v] = timed([a1, shadow(d, T0 + 9 * MIN, a1.taskId as string), md]);
+  assert.deepEqual([v.t0, v.t0FromShadow], [md.ts, false], "by the unit's key");
+  const [w] = timed([g, s, merged(c, T0 + MIN, g.taskId as string, { sessionId: "s2" }), merged(ctx({ branch: "lm/x.a" }), T0 + 7 * MIN, "rv-nope", { commit: sha(77) })]);
+  assert.equal(w.merged, undefined, "another session's reviewId, another commit: no merge of this unit");
+});
+
+test("seven days: the first merged line is t0; a unit with no merged line is timed from its shadow and counted", () => {
+  const c = ctx(), g = attempt(c, T0), s = shadow(c, T0 + 9 * MIN, g.taskId as string);
+  const [u] = timed([g, s, merged(c, T0 + 6 * MIN, g.taskId as string), merged(c, T0 + 3 * MIN, g.taskId as string), merged(c, T0 + MIN, g.taskId as string, { outcome: "refused" })]);
+  assert.equal(u.t0, iso(T0 + 3 * MIN));
+  const [x] = timed([g, s]);
+  assert.deepEqual([x.t0, x.t0FromShadow, x.merged], [s.ts, true, undefined]);
+});
+
+test("seven days: countable at asOf* − t0 = 7 days, not at 7 days − 1 ms; no asOf: nothing; a unit without a shadow verdict never", () => {
+  const c = ctx(), g = attempt(c, T0), m = merged(c, T0 + MIN, g.taskId as string), s = shadow(c, T0 + 2 * MIN, g.taskId as string), t0 = T0 + MIN;
+  assert.equal(timed([g, m, s], iso(t0 + WINDOW_MS - 1))[0].countable, false);
+  assert.equal(timed([g, m, s], iso(t0 + WINDOW_MS))[0].countable, true);
+  assert.equal(timed([g, m, s], undefined)[0].countable, false);
+  assert.equal(timed([g, m, s], "tomorrow")[0].countable, false);
+  assert.equal(timed([g, m, shadow(c, T0 + 2 * MIN, g.taskId as string, { outcome: "error" })], iso(t0 + 8 * DAY))[0].countable, false, "shadowed, no verdict");
+  assert.equal(timed([g, m], iso(t0 + 8 * DAY))[0].countable, false, "not shadowed");
+});
+
+test("seven days: a merge that failed review-unavailable marks its unit; a unit whose branch merged elsewhere is not marked", () => {
+  const c = ctx(), g = attempt(c, T0, { outcome: "error" }), fail = merged(c, T0 + MIN, undefined, { outcome: "failed", reason: "review-unavailable" });
+  const [u] = timed([g, fail]);
+  assert.deepEqual([u.reviewUnavailable, u.merged], [true, undefined]);
+  assert.equal(timed([g, { ...fail, commit: sha(99) }])[0].reviewUnavailable, false);
+  assert.equal(timed([g, { ...fail, reason: "git" }])[0].reviewUnavailable, false);
 });

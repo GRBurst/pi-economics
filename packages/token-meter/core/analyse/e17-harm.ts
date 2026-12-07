@@ -4,8 +4,9 @@
 // Decisions are cited `pa34 D<n>`, the owner questions `pa34 Q<n>`; each lives in one function (`escapeOf` Q1, `revertPopulation` Q2, `looksOf` Q3,
 // `statusOf` Q4).
 import { LISTS } from "../contract.ts";
-import { isLine } from "./logs.ts";
-import { reviewUnitKey } from "./review-unit.ts";
+import { isLine, push } from "./logs.ts";
+import { WINDOW_MS } from "./reverts.ts";
+import { mergeUnitKey, reviewUnitKey } from "./review-unit.ts";
 import { parseArms } from "./router-sessions.ts";
 
 /** D7: the rule's constants are code, not settings (a setting would allow a post-hoc change). δ in probability points (Q25). */
@@ -112,4 +113,32 @@ export function joinShadows(units: readonly E17Unit[], outcomes: readonly any[],
     u.escape = escapeOf(u.gate, u.shadow);
   }
   return { units: out, ...r };
+}
+
+/**
+ * PA4-3: each unit's merge, t0 and whether it counts. The merge is the unit's first `merged` line (by ts) whose `reviewId` is one of its review ids (in
+ * its session) or whose session, branch and commit are its key (a failed advisory review's merge has no `reviewId`); t0 is its ts, else the unit's first
+ * shadow's (counted: later than the merge, so the unit counts no earlier). Countable: shadow-reviewed (a verdict), t0 known, and asOf at least 7 days
+ * after t0. `reviewUnavailable`: a merge that failed `review-unavailable` for the unit's key. Does not change its inputs.
+ */
+export function timeUnits(units: readonly E17Unit[], outcomes: readonly any[], asOf?: string): E17Unit[] {
+  const lines = outcomes.filter((l) => l?.event === "merge" && isLine(l)).sort((a, b) => at(a) - at(b));
+  const byId = new Map<string, any[]>(), byKey = new Map<string, any[]>(), failed = new Set<string>();
+  for (const m of lines) {
+    if (m.outcome === "merged") {
+      if (str(m.reviewId)) push(byId, `${str(m.sessionId)}\0${m.reviewId}`, m);
+      const k = mergeUnitKey(m);
+      if (k) push(byKey, k, m);
+    } else if (m.outcome === "failed" && m.reason === "review-unavailable") {
+      const k = mergeUnitKey(m);
+      if (k) failed.add(k);
+    }
+  }
+  const now = asOf === undefined ? NaN : Date.parse(asOf);
+  return units.map((u) => {
+    const cands = [...u.ids.flatMap((id) => byId.get(`${u.sessionId}\0${id}`) ?? []), ...(byKey.get(u.key) ?? [])].sort((a, b) => at(a) - at(b));
+    const m = cands[0], shadowTs = u.shadows[0]?.ts as string | undefined, t0 = m?.ts ?? shadowTs;
+    return { ...u, ...(m && { merged: { taskId: str(m.taskId), ts: m.ts as string, line: m } }), reviewUnavailable: failed.has(u.key), ...(t0 && { t0 }), t0FromShadow: m === undefined && t0 !== undefined,
+      countable: u.shadow !== "none" && t0 !== undefined && !Number.isNaN(now) && now >= Date.parse(t0) + WINDOW_MS };
+  });
 }
