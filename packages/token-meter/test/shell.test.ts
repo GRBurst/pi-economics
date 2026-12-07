@@ -461,7 +461,7 @@ test("sessions are independent", () => {
   assert.equal(lines()[0].q5h, undefined);
 });
 
-test("settings.enabled=false installs nothing, writes nothing", () => {
+test("settings.enabled=false installs only the report notice (session_start), writes nothing", () => {
   const { f, lines } = setup({ settings: { ...defaults(), enabled: false } });
   assert.equal(f.handlerCount(), 1, "pi-economics: only the report notice (session_start) is registered"); // sched NOT-8
   f.fire("message_end", assistant(), fakeCtx("s1"));

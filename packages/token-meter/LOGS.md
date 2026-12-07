@@ -1361,6 +1361,7 @@ every report section has data.
 
 - **Rebased parents and patch ids (pa34).** A leaf whose parent was rebased (MQ-2) is `not on target`, not measurable, though its commits were merged: mapping the leaf's range by patch id onto the final line's rebased range would measure it (the git port has `patchId` and `range`); not done.
 - **E17 PAUSE window (pa34).** The pause is windowed to 7 days (PA-2's); router spec §2.7 states no window.
+- **Report paths (pre-existing, 0.11.0).** The report JSON holds absolute paths in `quality.files[].file` (the log files read). The manifest (`inputs`) does not, and REP-4 keeps repository paths out of the report; the `quality` paths are not redacted.
 - **Branch summaries** (`/tree` with a summary) are summary requests outside the agent loop like compactions; pi 1.4 keeps
   their usage on the branch-summary entry, which the meter does not read yet: they are not metered.
 - A **resumed** child session of a run of the v1 engine (before 0.3.0) took its arm from the spawn event only,

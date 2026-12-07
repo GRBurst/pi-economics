@@ -219,8 +219,13 @@ manager's next start. Paths are escaped for systemd (`%` and `$` doubled; a back
 Every report carries its input manifest (`## Inputs`, JSON `inputs`).
 
 The notice: in an interactive pi session (the terminal, or an RPC front-end such as pi-web; not children, `pi -p`, or JSON mode) a new
-session start shows one warning line when the newest scheduled report holds an E17 STOP or PAUSE FOR OWNER REVIEW that has not been shown
-before. It names the new findings and the report's `.md`. It sends no request, uses no tokens and changes no setting; it shows even with
+session start shows one warning line when the newest report in `<agentDir>/reports` (manual runs included) holds an E17 STOP or PAUSE FOR OWNER REVIEW that has not been
+shown before. The messages of the schedule's assertions (each fails the switch) are, with the values in angle brackets:
+`pi-economics: tokenMeter.analyse.schedule.enable needs tokenMeter.enable`;
+`pi-economics: tokenMeter.analyse.schedule needs systemd user units (systemd.user.enable, Linux); run pi-analyse by hand elsewhere`;
+`pi-economics: tokenMeter.analyse.schedule.repos entry <r> is not an absolute path`;
+`pi-economics: tokenMeter.analyse.schedule.extraArgs: <a> is not allowed (allowed: --since YYYY-MM-DD, --repo /absolute/path; the schedule sets --agent-dir, --out and --until)`;
+`pi-economics: tokenMeter.analyse.schedule: <v> holds a backslash or newline (systemd would unescape it)`. It names the new findings and the report's `.md`. It sends no request, uses no tokens and changes no setting; it shows even with
 metering off (it depends only on the reports). Its only write is `<agentDir>/reports/.notice-seen.json`, the findings it has shown
 (`{"v":1,"findings":[…]}`); delete that file to see the line again.
 

@@ -245,7 +245,9 @@ test("--until yesterday: the UTC day before the run (sched REP-1 c), the report 
   assert.ok([before, after].includes(JSON.parse(reportOf(dir, out).json).quality.period.until), "pi-economics: --until yesterday is not the UTC day before the run");
 });
 
-test("asOf under until (sched REP-2): a merge 3 days before --until's last day with no revert is pending, not clean", () => {
+// sched REP-2 (guard: it passed before the change, cutOf already caps the windows at PA-4). AC: no behaviour change; the run's
+// single instant is the end of --until's day, recorded as inputs.asOf (T4d).
+test("asOf under until (guard, REP-2): a merge 3 days before --until's last day with no revert is pending, not clean", () => {
   const r = repo([["a.txt", "1\n"]]);
   commit(r, "a.txt", "2\n");
   const [base, head] = git(r, "rev-list", "--reverse", "HEAD").trim().split("\n");
