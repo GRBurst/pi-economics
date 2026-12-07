@@ -269,3 +269,17 @@ test("period: a unit is a chain whose first E0b line is in the period, the chain
   assert.deepEqual(r.units.map((u) => [u.u, u.arm, u.escalated, u.preTreatment]), [["m1:c", "cloud-only", false, 0], ["m1:d", "as-used", true, 0]],
     "pi-economics: the pre-period chains are no unit of the period, whichever arm; a re-spawn after `until` is no escalation");
 });
+
+test("estimate: the covariate design is linear in the units (a bootstrap of a few hundred units must not be quadratic)", () => {
+  const reads = (n: number): number => {
+    let r = 0;
+    const us = Array.from({ length: n }, (_, i) => {
+      const u = unit(i, i % 2 ? "as-used" : "cloud-only", 1 + (i % 5), { kind: `k${i % 4}` });
+      return Object.defineProperty({ ...u }, "kind", { get: () => (r++, `k${i % 4}`) }) as E0v2Unit;
+    });
+    e0v2(us, { B: 3, seed: "t" });
+    return r;
+  };
+  const [small, large] = [reads(100), reads(400)];
+  assert.ok(large < 6 * small, `pi-economics: reading kind ${small} times for 100 units, ${large} for 400: quadratic (4× the units, ${(large / small).toFixed(1)}× the reads)`);
+});

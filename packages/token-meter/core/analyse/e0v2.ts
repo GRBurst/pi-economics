@@ -170,11 +170,12 @@ const armIdx = (u: E0v2Unit): number => (u.arm === "as-used" ? 1 : 0);
 
 /** Dummies of a categorical covariate: levels below MIN_LEVEL units in either arm pooled into `other`; the first level (sorted) the reference. */
 function dummies(units: readonly E0v2Unit[], name: string, of: (u: E0v2Unit) => string): { label?: string; cols: number[][] } {
-  const n = (lvl: string, a: number) => units.filter((u) => of(u) === lvl && armIdx(u) === a).length;
-  const pooled = (u: E0v2Unit) => (n(of(u), 0) < MIN_LEVEL || n(of(u), 1) < MIN_LEVEL ? "other" : of(u));
-  const levels = [...new Set(units.map(pooled))].sort().slice(1);
+  const own = units.map(of), n = new Map<string, [number, number]>(); // units per (level, arm), counted once: the bootstrap runs this B times
+  units.forEach((u, i) => { const c = n.get(own[i]) ?? [0, 0]; c[armIdx(u)]++; n.set(own[i], c); });
+  const pooled = own.map((l) => (n.get(l)!.some((k) => k < MIN_LEVEL) ? "other" : l));
+  const levels = [...new Set(pooled)].sort().slice(1);
   if (!levels.length) return { cols: units.map(() => []) };
-  return { label: `${name} (${levels.join(", ")})`, cols: units.map((u) => levels.map((l) => (pooled(u) === l ? 1 : 0))) };
+  return { label: `${name} (${levels.join(", ")})`, cols: pooled.map((p) => levels.map((l) => (p === l ? 1 : 0))) };
 }
 
 /** The covariate model (PA1-15, D110): kind and ln(1+estTokens); importance and planned from FULL_MODEL units per arm. */
