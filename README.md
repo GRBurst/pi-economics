@@ -94,7 +94,16 @@ pi-setup that does not forward a moved `agentDir` leaves the components out of
 it). The components see the actor when `programs.piEconomics.extensions` has an entry
 `actor-subagents`; without one, `cacheLifecycle` and `experiments` warn.
 
-<<<<<<< HEAD
+## Upgrading to 0.7.0
+
+Nothing to change. cache-lifecycle stops the idle warming of a session whose requests carry
+the 1 h cache lifetime, as pi's own 1 h tier would (under both `warmPolicy` levels), and drops
+its own 60-minute warming cap, which pi's limits always beat. Every warming decision becomes a
+`warming-decision` line of the meter (no request), and the report's Cache section gains
+*Warming by state*. Experiment v4's `mainCacheTtl = 1h` arms change with this release while
+the design id stays: analyse with `pi-analyse --until` and `--since` around the day 0.7.0
+first ran, its first `warming-decision` line (`packages/token-meter/LOGS.md`, *Designs*).
+
 ## Upgrading to 0.6.0
 
 Nothing to change. The token meter writes the quota waiter's events
@@ -106,19 +115,6 @@ knows the new lines. cache-lifecycle leaves the warming decision to pi in every 
 the waiter is waiting on, and the bench turns the waiter off in its runs. Without the waiter nothing
 changes but that one report line.
 
-||||||| parent of 95e98bb (docs: warming follows retention; warming-decision lines)
-=======
-## Upgrading to 0.7.0
-
-Nothing to change. cache-lifecycle stops the idle warming of a session whose requests carry
-the 1 h cache lifetime, as pi's own 1 h tier would (under both `warmPolicy` levels), and drops
-its own 60-minute warming cap, which pi's limits always beat. Every warming decision becomes a
-`warming-decision` line of the meter (no request), and the report's Cache section gains
-*Warming by state*. Experiment v4's `mainCacheTtl = 1h` arms change with this release while
-the design id stays: analyse with `pi-analyse --until` and `--since` around the day 0.7.0
-first ran, its first `warming-decision` line (`packages/token-meter/LOGS.md`, *Designs*).
-
->>>>>>> 95e98bb (docs: warming follows retention; warming-decision lines)
 ## Upgrading to 0.5.0
 
 Nothing to change; pair it with pi-task-router 0.4.0 or later (the contract reads its
