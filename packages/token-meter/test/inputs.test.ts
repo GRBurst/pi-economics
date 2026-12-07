@@ -4,6 +4,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { fileEntry, renderInputs, utcDayBefore, type Inputs } from "../core/analyse/inputs.ts";
 
+// review m3: the day is a UTC day whatever the machine's zone; Kiritimati (UTC+14) makes a local-time day visibly wrong.
+process.env.TZ = "Pacific/Kiritimati";
+
 test("utcDayBefore: the UTC day before the instant's UTC day (sched REP-1 a)", () => {
   assert.equal(utcDayBefore(new Date("2027-01-01T00:00:00Z")), "2026-12-31");
   assert.equal(utcDayBefore(new Date("2028-03-01T12:00:00Z")), "2028-02-29");
