@@ -14,9 +14,11 @@ import { readState } from "../core/state-file.ts";
 import { check, renderProblems } from "../core/contract.ts";
 import { loadSettings } from "../core/settings.ts";
 import { gitHistory } from "./repo-history.ts";
+import { utcDayBefore } from "../core/analyse/inputs.ts";
 
-const USAGE = "usage: pi-analyse [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--agent-dir P] [--out DIR] [--repo P]... [--check] [--apply]\n";
+const USAGE = "usage: pi-analyse [--since YYYY-MM-DD] [--until YYYY-MM-DD|yesterday] [--agent-dir P] [--out DIR] [--repo P]... [--check] [--apply]\n";
 const args = process.argv.slice(2);
+const now = new Date(); // sched REP-2: the one clock of the run (--until yesterday, asOf, generated, the file name)
 const FLAGS = ["--check", "--apply"];
 const VALUED = ["--since", "--until", "--agent-dir", "--out"];
 const opt: Record<string, string> = {};
@@ -32,6 +34,8 @@ for (let i = 0; i < args.length; i++) {
   process.stderr.write(`pi-analyse: unknown argument ${args[i]}\n${USAGE}`);
   process.exit(2);
 }
+// sched REP-1: `yesterday` is the UTC day before the run's UTC day, resolved once, before the day check
+if (opt["--until"] === "yesterday") opt["--until"] = utcDayBefore(now);
 for (const k of ["--since", "--until"]) {
   if (opt[k] !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(opt[k])) {
     process.stderr.write(`pi-analyse: ${k} wants a UTC day YYYY-MM-DD, got ${opt[k]}\n${USAGE}`);
@@ -95,7 +99,6 @@ const writeAtomic = (file: string, body: string) => {
   writeFileSync(tmp, body);
   renameSync(tmp, file);
 };
-const now = new Date();
 const a = analyse(logs, period);
 const out = opt["--out"] ?? join(agentDir, "reports");
 mkdirSync(out, { recursive: true });

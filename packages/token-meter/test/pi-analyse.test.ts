@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { world } from "./world.ts";
+import { utcDayBefore } from "../core/analyse/inputs.ts";
 
 const BIN = join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "pi-analyse.ts");
 const run = (args: string[]) => spawnSync(process.execPath, ["--experimental-strip-types", "--no-warnings", BIN, ...args], { encoding: "utf8" });
@@ -231,3 +232,12 @@ test("--check reads no repository: no git runs, no repository warning", () => {
 });
 
 after(cleanup);
+
+test("--until yesterday: the UTC day before the run (sched REP-1 c), the report records that day", () => {
+  const dir = agentDir(), out = join(dir, "r");
+  const before = utcDayBefore(new Date());
+  const r = run(["--agent-dir", dir, "--out", out, "--until", "yesterday"]);
+  const after = utcDayBefore(new Date());
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok([before, after].includes(JSON.parse(reportOf(dir, out).json).quality.period.until), "pi-economics: --until yesterday is not the UTC day before the run");
+});
