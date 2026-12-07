@@ -138,3 +138,109 @@ test("installReportNotice reads (sched NOT-7): the ctx properties read are hasUI
   assert.equal(calls.length, 1);
 });
 
+// sched NOT-5, NOT-7 (writes), NOT-10 (write): one start = one installReportNotice over a shared fs; pid 7 pins the tmp name.
+const SEEN_FILE = join(REPORT_DIR, ".notice-seen.json"), TMP = join(REPORT_DIR, ".notice-seen.json.7.tmp");
+const reportPair = (name: string, e17Harm: unknown) => ({ [join(REPORT_DIR, name)]: JSON.stringify({ e17Harm }), [join(REPORT_DIR, name.replace(/\.json$/, ".md"))]: "md" });
+const harm = (stops: string[], units: string[]) => ({ treat: "t", strata: stops.map((s) => ({ stratum: s, status: "stop" })), pause: units.map((u) => ({ unit: u, merged: "m" })) });
+async function start(m: ReturnType<typeof memFs>, opts: Parameters<typeof ctxOf>[0] = { hasUI: true, mode: "tui", notify: true }) {
+  const { pi, handlers } = fakePiOn();
+  const n = installReportNotice(pi, { agentDir: "/a", fs: m.fs, pid: 7 } as any);
+  const { ctx, calls } = ctxOf(opts);
+  handlers[0](undefined, ctx);
+  await n.settled();
+  return calls.map(([text]) => text);
+}
+const R1 = "2026-12-07-0600-analysis.json", R2 = "2026-12-14-0600-analysis.json", R3 = "2026-12-21-0600-analysis.json", R4 = "2026-12-28-0600-analysis.json";
+const line = (text: string) => text;
+
+test("state (sched NOT-5): the first start shows the line and writes the seen findings; the next start shows nothing and writes nothing", async () => {
+  const m = memFs({ ...reportPair(R1, harm(["small"], [])) });
+  assert.deepEqual(await start(m), [`pi-economics: E17 harm rule: STOP (small) — see ${join(REPORT_DIR, R1.replace(/\.json$/, ".md"))}`]);
+  assert.equal(m.files[SEEN_FILE], seenText(["stop:t:small"]), "pi-economics: the seen file");
+  m.writes.length = 0; m.renames.length = 0;
+  assert.deepEqual(await start(m), [], "pi-economics: a second start shows the same findings");
+  assert.deepEqual([m.writes, m.renames], [[], []], "pi-economics: a second start writes");
+});
+
+test("state (sched NOT-5): a newer report with the same findings shows nothing (dedupe by finding, not by report name)", async () => {
+  const m = memFs({ ...reportPair(R1, harm(["small"], ["u1"])) });
+  await start(m);
+  Object.assign(m.files, reportPair(R2, harm(["small"], ["u1"])));
+  assert.deepEqual(await start(m), [], "pi-economics: a newer report with the same findings shows again");
+});
+
+test("state (sched H2 replay): a scheduled report, a manual run lacking a finding, the scheduled one again: one line in all", async () => {
+  const m = memFs({ ...reportPair(R1, harm(["small"], ["u1"])) });
+  const shown: string[] = [];
+  shown.push(...(await start(m)));
+  Object.assign(m.files, reportPair(R2, harm(["small"], [])));
+  shown.push(...(await start(m)));
+  Object.assign(m.files, reportPair(R3, harm(["small"], ["u1"])));
+  shown.push(...(await start(m)));
+  assert.equal(shown.length, 1, "pi-economics: the findings are shown again after a report without them");
+  assert.equal(m.files[SEEN_FILE], seenText(["pause:t:u1", "stop:t:small"]));
+});
+
+test("state (sched NOT-5): a new PAUSE unit shows one line naming only that unit; the seen file is the union of all findings", async () => {
+  const m = memFs({ ...reportPair(R1, harm(["small"], ["u1"])) });
+  await start(m);
+  Object.assign(m.files, reportPair(R2, harm(["small"], ["u1", "u2"])));
+  const shown = await start(m);
+  assert.equal(shown.length, 1);
+  assert.ok(shown[0].includes("PAUSE FOR OWNER REVIEW (1 reverted t-arm merge: u2)"), `pi-economics: ${shown[0]}`);
+  assert.ok(!shown[0].includes("STOP") && !shown[0].includes("u1"), `pi-economics: an old finding is named: ${shown[0]}`);
+  assert.equal(m.files[SEEN_FILE], seenText(["pause:t:u1", "pause:t:u2", "stop:t:small"]));
+});
+
+test("state (sched NOT-5, NOT-6): a throwing notify records nothing, so the next start with a working notify shows the line", async () => {
+  const m = memFs({ ...reportPair(R1, harm(["small"], [])) });
+  assert.deepEqual(await start(m, { hasUI: true, mode: "tui", notify: "throw" }), []);
+  assert.equal(m.files[SEEN_FILE], undefined, "pi-economics: a finding was recorded without a notify");
+  assert.equal((await start(m)).length, 1, "pi-economics: the line did not come back");
+});
+
+test("state (sched NOT-4, NOT-10): no UI, JSON mode, or a report without findings: no write", async () => {
+  for (const opts of [{ hasUI: false, mode: "tui", notify: true }, { hasUI: true, mode: "json", notify: true }]) {
+    const m = memFs({ ...reportPair(R1, harm(["small"], [])) });
+    assert.deepEqual(await start(m, opts as any), []);
+    assert.deepEqual(m.writes, [], `pi-economics: a write for ${JSON.stringify(opts)}`);
+  }
+  const m = memFs({ ...reportPair(R1, harm([], [])) });
+  await start(m);
+  assert.deepEqual(m.writes, [], "pi-economics: a write without findings");
+});
+
+test("state (sched NOT-10): a corrupt seen file counts as empty (the line shows), and a valid one is written in its place", async () => {
+  for (const bad of ["{", `{"v":2,"findings":["stop:t:small"]}`, `{"v":1,"findings":[1]}`]) {
+    const m = memFs({ ...reportPair(R1, harm(["small"], [])), [SEEN_FILE]: bad });
+    assert.equal((await start(m)).length, 1, `pi-economics: ${bad} hides the line`);
+    assert.equal(m.files[SEEN_FILE], seenText(["stop:t:small"]), `pi-economics: ${bad} is not replaced`);
+  }
+});
+
+test("state (sched NOT-7 writes, NOT-10): the writes are the tmp file of this pid and its rename onto the seen file only", async () => {
+  const m = memFs({ ...reportPair(R1, harm(["small"], ["u1"])) });
+  await start(m);
+  assert.deepEqual(m.writes, [TMP], "pi-economics: a write outside the tmp file");
+  assert.deepEqual(m.renames, [[TMP, SEEN_FILE]], "pi-economics: a rename other than tmp → seen file");
+});
+
+test("state (sched NOT-6): a failing write is silent; the next start shows the line again", async () => {
+  const m = memFs({ ...reportPair(R1, harm(["small"], [])) }, { failWrites: true });
+  assert.equal((await start(m)).length, 1);
+  assert.equal(m.files[SEEN_FILE], undefined);
+  m.failWrites = false;
+  assert.equal((await start(m)).length, 1, "pi-economics: the failed write hides the line");
+});
+
+test("state (sched H2, NOT-5): a finding that leaves a report and comes back is not shown again (the seen file is the union)", async () => {
+  const m = memFs({ ...reportPair(R1, harm(["small"], ["u1"])) });
+  const shown: string[] = [];
+  shown.push(...(await start(m)));
+  Object.assign(m.files, reportPair(R2, harm(["small"], ["u2"])));
+  shown.push(...(await start(m)));
+  Object.assign(m.files, reportPair(R3, harm(["small"], ["u1"])));
+  shown.push(...(await start(m)));
+  assert.equal(shown.length, 2, "pi-economics: u1 came back and was shown again");
+  assert.equal(m.files[SEEN_FILE], seenText(["pause:t:u1", "pause:t:u2", "stop:t:small"]));
+});

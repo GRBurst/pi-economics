@@ -52,6 +52,7 @@ export function parseSeen(text: string | undefined): Set<string> {
 }
 
 /** sched NOT-10: the seen file's text: the findings unique and sorted by code units (the default sort), one line. */
+export const SEEN = ".notice-seen.json";
 export const seenText = (keys: Iterable<string>): string => JSON.stringify({ v: 1, findings: [...new Set(keys)].sort() }) + "\n";
 
 /** The file operations the notice uses (NOT-7): the reports and the seen file, nothing else. */
@@ -63,7 +64,7 @@ export type NoticeFs = {
 };
 
 /** The pi API the notice uses: one handler, and the ctx it is given (read through the gate only). */
-type Ctx = { hasUI?: boolean; mode?: string; ui?: { notify?: (text: string, level: "warning") => unknown } };
+export type Ctx = { hasUI?: boolean; mode?: string; ui?: { notify?: (text: string, level: "warning") => unknown } };
 
 /** sched NOT-4: an interactive session (TUI, or an RPC front-end) with a notify. */
 const shows = (ctx: Ctx | undefined): boolean => ctx?.hasUI === true && (ctx.mode === "tui" || ctx.mode === "rpc") && typeof ctx.ui?.notify === "function";
@@ -71,7 +72,7 @@ const shows = (ctx: Ctx | undefined): boolean => ctx?.hasUI === true && (ctx.mod
 /** sched NOT-8: registered from `install`'s guarded body. NOT-7: the handler does not await the work; `settled()` lets a test wait for it. */
 export function installReportNotice(
   pi: { on(name: "session_start", handler: (e: unknown, ctx: Ctx) => unknown): unknown },
-  deps: { agentDir: string; fs?: NoticeFs },
+  deps: { agentDir: string; fs?: NoticeFs; pid?: number },
 ): { settled(): Promise<void> } {
   const fs = deps.fs ?? nodeFs;
   const dir = join(deps.agentDir, "reports");
@@ -79,8 +80,21 @@ export function installReportNotice(
   const run = async (ctx: Ctx): Promise<void> => {
     const newest = newestReport(await fs.readdir(dir));
     if (newest === undefined) return;
-    const text = noticeText(findingsOf(JSON.parse(await fs.readFile(join(dir, newest)))), join(dir, newest.replace(/\.json$/, ".md")));
-    if (text !== undefined) ctx.ui!.notify!(text, "warning");
+    const all = findingsOf(JSON.parse(await fs.readFile(join(dir, newest))));
+    const seen = parseSeen(await fs.readFile(join(dir, SEEN)).catch(() => undefined));
+    // NOT-5: only the findings not seen before; the line names those (NOT-3)
+    const fresh: Findings = { treat: all.treat, stops: all.stops.filter((s) => !seen.has(`stop:${all.treat}:${s}`)), units: all.units.filter((u) => !seen.has(`pause:${all.treat}:${u}`)) };
+    const text = noticeText(fresh, join(dir, newest.replace(/\.json$/, ".md")));
+    if (text === undefined) return;
+    ctx.ui!.notify!(text, "warning"); // NOT-6: a throw here records nothing
+    // NOT-5, NOT-10: the union is written after the notify, through a tmp file renamed onto the seen file (NOT-7)
+    const tmp = join(dir, `${SEEN}.${deps.pid ?? process.pid}.tmp`);
+    try {
+      await fs.writeFile(tmp, seenText([...seen, ...keysOf(all)]));
+      await fs.rename(tmp, join(dir, SEEN));
+    } catch {
+      /* NOT-6: a failing write costs a repeat at the next start */
+    }
   };
   pi.on("session_start", (_e, ctx) => {
     if (shows(ctx)) last = run(ctx).catch(() => {}); // NOT-6: silent
