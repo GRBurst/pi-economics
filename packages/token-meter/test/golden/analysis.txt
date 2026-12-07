@@ -511,6 +511,22 @@ no node, split or crossing lines in the period (local-first, router ≥ 0.4.0)
 
 no contact, ladder, lqueue, mqueue, quota or hint lines and no review fields of router 0.5.0 in the period (local-first)
 
+## Router waits
+
+_Local-first waits: for the local model's single stream (`lqueue`, one line per wait), for a merge target's lock (`mqueue`, one line per queued merge), and quota-wait's pauses as the router logged them (`quota`, source quota-wait) against the meter's quota-wait lines. Quantiles are nearest rank. A quota wait's time is in Budget › Quota waits (the meter's lines)._
+
+### Local queue
+
+no lqueue lines in the period (local-first)
+
+### Merge queue
+
+no mqueue lines in the period (local-first)
+
+### Quota waits: router and meter
+
+no quota-wait line in the meter and no router quota line of source quota-wait in the period
+
 ## Guards
 
 | design | arm | units | peeks after mask /unit | corrections /unit | rating (n) | accepted/judged |

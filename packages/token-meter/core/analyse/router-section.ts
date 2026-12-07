@@ -12,6 +12,7 @@ import { revertsOf } from "./reverts.ts";
 import { linksOf } from "./router-links.ts";
 import { routerQuality, type RouterQuality } from "./router-quality.ts";
 import { availability, e0bSection, e0v2Units, type E0bSection } from "./e0v2.ts";
+import { routerWaits, type RouterWaits } from "./router-waits.ts";
 
 export type RouterArms = {
   /** Sessions the tables leave out or hold apart: lines that disagree on arms, forced spawns (and their subtrees' cost), `arms` entries skipped as malformed (on the session snapshots, on the period's spawn lines). */
@@ -55,4 +56,13 @@ export function routerArms(all: Logs, period: Period = {}, base: RouterBase = ro
 export function routerQualitySection(all: Logs, period: Period = {}, base: RouterBase = routerBase(all)): RouterQuality {
   const logs = inPeriod(all, period), { snaps } = base, links = linksOf(all.outcomes, base.tree);
   return routerQuality(logs.outcomes, revertsOf(logs.outcomes, all.repos, all.asOf, all.outcomes), snaps, links, all.outcomes); // pa34 H2: the parent's merge may be outside the period
+}
+
+/**
+ * The `## Router waits` data (pa34 PA3-4): the period's lqueue, mqueue and quota lines against the period's UNFILTERED meter (`isRequestLine` would drop
+ * the quota-wait lines, L2); snapshots and the tree from the whole log.
+ */
+export function routerWaitsSection(all: Logs, period: Period = {}, base: RouterBase = routerBase(all)): RouterWaits {
+  const logs = inPeriod(all, period);
+  return routerWaits({ meter: logs.meter, outcomes: logs.outcomes, tree: base.tree, snaps: base.snaps, all: all.outcomes });
 }

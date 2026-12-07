@@ -261,14 +261,14 @@ test("the goldens cover real data: no section is the empty-state line", () => {
   }
 });
 
-test("M4 (B11): the report no longer claims a pi share of the account quota; its sections run Budget, Fleet, Cache, Levers, Experiments, Router, Router arms, Router quality, Guards, Data quality", () => {
+test("M4 (B11): the report no longer claims a pi share of the account quota; its sections run Budget, Fleet, Cache, Levers, Experiments, Router, Router arms, Router quality, Router waits, Guards, Data quality", () => {
   for (const text of [renderAnalysis(a, GENERATED), renderQuality(a.quality)]) {
     assert.ok(!/share of the account quota/i.test(text) && !/pi share/i.test(text), "a tautological share row is back");
     assert.ok(!/%\/active hour/.test(text), "a per-session quota row is back (quota is the budget, never charged to a session: Q2)");
   }
   assert.ok(!("q5hPerHour" in a.cost) && !("q7dPerHour" in a.cost));
   const heads = renderAnalysis(a, GENERATED).split("\n").filter((l) => l.startsWith("## "));
-  assert.deepEqual(heads, ["## Budget", "## Fleet", "## Cache", "## Levers", "## Experiments", "## Router", "## Router arms", "## Router quality", "## Guards", "## Data quality"]);
+  assert.deepEqual(heads, ["## Budget", "## Fleet", "## Cache", "## Levers", "## Experiments", "## Router", "## Router arms", "## Router quality", "## Router waits", "## Guards", "## Data quality"]);
 });
 
 test("PA1-10: `## Router arms` follows the Router section and precedes Guards; its first lines are the unit definition and what was left out", () => {
@@ -283,8 +283,8 @@ test("PA1-10: `## Router arms` follows the Router section and precedes Guards; i
 
 test("PA2-8: `## Router quality` follows `## Router arms` and precedes Guards; its six subsections are empty-state lines without merge-gate, work-tree or local-first lines (PE-2: Work tree; PE-3: Local-first events)", () => {
   const text = renderAnalysis(a, GENERATED), at = text.indexOf("\n## Router quality\n");
-  assert.ok(at > text.indexOf("\n## Router arms\n") && at < text.indexOf("\n## Guards\n"));
-  const body = text.slice(at, text.indexOf("\n## Guards\n")).split("\n");
+  assert.ok(at > text.indexOf("\n## Router arms\n") && at < text.indexOf("\n## Router waits\n"));
+  const body = text.slice(at, text.indexOf("\n## Router waits\n")).split("\n"); // pa34: Router waits follows it
   assert.deepEqual(body.filter((l) => l.startsWith("### ")), ["### Reviews", "### Merges", "### Reverts within 7 days", "### By arm", "### Work tree", "### Local-first events"]);
   assert.ok(body.includes("no reviews in the period") && body.includes("no merged lines in the period"));
   assert.ok(body.includes("no node, split or crossing lines in the period (local-first, router ≥ 0.4.0)"));
@@ -325,8 +325,9 @@ test("golden budget-untimed: untimed v1 local lines have no cost, no currency ro
 // "### Factors" lists every factor some line names (PA-1): the refuse lines carry E0b arms, so E0b shows there with the section that
 // analyses it; "### E0b (triggered task chains)" (T21b) analyses their units; the counts are the intended effect of 0.5.0 lines there.
 // "### Local-first events" (T15) counts them.
-const OWN: string[] = ["Factors", "E0b (triggered task chains)", "Local-first events"];
-const OWN_KEYS: string[][] = [["routerArms", "factors", "notAnalysed"], ["routerArms", "e0v2"], ["routerQuality", "lfEvents"]];
+// "## Router waits" (pa34 PA-3) reads the lqueue, mqueue and quota lines: the 0.5.0 lines fill it by design.
+const OWN: string[] = ["Factors", "E0b (triggered task chains)", "Local-first events", "Router waits"];
+const OWN_KEYS: string[][] = [["routerArms", "factors", "notAnalysed"], ["routerArms", "e0v2"], ["routerQuality", "lfEvents"], ["routerWaits"]];
 /** Data quality counts every outcome line (core/analyse/quality.ts: lines and schema versions per log): normalised, nothing else (M1). */
 const normQuality = (q: any) => ({ ...q, logs: q.logs.map((l: any) => (l.log === "outcomes" ? { ...l, lines: "N", versions: "V" } : l)) });
 const norm = (text: string) => text.split("\n").map((l) => (l.startsWith("| outcomes | ") ? l.split(" | ").map((c, i) => (i === 1 ? "N" : i === 4 ? "V |" : c)).join(" | ") : l)).join("\n");
@@ -439,4 +440,13 @@ test("PE-3 0.5.0 values of old events (d): merge reasons conflict and aborted-qu
 test("PE-3 0.5.0 values of old events (e): a fix node and a split for review are counted in Work tree", () => {
   const w = oldValues("e").workTree;
   assert.deepEqual([w.byKind, w.byReason], [{ fix: 1 }, { review: 1 }]);
+});
+
+test("pa34 PA3-4: `## Router waits` follows `## Router quality` and precedes Guards; its three subsections are empty-state lines without lqueue, mqueue or quota-wait lines", () => {
+  const text = renderAnalysis(a, GENERATED), at = text.indexOf("\n## Router waits\n");
+  assert.ok(at > text.indexOf("\n## Router quality\n") && at < text.indexOf("\n## Guards\n"));
+  const body = text.slice(at, text.indexOf("\n## Guards\n")).split("\n");
+  assert.deepEqual(body.filter((l) => l.startsWith("### ")), ["### Local queue", "### Merge queue", "### Quota waits: router and meter"]);
+  assert.ok(body.includes("no lqueue lines in the period (local-first)") && body.includes("no mqueue lines in the period (local-first)"));
+  assert.ok(body.includes("no quota-wait line in the meter and no router quota line of source quota-wait in the period"));
 });

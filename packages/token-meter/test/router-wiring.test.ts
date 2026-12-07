@@ -214,3 +214,27 @@ test("routerQuality: a leaf merged into its parent node's branch (deleted since)
   assert.equal(q.notMeasurable["not on target"], 0, "the leaf is on main");
   assert.deepEqual(q.byRepo.map((r) => [r.merged, r.reverted]), [[3, 2]], "a and the leaf are reverted; b has no commit");
 });
+
+// ── pa34 PA-3: `analyse(logs).routerWaits` ──
+const wlq = (m: number, o: Record<string, unknown>) => ({ v: 2, ts: at(m), event: "lqueue", taskId: "main", waiter: "main", holder: "child", waitedMs: 100, outcome: "granted", sessionId: "lf", ...o });
+function waitsLogs(): Logs {
+  const l = logs(), RESET = "2026-10-05T14:00:00.000Z";
+  return { ...l, outcomes: [...l.outcomes, wlq(40, { waitedMs: 2000 }), wlq(41, { waiter: "review", taskId: "rv-1", waitedMs: 500 }), wlq(-60 * 24 * 3, { waitedMs: 999_999 }),
+      { v: 2, ts: at(42), event: "mqueue", taskId: "r.a", target: "lm/r", branch: "lm/r.a", waitMs: 300, outcome: "merged", rereview: false, sessionId: "lf" },
+      { v: 2, ts: at(43), event: "quota", taskId: "main", provider: "loc", window: "5h", source: "quota-wait", kind: "start", resetAt: RESET, sessionId: "lf" }],
+    meter: [...l.meter, { v: 1, ts: at(43), sessionId: "lf", kind: "quota-wait", phase: "start", provider: "loc", window: "5h", resetAt: RESET, waitId: "qw-1" },
+      { v: 1, ts: at(-60 * 24 * 3), sessionId: "lf", kind: "quota-wait", phase: "start", provider: "loc", window: "5h", resetAt: RESET, waitId: "qw-0" }] };
+}
+
+test("routerWaits: the period's lqueue, mqueue and quota lines; a quota-wait meter line reaches the section through analyse() (it is no request line)", () => {
+  const w = analyse(waitsLogs(), period).routerWaits;
+  assert.deepEqual(w.lqueue!.rows.map((r) => [r.waiter, r.outcome, r.n, r.totalMs]), [["main", "granted", 1, 2000], ["review", "granted", 1, 500]], "the line three days before the period is not counted");
+  assert.deepEqual(w.mqueue!.rows.map((r) => [r.outcome, r.n]), [["merged", 1]]);
+  const start = w.quota!.rows.find((r) => r.phase === "start")!;
+  assert.deepEqual([start.meter, start.router, start.matched], [1, 1, 1], "the meter's quota-wait line (unfiltered meter) matches the router's");
+  assert.deepEqual(plainViolations(w), [], "plain data: no path, no function");
+});
+
+test("routerWaits: no lqueue, mqueue or quota-wait line is an empty object (the section renders its empty-state lines)", () => {
+  assert.deepEqual(analyse(logs(), period).routerWaits, {});
+});
