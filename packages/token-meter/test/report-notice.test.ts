@@ -1,0 +1,40 @@
+// sched NOT-1..3, NOT-10: the notice's pure parts (the newest report, its findings, the text, the seen file).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { findingsOf, keysOf, newestReport } from "../core/report-notice.ts";
+
+const report = (e17Harm: unknown) => ({ generated: "2026-12-14T06:00:00.000Z", inputs: {}, e17Harm });
+const stratum = (stratum: unknown, status: unknown) => ({ stratum, status });
+
+test("newestReport: the greatest analysis.json name by code units; .md, the seen file and foreign names never count (sched NOT-1)", () => {
+  const names = [
+    "2026-12-14-0600-analysis.md", "2026-12-07-0600-analysis.json", "2026-12-14-0600-analysis.json", "2026-11-30-1200-analysis.json",
+    ".notice-seen.json", "notes.json", "2026-12-14-0600-analysis.json.1.tmp", "2026-12-15-0600-analysis.md",
+  ];
+  assert.equal(newestReport(names), "2026-12-14-0600-analysis.json");
+  assert.equal(newestReport(["2026-12-14-0601-analysis.json", "2026-12-14-0600-analysis.json"]), "2026-12-14-0601-analysis.json");
+  assert.equal(newestReport([".notice-seen.json", "x.md"]), undefined);
+  assert.equal(newestReport([]), undefined);
+});
+
+test("findingsOf: STOP for each stratum with status stop, PAUSE for each pause unit; keys stop:<treat>:<stratum>, pause:<treat>:<unit> (sched NOT-2)", () => {
+  const f = findingsOf(report({ treat: "t", strata: [stratum("small", "stop"), stratum("inert-like", "continue")], pause: [{ unit: "T12@abc1234", merged: "m" }] }));
+  assert.deepEqual(f, { treat: "t", stops: ["small"], units: ["T12@abc1234"] });
+  assert.deepEqual(keysOf(f), ["stop:t:small", "pause:t:T12@abc1234"], "pi-economics: finding keys");
+});
+
+test("findingsOf: statuses other than stop, an empty or absent pause, no e17Harm, unparsable input → no findings (sched NOT-2)", () => {
+  for (const status of ["collecting", "continue"]) for (const pause of [[], undefined]) {
+    const f = findingsOf(report({ treat: "t", strata: [stratum("small", status)], ...(pause === undefined ? {} : { pause }) }));
+    assert.deepEqual(keysOf(f), [], `pi-economics: ${status} with pause ${JSON.stringify(pause)} gives a finding`);
+  }
+  assert.deepEqual(keysOf(findingsOf(report(undefined))), [], "pi-economics: no e17Harm gives a finding");
+  assert.deepEqual(keysOf(findingsOf(undefined)), [], "pi-economics: an unparsable report gives a finding");
+  assert.deepEqual(keysOf(findingsOf({ e17Harm: "x" })), [], "pi-economics: a non-object e17Harm gives a finding");
+});
+
+test("findingsOf: a missing treat reads as ?; non-string stratum and unit entries are dropped (sched NOT-2)", () => {
+  const f = findingsOf(report({ strata: [stratum("small", "stop"), stratum(7, "stop")], pause: [{ unit: 5 }, { unit: "X@1234567" }] }));
+  assert.deepEqual(f, { treat: "?", stops: ["small"], units: ["X@1234567"] });
+  assert.deepEqual(keysOf(f), ["stop:?:small", "pause:?:X@1234567"]);
+});
