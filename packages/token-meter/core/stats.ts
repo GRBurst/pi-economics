@@ -257,3 +257,20 @@ export function betaPdfInt(y: number, a: number, b: number): number {
   if (y >= 1) return b === 1 ? Math.exp(-lnB(a, b)) : 0;
   return Math.exp((a - 1) * Math.log(y) + (b - 1) * Math.log1p(-y) - lnB(a, b));
 }
+
+/** P(X − Y > δ), X ~ Beta(aX, bX), Y ~ Beta(aY, bY), integer parameters (spec ST-2, M1; pa34 H1): composite Simpson over y, on Y's effective
+ *  support (±40 sd, clamped to [0, 1 − δ]): Y is the cloud arm, a posterior with sd ≈ 1/n, so a fixed grid over [0, 1] is too coarse at large n.
+ *  δ ∈ [0, 1); δ ≥ 1 → 0; δ < 0 throws (PA-4 never asks for it). N even. */
+export const SUPPORT_SD = 40;
+export function probDiffExceeds(aX: number, bX: number, aY: number, bY: number, delta: number, N = 4000): number {
+  if (!(delta >= 0)) throw new RangeError("probDiffExceeds: delta must be ≥ 0");
+  const top = 1 - delta;
+  if (top <= 0) return 0;
+  const m = aY / (aY + bY), sd = Math.sqrt((aY * bY) / ((aY + bY) ** 2 * (aY + bY + 1)));
+  const lo = Math.max(0, m - SUPPORT_SD * sd), hi = Math.min(top, m + SUPPORT_SD * sd);
+  if (!(lo < hi)) return 0;
+  const h = (hi - lo) / N, g = (y: number): number => betaPdfInt(y, aY, bY) * (1 - betaCdfInt(y + delta, aX, bX));
+  let s = g(lo) + g(hi);
+  for (let i = 1; i < N; i++) s += (i % 2 ? 4 : 2) * g(lo + i * h);
+  return Math.min(1, Math.max(0, (s * h) / 3));
+}

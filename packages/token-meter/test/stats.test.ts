@@ -1,7 +1,7 @@
 // PA1-8, PA1-9 and M3–M7, M10 (spec §5): the statistics of the router sections, closed-form values and limit properties.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { betaCdfInt, betaPdfInt, binomTest, deff, icc, linFit, linMeans, mTilde, nCost, newcombe, nProp, pooledSd, quantile, sd, shareTest, wilson } from "../core/stats.ts";
+import { betaCdfInt, betaPdfInt, binomTest, probDiffExceeds, deff, icc, linFit, linMeans, mTilde, nCost, newcombe, nProp, pooledSd, quantile, sd, shareTest, wilson } from "../core/stats.ts";
 
 const near = (a: number, b: number, eps = 1e-3) => assert.ok(Math.abs(a - b) < eps, `${a} vs ${b}`);
 
@@ -144,4 +144,54 @@ test("betaPdfInt: the density of Beta(a, b) integrates to 1 (Simpson), and its e
   near(betaPdfInt(0, 1, 6), 6, 1e-12);
   assert.equal(betaPdfInt(0, 3, 8), 0);
   near(betaPdfInt(1, 40, 1), 40, 1e-9);
+});
+
+// ── pa34 ST-2 (M1, H1): P(X − Y > δ) for X ~ Beta(aX, bX), Y ~ Beta(aY, bY) ──
+
+const lnCache: number[] = [0, 0]; // ln(n!), the oracles' own table (not the code's)
+const lnF = (n: number): number => { for (let k = lnCache.length; k <= n; k++) lnCache[k] = lnCache[k - 1] + Math.log(k); return lnCache[n]; };
+const lnBeta = (a: number, b: number): number => lnF(a - 1) + lnF(b - 1) - lnF(a + b - 1);
+/** The integer closed form of P(X > Y) (spec M1): Σ_{i<aX} B(aY + i, bX + bY) / ((bX + i) B(1 + i, bX) B(aY, bY)). */
+const closed = (aX: number, bX: number, aY: number, bY: number): number => {
+  let s = 0; for (let i = 0; i < aX; i++) s += Math.exp(lnBeta(aY + i, bX + bY) - Math.log(bX + i) - lnBeta(1 + i, bX) - lnBeta(aY, bY)); return s;
+};
+/** The x-integral ∫_δ^1 f_X(x) I_{x−δ}(aY, bY) dx over X's own support (Simpson, N = 200 000): an oracle that does not integrate over Y. */
+const xIntegral = (aX: number, bX: number, aY: number, bY: number, delta: number): number => {
+  const pdf = (x: number): number => (x <= 0 || x >= 1 ? 0 : Math.exp((aX - 1) * Math.log(x) + (bX - 1) * Math.log1p(-x) - lnBeta(aX, bX)));
+  const lowTail = (y: number): number => { // 1 − I_y(aY, bY) = P(Bin(aY + bY − 1, y) < aY)
+    const n = aY + bY - 1; let s = 0; for (let j = 0; j < aY; j++) s += Math.exp(lnF(n) - lnF(j) - lnF(n - j) + j * Math.log(y) + (n - j) * Math.log1p(-y)); return s;
+  };
+  const m = aX / (aX + bX), sd = Math.sqrt((aX * bX) / ((aX + bX) ** 2 * (aX + bX + 1)));
+  const lo = Math.max(delta, m - 50 * sd), hi = Math.min(1, m + 50 * sd), N = 200_000, h = (hi - lo) / N;
+  const g = (x: number): number => pdf(x) * (x - delta <= 0 ? 0 : 1 - lowTail(x - delta));
+  let s = g(lo) + g(hi); for (let i = 1; i < N; i++) s += (i % 2 ? 4 : 2) * g(lo + i * h);
+  return (s * h) / 3;
+};
+
+test("probDiffExceeds: a uniform pair gives (1 − δ)² / 2", () => {
+  for (const d of [0, 0.03, 0.05, 0.5]) near(probDiffExceeds(1, 1, 1, 1, d), (1 - d) ** 2 / 2, 1e-6);
+});
+
+test("probDiffExceeds: at δ = 0 it is the integer closed form, and P(X > Y) + P(Y > X) = 1", () => {
+  for (const [aX, bX, aY, bY] of [[3, 8, 5, 6], [11, 40, 4, 47], [1, 51, 11, 41]] as const) {
+    near(probDiffExceeds(aX, bX, aY, bY, 0), closed(aX, bX, aY, bY), 1e-5);
+    near(probDiffExceeds(aX, bX, aY, bY, 0) + probDiffExceeds(aY, bY, aX, bX, 0), 1, 1e-6);
+  }
+});
+
+test("probDiffExceeds: non-increasing in δ; δ ≥ 1 is 0; a negative δ is refused", () => {
+  let last = 1;
+  for (const d of [0, 0.01, 0.03, 0.05, 0.1]) { const p = probDiffExceeds(11, 40, 4, 47, d); assert.ok(p <= last + 1e-12, `pi-economics: P rises at δ ${d}`); last = p; }
+  assert.equal(probDiffExceeds(11, 40, 4, 47, 1), 0);
+  assert.equal(probDiffExceeds(11, 40, 4, 47, 1.5), 0);
+  assert.throws(() => probDiffExceeds(1, 1, 1, 1, -0.1), RangeError);
+});
+
+test("probDiffExceeds at large n (H1): the closed form at δ = 0, an x-integral oracle at δ = 0.03 (a grid over [0, 1 − δ] fails these)", () => {
+  near(probDiffExceeds(1, 2001, 1, 2001, 0), 0.5, 1e-7);
+  near(probDiffExceeds(1, 10001, 2, 10000, 0), 0.2499875, 1e-7);
+  near(probDiffExceeds(1, 10001, 2, 10000, 0), closed(1, 10001, 2, 10000), 1e-7);
+  near(probDiffExceeds(167, 4835, 2, 5000, 0.03), 0.8808078, 1e-7);
+  for (const [aX, bX, aY, bY, d] of [[167, 4835, 2, 5000, 0.03], [11, 40, 4, 47, 0.03], [1, 51, 11, 41, 0.03], [21, 81, 3, 99, 0.05]] as const)
+    near(probDiffExceeds(aX, bX, aY, bY, d), xIntegral(aX, bX, aY, bY, d), 1e-7);
 });
