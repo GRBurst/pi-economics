@@ -2,11 +2,11 @@
 // Lines are the router's (test/e17-kit.ts); the counts are chosen by hand.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { E17_RULE, e17Units, escapeOf, joinShadows, looksOf, statusOf, stops, stratumOf, timeUnits } from "../core/analyse/e17-harm.ts";
+import { armRows, E17_RULE, e17Units, escapeOf, joinShadows, looksOf, shareBalance, statusOf, stops, stratumOf, timeUnits } from "../core/analyse/e17-harm.ts";
 import { attempt, DAY, e17Lines, merged, shadow, sha, unitLines, type Ctx, type Kit } from "./e17-kit.ts";
 import { iso } from "./world.ts";
 import { WINDOW_MS } from "../core/analyse/reverts.ts";
-import { probDiffExceeds } from "../core/stats.ts";
+import { fisherExact, probDiffExceeds } from "../core/stats.ts";
 import { xIntegral } from "./beta-oracle.ts";
 import { MIN, T0 } from "./world.ts";
 
@@ -262,4 +262,64 @@ test("looks: units at the same instant are in the look together (a tie is not sp
   const tied = (arm: "cloud" | "qwen", early: number, base: number) => [...small(arm, early, 0, { step: 10 * MIN, base }), ...small(arm, 3, 0, { from: 1000 * MIN, step: 0, base: base + 100 })];
   const { looks } = LOOK(countable([...tied("cloud", 48, 0), ...tied("qwen", 49, 1000)]));
   assert.deepEqual(looks.map((l) => [l.look, l.n.cloud, l.n.qwen]), [[50, 51, 52]]);
+});
+
+// ── PA4-5: the context of a stop ──
+const ROWS = (lines: any[], asOf = FAR) => armsOf(timed(lines, asOf));
+const armsOf = (us: ReturnType<typeof timed>) => armRows(us.filter((u) => u.stratum === "small"), ["cloud", "qwen"]);
+
+test("context: an arm row counts units, merged, shadowed, shadows without verdict, counted, escapes, local-unavailable and review-unavailable units", () => {
+  const cloud = [
+    ...unitLines({ i: 0, arm: "cloud", stratum: "small", at: 0, shadow: "revise" }), // counted, an escape
+    ...unitLines({ i: 1, arm: "cloud", stratum: "small", at: 0, shadow: "approve" }), // counted
+    ...unitLines({ i: 2, arm: "cloud", stratum: "small", at: 0, shadow: "none" }), // merged, never shadowed
+    ...unitLines({ i: 3, arm: "cloud", stratum: "small", at: 0, shadow: "error" }), // shadowed, no verdict
+    ...unitLines({ i: 4, arm: "cloud", stratum: "small", at: 364 * DAY, shadow: "revise" }), // an escape, merged a day before asOf: not counted yet
+  ];
+  const c = ctx({ arm: "qwen", branch: "lm/q1", commit: sha(901), sessionId: "sq" }), g = attempt(c, T0, { attempt: 2, fallback: "local-unavailable" });
+  const c2 = ctx({ arm: "qwen", branch: "lm/q2", commit: sha(902), sessionId: "sq" }), g2 = attempt(c2, T0, { outcome: "error" });
+  const qwen = [g, merged(c, T0 + MIN, g.taskId as string), shadow(c, T0 + 2 * MIN, g.taskId as string, { outcome: "revise" }),
+    g2, merged(c2, T0 + MIN, undefined, { outcome: "failed", reason: "review-unavailable" })];
+  const [rc, rq] = ROWS([...cloud, ...qwen]);
+  const pick = (r: any) => [r.arm, r.units, r.merged, r.shadowed, r.noVerdict, r.counted, r.escapes, r.localUnavailable, r.reviewUnavailable];
+  assert.deepEqual(pick(rc), ["cloud", 5, 5, 4, 1, 2, 1, 0, 0]);
+  assert.deepEqual(pick(rq), ["qwen", 2, 1, 1, 0, 1, 1, 1, 1]);
+  near(rc.rate.p, 0.5, 1e-12);
+  assert.deepEqual([rc.rate.k, rc.rate.n, rq.rate.k, rq.rate.n], [1, 2, 1, 1]);
+});
+
+test("context: the arm rows are in the router's order, an arm without a unit has a zero row, and units of another stratum or arm are not counted", () => {
+  const rows = armRows(timed(e17Lines({ stratum: "small", arm: "qwen", n: 3, escapes: 0 }), FAR), ["cloud", "qwen"]);
+  assert.deepEqual(rows.map((r) => [r.arm, r.units, r.merged, r.counted]), [["cloud", 0, 0, 0], ["qwen", 3, 3, 3]]);
+  assert.ok(Number.isNaN(rows[0].rate.p), "no counted unit: no rate");
+  const mixed = timed([...e17Lines({ stratum: "small", arm: "qwen", n: 2, escapes: 0 }), ...e17Lines({ stratum: "inert-like", arm: "qwen", n: 5, escapes: 0, base: 100 })], FAR);
+  assert.deepEqual(armRows(mixed, ["cloud", "qwen"]).map((r) => r.units), [0, 7], "armRows counts the units it is given: the caller selects the stratum");
+});
+
+const share = (cloud: [number, number], qwen: [number, number]) => { // [merged, shadowed] per arm
+  const mk = (arm: "cloud" | "qwen", [m, s]: [number, number], base: number) => Array.from({ length: m }, (_, j) => unitLines({ i: base + j, arm, stratum: "small", at: 0, shadow: j < s ? "approve" : "none" })).flat();
+  return shareBalance(ROWS([...mk("cloud", cloud, 0), ...mk("qwen", qwen, 500)]));
+};
+
+test("context: shadow share is shadowed ÷ merged per arm; equal shares are no flag, 40 of 50 against 10 of 50 flags with Fisher's p", () => {
+  const same = share([50, 25], [50, 25]);
+  assert.equal(same.flag, false);
+  near(same.p, 1, 1e-9);
+  const apart = share([50, 40], [50, 10]);
+  assert.equal(apart.flag, true);
+  assert.equal(apart.p, fisherExact(40, 10, 10, 40).two);
+  assert.ok(apart.p < 1e-6);
+});
+
+test("context: the flag is Fisher p < 0.01 — p between 0.01 and 0.05 is no flag; no merged unit in an arm is no flag", () => {
+  const mid = share([50, 30], [50, 18]); // Fisher two-sided p of 30/50 vs 18/50 is about 0.017
+  assert.ok(mid.p > 0.01 && mid.p < 0.05, `p = ${mid.p}`);
+  assert.equal(mid.flag, false);
+  assert.deepEqual([share([0, 0], [50, 25]).flag, share([0, 0], [0, 0]).p], [false, 1]);
+});
+
+test("context: a shadowed unit with no merge line is in `shadowed` but not in the share (the share is over merged units)", () => {
+  const lone = unitLines({ i: 77, arm: "qwen", stratum: "small", at: 0, merge: false });
+  const rows = ROWS([...unitLines({ i: 1, arm: "qwen", stratum: "small", at: 0 }), ...lone]);
+  assert.deepEqual([rows[1].units, rows[1].merged, rows[1].shadowed, rows[1].share.k, rows[1].share.n], [2, 1, 2, 1, 1]);
 });

@@ -8,10 +8,10 @@ import { isLine, push } from "./logs.ts";
 import { WINDOW_MS } from "./reverts.ts";
 import { mergeUnitKey, reviewUnitKey } from "./review-unit.ts";
 import { parseArms } from "./router-sessions.ts";
-import { probDiffExceeds, wilson, type Prop } from "../stats.ts";
+import { fisherExact, probDiffExceeds, wilson, type Prop } from "../stats.ts";
 
 /** D7: the rule's constants are code, not settings (a setting would allow a post-hoc change). δ in probability points (Q25). */
-export const E17_RULE = { delta: { small: 0.03, "inert-like": 0.05 }, threshold: 0.9, firstLook: 50, step: 25 } as const;
+export const E17_RULE = { delta: { small: 0.03, "inert-like": 0.05 }, threshold: 0.9, firstLook: 50, step: 25, /** D13: Fisher p below which the arms' shadow shares differ. */ shareFlagP: 0.01 } as const;
 export type Stratum = keyof typeof E17_RULE.delta;
 export type Verdict = "approve" | "revise" | "invalid" | "timeout" | "error" | "none";
 /** D12: the arms are the router's list, the reference first. */
@@ -179,3 +179,25 @@ export const statusOf = (looks: readonly Look[]): "collecting" | "continue" | "s
 
 /** Q2 (pa34, owner-decided 2026-12-07): reverts are counted over every merged E17 unit, not only the shadowed ones (a revert is a harm of the merge, whatever the shadow said). */
 export const revertPopulation = (u: E17Unit): boolean => u.merged !== undefined;
+
+export type ArmRow = {
+  arm: string; units: number; merged: number; shadowed: number; /** Shadowed, but no shadow attempt gave a verdict. */ noVerdict: number; /** Shadow-reviewed with the merge 7 days old. */ counted: number;
+  escapes: number; /** Escapes among the counted units. */ rate: Prop; localUnavailable: number; reviewUnavailable: number; /** Merged units that were shadowed, of the merged units. */ share: Prop;
+};
+
+/** PA4-5: one row per arm (the router's order) over the units given (one stratum's): the counts that say how the arms' shadowed subsets came to be. */
+export function armRows(units: readonly E17Unit[], arms: readonly string[]): ArmRow[] {
+  return arms.map((arm) => {
+    const us = units.filter((u) => u.arm === arm), counted = us.filter((u) => u.countable), merged = us.filter((u) => u.merged !== undefined);
+    const escapes = counted.filter((u) => u.escape).length;
+    return { arm, units: us.length, merged: merged.length, shadowed: us.filter((u) => u.shadowed).length, noVerdict: us.filter((u) => u.shadowed && u.shadow === "none").length, counted: counted.length, escapes,
+      rate: wilson(escapes, counted.length), localUnavailable: us.filter((u) => u.localUnavailable).length, reviewUnavailable: us.filter((u) => u.reviewUnavailable).length,
+      share: wilson(merged.filter((u) => u.shadowed).length, merged.length) };
+  });
+}
+
+/** pa34 D13: the router samples the shadow at the same share in both arms (REV-11), so a difference (Fisher two-sided p < 0.01) means the shadowed subsets are not comparable. */
+export function shareBalance(rows: readonly ArmRow[]): { p: number; flag: boolean } {
+  const [r, t] = rows, p = fisherExact(r.share.k, r.share.n - r.share.k, t.share.k, t.share.n - t.share.k).two;
+  return { p, flag: p < E17_RULE.shareFlagP };
+}
