@@ -309,12 +309,18 @@ export function install(pi: PiLike, deps: Deps): void {
   // entry usage, no timing or retries (not observed). An extension summary may use any model: unknown.
   pi.on("session_compact", (e, ctx) => {
     const sid = sidOf(ctx);
+    if (sid === undefined) return;
+    // A hooked child's summary request also fires after_provider_response (its own response, not streamed): take it here,
+    // or it waits for a flush as a phantom warming line. A streaming turn's response is its message_end's, never this one's.
+    const snap = streaming.has(sid) ? undefined : joiner.take(sid).snap;
     const usage = mapUsage(e?.compactionEntry?.usage);
-    if (sid === undefined || !usage) return;
+    if (!usage) return;
     const model = e?.fromExtension === true ? undefined : safe(() => ctx.model);
     const known = typeof model?.provider === "string" && typeof model?.id === "string";
-    write({ ...common(sid, ctx), now: now(), provider: known ? model.provider : "unknown", model: known ? model.id : "unknown",
-      kind: "compaction", status: 200, usage });
+    const input: LineInput = { ...common(sid, ctx), now: now(), provider: known ? model.provider : "unknown", model: known ? model.id : "unknown",
+      kind: "compaction", status: snap?.status ?? 200, usage };
+    if (snap) input.snap = snap;
+    write(input);
   });
 
   pi.on("context", (_e, ctx) => {
