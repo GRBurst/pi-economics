@@ -177,6 +177,23 @@
         "type": "github"
       }
     },
+    "pi-quota-wait_2": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796306279,
+        "narHash": "sha256-hu96KznJf/aBDuEJ9M7lwTzGffQG4OMtFPfY60tch/Y=",
+        "owner": "GRBurst",
+        "repo": "pi-quota-wait",
+        "rev": "04098417d881910bdb7b56491ac0a1d46e68ae87",
+        "type": "github"
+      },
+      "original": {
+        "owner": "GRBurst",
+        "ref": "v0.1.0",
+        "repo": "pi-quota-wait",
+        "type": "github"
+      }
+    },
     "pi-session-name": {
       "flake": false,
       "locked": {
@@ -206,15 +223,16 @@
         "pi-actor-subagents": "pi-actor-subagents",
         "pi-claude-auth": "pi-claude-auth",
         "pi-question": "pi-question",
+        "pi-quota-wait": "pi-quota-wait_2",
         "pi-session-name": "pi-session-name",
         "pi-upstream": "pi-upstream"
       },
       "locked": {
-        "lastModified": 1795872118,
-        "narHash": "sha256-REFavzhCkfwOpyWDO7jPGrdbtrits4ShSMBjllVhhKc=",
+        "lastModified": 1796650426,
+        "narHash": "sha256-yfa4thDjkecouzHHHWl8S0CzhB3GEzqzUmNwO7oFmiU=",
         "owner": "GRBurst",
         "repo": "pi-setup",
-        "rev": "a07371866700f8c34a9ddcc003979e33ca3f3a91",
+        "rev": "965b064f1d26b2a82f53eec32bfd69c2d1147899",
         "type": "github"
       },
       "original": {
@@ -256,17 +274,17 @@
         "nixpkgs-darwin-x64": "nixpkgs-darwin-x64"
       },
       "locked": {
-        "lastModified": 1795797299,
-        "narHash": "sha256-EevNAo5UMNFm9PqKnBpShkbzw+qUtSgdmd5K+bY/EGc=",
+        "lastModified": 1796299966,
+        "narHash": "sha256-2ED0qTKjbaIRfHq5Y8Rj72gGQHsTWwtDz3/cT5MwHc0=",
         "owner": "earendil-works",
         "repo": "pi",
-        "rev": "fb0fe823539f6d04850f6e34748c01f01f212e1f",
+        "rev": "867444aa64f64a5dd69efe74a620530fa5fd37ea",
         "type": "github"
       },
       "original": {
         "owner": "earendil-works",
         "repo": "pi",
-        "rev": "fb0fe823539f6d04850f6e34748c01f01f212e1f",
+        "rev": "867444aa64f64a5dd69efe74a620530fa5fd37ea",
         "type": "github"
       }
     },
