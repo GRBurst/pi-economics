@@ -96,7 +96,7 @@
       f = "skills/pi-token-economics-analysis/SKILL.md";
       ls = lines "/skills/pi-token-economics-analysis/SKILL.md";
       headings = [];
-      terms = ["## Router arms" "## Router quality" "as-used ≥ 0.9× cloud-only" "design effect" "(heuristic" "$ not measurable"];
+      terms = ["## Router arms" "## Router quality" "## Router waits" "## E17 harm rule" "PAUSE FOR OWNER REVIEW" "as-used ≥ 0.9× cloud-only" "design effect" "(heuristic" "$ not measurable"];
     }
     {
       f = "docs/pi-token-economics.md";

@@ -149,10 +149,27 @@ State the unit with every number; the report labels them, keep the labels.
   `### Work tree` (router 0.4.0, local-first) counts nodes by their last outcome, splits by reason and size crossings by stage: counts, no rates.
   `### Local-first events` (router 0.5.0, local-first) counts the lines 0.5.0 added: contacts by kind, shape and outcome, ladder steps by
   step, reason, trip and outcome, local-queue waits, merge-queue turns, the router's `quota` lines, hints, and the review fields
-  (re-review rounds, spot-checks by sample, batch reviews): counts only, no rates, costs or wait times (not analysed yet); quote a count as
+  (re-review rounds, spot-checks by sample, batch reviews): counts only, no rates or costs (the wait times are `## Router waits`); quote a count as
   how often it happened, never as an effect. The router's `quota` lines are not the quota waiter's: a wait's time is the Budget's
   `### Quota waits`, from the meter's lines only; never add the two. From 0.5.0 a spot review of an ungated child counts as a router
   check of its task (its revise fails the task), and a re-review round is a review unit of its own.
+- **Router waits** (`## Router waits`, *Analysis: router waits (PA-3)*; local-first only): how long the local model's queue (`lqueue`, by waiter, outcome and
+  holder) and the merge queue (`mqueue`, by outcome) held work, as counts, totals and nearest-rank median, p90 and max; and the router's quota-wait lines
+  matched against the quota waiter's meter lines (start, end, skip). Say waits happened and how long, never what they cost or caused. A meter-only quota
+  line of a cloud-first session is expected (the router logs quota-wait only while local-first is on); a meter-only line of a local-first session, or a router-only
+  line, says one of the two writers missed an event. Lines without a time are counted apart: do not average over them. No such line in the period is an
+  empty-state line, not a zero.
+- **E17 harm rule** (`## E17 harm rule`, *Analysis: E17 harm rule (PA-4)*; router 0.8.0): the router's pre-registered stopping rule for E17 (qwen as the reviewer of the
+  small and inert-like strata) over the **whole log up to the analysis time** (`--since` changes nothing; `--until` ends it). Read the summary line first. Per
+  stratum: **collecting** (fewer than 50 counted units in an arm: report the counts, no verdict), **continue** (looks done, none crossed), **STOP** (at some look
+  P(p_qwen − p_cloud > δ) > 0.9, δ 3 pp small, 5 pp inert-like; the first look that crossed is named). A STOP is lasting: a later look that does not cross does
+  not undo it, so a weekly run and a daily run agree. It is a *recommendation*: the owner decides the switch (`experiments.factors.E17.enabled`); never switch it
+  yourself. A unit counts once it is shadow-reviewed (Opus) and its merge is 7 days old; an **escape** is a shadow `revise` where the unit's own review did not
+  say `revise`. Arms are as assigned: a qwen review that fell back to the cloud reviewer is still qwen (the `local-unavailable` column says how often). Quote the cloud
+  arm's shadow-vs-gate disagreement as the baseline beside a STOP. A flagged shadow share (`shadow share differs between arms`) means the shadowed subsets may
+  not be comparable: say so before quoting a rate. **PAUSE FOR OWNER REVIEW** means a qwen-reviewed merge (any stratum) was reverted within its 7 days: raise it
+  to the owner at once, with the branch and date it names; it is not a statistical result and needs no look. Without `repos` or `--repo` reverts are not
+  checked (the summary says so): propose the setting. Units are taken as independent, and a small cell is a wide interval: quote the interval, not the point.
 - **Guards**: per arm peeks-after-mask, corrections, `/rate` mean, acceptance; the arms the
   kill switch would disable.
 - **Data quality**: period covered, schema versions, sessions without arm, unjoinable lines,
