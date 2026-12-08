@@ -94,6 +94,15 @@ pi-setup that does not forward a moved `agentDir` leaves the components out of
 it). The components see the actor when `programs.piEconomics.extensions` has an entry
 `actor-subagents`; without one, `cacheLifecycle` and `experiments` warn.
 
+## Upgrading to 0.13.0
+
+Nothing to change. cache-lifecycle's new setting `childCacheTtl` (`"5m"` default, `"1h"`) gives child sessions the 1 h cache
+lifetime; with it an idle child gets no idle warming ping (a streaming child, in a long tool call, still does). Turn it on only
+with subscription billing (on API-key billing a 1 h write costs 2x the input price, 1.6x a 5 min write; on Max a 1 h write measured
+about the same quota as a 5 min write, 2026-12-08), and only with 0.7.0 or later. `"5m"` leaves pi's request as it is, so
+`PI_CACHE_RETENTION=long` still yields 1 h. The meter's fold ledger now takes a 1 h TTL from a request that wrote 1 h (also for
+a main whose 1 h comes from the setting), so a 1 h child's folds are no longer counted cold after 5 minutes.
+
 ## Upgrading to 0.12.0
 
 Nothing is required; the schedule is opt-in. To run `pi-analyse` on a timer, set
@@ -296,7 +305,7 @@ The task router is a package of its own,
 [pi-task-router](https://github.com/GRBurst/pi-task-router).
 
 ```sh
-pi install git:github.com/GRBurst/pi-economics@v0.12.0
+pi install git:github.com/GRBurst/pi-economics@v0.13.0
 ```
 
 Nix only: `bench`, the `piSettings` migration, the Home Manager options and
@@ -333,7 +342,7 @@ Use pi's object form of a `packages` entry in `~/.pi/agent/settings.json`, or
 <!-- checked: checks/pi-package/subset.json -->
 ```json
 {
-  "source": "git:github.com/GRBurst/pi-economics@v0.12.0",
+  "source": "git:github.com/GRBurst/pi-economics@v0.13.0",
   "extensions": [
     "packages/token-meter/index.ts",
     "packages/cache-lifecycle/index.ts"
