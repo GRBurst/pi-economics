@@ -1,6 +1,6 @@
 # The prompt-cache lifecycle (spec §2, §4): elides stale tool results and
 # thinking on the first request after the prompt cache expired, can request a
-# 1 h cache TTL for the main session, and decides pi's idle cache warming,
+# 1 h cache TTL for the main session and, separately, for its children, and decides pi's idle cache warming,
 # which pi asks for only while its settings.json says cacheWarming = "idle"
 # (the piSettings op below). Loaded into children too: each session has its
 # own prompt cache.
@@ -20,7 +20,7 @@ in {
   options.programs.piEconomics.cacheLifecycle = {
     enable = lib.mkEnableOption ''
       the pi cache-lifecycle extension (elides stale context after cache
-      expiry, 1 h TTL for the main session, orchestrator-aware warming). It
+      expiry, 1 h TTL for the main session or children, orchestrator-aware warming). It
       also sets cacheWarming = "idle" in pi's settings.json through the
       piSettings activation entry: its warm policy fires only in that mode,
       and pi's default is "streaming" (the entry creates settings.json if
@@ -41,22 +41,22 @@ in {
       description = ''
         Written to `<agentDir>/cache-lifecycle/settings.json` when non-empty.
         Every key has a default in the package's core/settings.ts
-        (`warmPolicy`, `mainCacheTtl`, `maskOnCold`, `protectedTailTokens`,
-        `identityShim`), so `{}` writes no file.
+        (`warmPolicy`, `mainCacheTtl`, `childCacheTtl`, `maskOnCold`,
+        `protectedTailTokens`, `identityShim`), so `{}` writes no file.
       '';
     };
   };
 
   config = lib.mkIf cfg.enable {
     # (M4.9) Children too: each session has its own prompt cache, which the
-    # elision and (main only) the 1 h TTL manage.
+    # elision and the 1 h TTL (main: mainCacheTtl, children: childCacheTtl) manage.
     programs.piEconomics.extensions.cache-lifecycle = {
       path = "${cfg.package}";
       # The source, not the package: probing a build output would be
       # import-from-derivation.
       checkPath = ../packages/cache-lifecycle/index.ts;
       forChildren = true;
-      description = "Elides stale tool results and thinking on the first request after the prompt cache expired (outside a protected tail) and can request a 1 h cache TTL for the main session; settings in <agentDir>/cache-lifecycle/settings.json.";
+      description = "Elides stale tool results and thinking on the first request after the prompt cache expired (outside a protected tail) and can request a 1 h cache TTL for the main session (mainCacheTtl) and for its children (childCacheTtl); settings in <agentDir>/cache-lifecycle/settings.json.";
     };
 
     # (M4.10) Literal text (spec §4): checks read it with builtins.fromJSON.

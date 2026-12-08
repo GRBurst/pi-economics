@@ -291,6 +291,10 @@ tier does when idle (its first ping would come after 54 min, past the idle limit
 tool call) keeps the 5-minute cadence, and the quota waiter's rule still comes first. cache-lifecycle has no
 warming cap of its own any more: pi's limits (30 min idle, 60 min streaming) always bound first.
 
+The same holds for a child under `childCacheTtl = 1h`: an idle child (even one awaiting a reply) gets no ping, a
+streaming child (a long tool call) keeps the 5-minute cadence. The meter's `warming-decision` lines of a 1 h child carry
+`role: "child"`, `retention: "1h"`, `reason: "retention-1h-idle"`.
+
 Every warming question pi asks writes one meter line (`kind: "warming-decision"`: role, state, phase, retention,
 prompt size, ping number, pi's answer and cache-lifecycle's, the reason; no request). The *Cache* section's
 *Warming by state* gives, per state and ping, how often a session came back before the next ping, and for

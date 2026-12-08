@@ -72,7 +72,10 @@ in {
   # (M4.10) settings: written as given under agentDir (the host's check value,
   # checks/pi-extensions.nix:260).
   cache-lifecycle-settings = lib.concatMap (dir: let
-    s = {maskOnCold = "tools";};
+    s = {
+      maskOnCold = "tools";
+      childCacheTtl = "1h";
+    };
     f = fileAt "${dir}/cache-lifecycle/settings.json" (eval dir {settings = s;} {});
   in
     eq "settings file (${dir})" (
@@ -82,6 +85,13 @@ in {
     )
     s)
   dirs;
+
+  # (ctt) The option text names every key of core/settings.ts (they are freeform JSON: no typed option).
+  cache-lifecycle-settings-description = let
+    description = (hm.options {}).programs.piEconomics.cacheLifecycle.settings.description;
+  in
+    holds "the settings description names every key"
+    (lib.all (k: lib.hasInfix k description) ["warmPolicy" "mainCacheTtl" "childCacheTtl" "maskOnCold" "protectedTailTokens" "identityShim"]);
 
   # (M4.11) The op is today's (checks/pi-settings-migrate/today-ops.nix): with
   # today's other ops the program is the one pi-settings-migrate compares with
