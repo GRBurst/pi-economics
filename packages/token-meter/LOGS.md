@@ -392,11 +392,13 @@ them among the meter's lines and under `v` 1.
 
 cache-lifecycle's rule, the first that holds: a quota wait of the session's provider ⇒ `defer` (`quota-wait`); an idle session
 whose requests carry the 1 h lifetime on the provider it uses now ⇒ `stop` (`retention-1h-idle`: pi's own 1 h schedule would
-ping after 54 min, past its 30-minute idle limit, so it sends no idle ping), under both `warmPolicy` levels; `warmPolicy`
+ping after 54 min, past its 30-minute idle limit, so it sends no idle ping), a streaming one ⇒ `stop` too
+(`retention-1h-streaming`, since 0.14.0: the 1 h write covers any wait under 60 minutes, and pi's 60-minute streaming age cap
+ends its pings anyway), both under both `warmPolicy` levels and for every role and state; `warmPolicy`
 `native` ⇒ `defer` (`native-policy`); no actor ⇒ `defer` (`no-actor`); a finished child ⇒ `stop` (`finished`); a main with
 running children ⇒ `warm` (`running-children`); a child awaiting a reply ⇒ `warm` (`awaiting-reply`); else `defer` (`none`).
-`defer` returns nothing: pi's own answer (`piAction`) stands. A streaming session (a long tool call) keeps the 5-minute
-cadence whatever its retention.
+`defer` returns nothing: pi's own answer (`piAction`) stands. A streaming session (a long tool call) with the 5-minute
+lifetime keeps pi's 4.5-minute cadence; before 0.14.0 a streaming 1 h session kept it too.
 
 | field | type | required | meaning |
 | --- | --- | --- | --- |
@@ -419,7 +421,7 @@ cadence whatever its retention.
 | `policy` | `native` \| `orchestrator-aware` | yes | the session's `warmPolicy` |
 | `piAction` | `warm` \| `stop` | yes | pi's own answer before the extensions' |
 | `action` | `warm` \| `stop` \| `defer` | yes | cache-lifecycle's answer (`defer`: none, pi's stands) |
-| `reason` | `quota-wait` \| `retention-1h-idle` \| `native-policy` \| `no-actor` \| `finished` \| `running-children` \| `awaiting-reply` \| `none` | yes | the rule that decided (above) |
+| `reason` | `quota-wait` \| `retention-1h-idle` \| `retention-1h-streaming` \| `native-policy` \| `no-actor` \| `finished` \| `running-children` \| `awaiting-reply` \| `none` | yes | the rule that decided (above) |
 | `warmCost`, `missCost`, `continuation` | number | when pi sent them | pi's estimates: a warm's cost, a miss's cost, the probability that a request arrives in time (`continuationProbability`: 0.15 idle, 1 streaming) |
 
 Another extension's handler after cache-lifecycle's may override its answer (pi takes the last); only a following `warming`
@@ -689,7 +691,9 @@ and flags (the v2 engine never counts them in its blocks). A row without
 
 A v4 boundary: 0.7.0 changes the idle warming of the `mainCacheTtl = 1h` arms (both `warmPolicy` levels): an idle session
 whose requests carry the 1 h lifetime gets no idle pings any more (`retention-1h-idle`, *Warming decision lines*). The design
-id `b4d458675108` stays (it hashes levers and levels only), so the two periods are one design: analyse them separately. The
+id `b4d458675108` stays (it hashes levers and levels only), so the two periods are one design: analyse them separately.
+(0.14.0 moves the same rule to streaming 1 h sessions, `retention-1h-streaming`: the streaming pings of a `childCacheTtl = 1h`
+child or a 1 h main stop. Its first `retention-1h-streaming` line marks that day the same way.) The
 boundary is the day 0.7.0 first ran here, not its tag date (`2026-12-07`, the earliest possible day): the first
 `warming-decision` line of your meter (only 0.7.0 or later writes them),
 `jq -R -r 'fromjson? | select(.kind=="warming-decision") | .ts[0:10]' ~/.pi/agent/meter/*.jsonl | sort | head -1` = D. Analyse
@@ -908,7 +912,7 @@ warming-decision lines in the period).` (no cache-lifecycle, or before 0.7.0): n
   questions after which the session came back before pi would ask again.
 - Rows by `role`, `state`, `phase`, `retention` and ping (1 to 5, then `6+`), with the counts of `warm`, `stop` and `defer`.
   Turns after the period's end are not read: returned is undercounted at the period's end.
-- **Resume after 1 h idle stops** (the second table): for each decision with `reason` `retention-1h-idle` and `action` `stop`, the
+- **Resume after 1 h idle stops** (the second table; idle stops only, the `retention-1h-streaming` stops of 0.14.0 are not in it): for each decision with `reason` `retention-1h-idle` and `action` `stop`, the
   gap from *s*'s last send at or before the stop to its next send after it, in bands `≤60` (within the 1 h lifetime), `60–90`,
   `>90` min, `none` (no later turn in the period), `?` (no earlier turn in the period); rows by `role` and `state` with the stops and
   their share of the stops with a known gap or no resume (`?` left out, its share `–`). The trade-off of the 1 h rule: before it, a
@@ -1381,7 +1385,7 @@ every report section has data.
 - A decision's `retention` `1h` is the ttl cache-lifecycle sent, not the one the provider honoured: a provider that takes
   Anthropic-format `cache_control` but ignores a 1 h ttl (pi: `compat.cacheControlFormat: "anthropic"` without
   `supportsLongCacheRetention`, e.g. set in `models.json`) is still counted `1h`, and an idle main of a `mainCacheTtl: 1h`
-  setup on it gets `retention-1h-idle` stops while its cache lives 5 minutes (rare; its `warming` lines then stop, its
+  setup on it gets `retention-1h-idle` and `retention-1h-streaming` stops while its cache lives 5 minutes (rare; its `warming` lines then stop, its
   next request after the 5 minutes misses).
 - A wait for a quota reset shows only where the quota waiter ran: without it (or before it) a wait is seen only as the
   `429` error lines before it and the gap after, and the Budget says *Quota waits: not observable*.

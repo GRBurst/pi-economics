@@ -287,13 +287,15 @@ pi times its warming pings by its own cache tier (5 min unless `PI_CACHE_RETENTI
 `mainCacheTtl = 1h` only rewrites the lifetime in the request. So a 1 h main that waits used to get a ping every
 4.5 min until pi's 30-minute idle limit. Since 0.7.0 cache-lifecycle answers an idle session whose requests carry
 the 1 h lifetime (on the provider it uses now) with `stop`, under both `warmPolicy` levels: what pi's own 1 h
-tier does when idle (its first ping would come after 54 min, past the idle limit). A streaming session (a long
-tool call) keeps the 5-minute cadence, and the quota waiter's rule still comes first. cache-lifecycle has no
+tier does when idle (its first ping would come after 54 min, past the idle limit). Since 0.14.0 a streaming 1 h session
+(a long tool call, a wait for a reply) gets `stop` too: its 1 h write covers any wait under 60 minutes and pi's
+60-minute streaming age cap ends its pings anyway. A 5-minute session keeps the 4.5-minute cadence, streaming or idle, and
+the quota waiter's rule still comes first. cache-lifecycle has no
 warming cap of its own any more: pi's limits (30 min idle, 60 min streaming) always bound first.
 
-The same holds for a child under `childCacheTtl = 1h`: an idle child (even one awaiting a reply) gets no ping, a
-streaming child (a long tool call) keeps the 5-minute cadence. The meter's `warming-decision` lines of a 1 h child carry
-`role: "child"`, `retention: "1h"`, `reason: "retention-1h-idle"`.
+The same holds for a child under `childCacheTtl = 1h`: an idle child (even one awaiting a reply) and a streaming child
+(a long tool call; in 0.13.0 it still got pings) get no ping. The meter's `warming-decision` lines of a 1 h child carry
+`role: "child"`, `retention: "1h"`, `reason: "retention-1h-idle"` (idle) or `"retention-1h-streaming"`.
 
 Every warming question pi asks writes one meter line (`kind: "warming-decision"`: role, state, phase, retention,
 prompt size, ping number, pi's answer and cache-lifecycle's, the reason; no request). The *Cache* section's

@@ -277,7 +277,7 @@ last request, as any 2xx response does; negligible for local placements, which h
 | `settings` | `{}` | written to `<agentDir>/cache-lifecycle/settings.json` when non-empty (`warmPolicy`, `mainCacheTtl`, `childCacheTtl`, `maskOnCold`, `protectedTailTokens`, `identityShim`; each has a default in the package) |
 
 `childCacheTtl = "1h"` (default `"5m"`) gives every child session the 1 h cache lifetime, as `mainCacheTtl` does for
-the main; an idle 1 h session gets no warming ping (a streaming child, in a long tool call, still gets pings).
+the main; a 1 h session gets no warming ping, idle or streaming (a long tool call; before 0.14.0 a streaming one still did).
 Subscription billing only: on API-key billing a 1 h write costs 2x the input price, 1.6x a 5 min write; on Max a 1 h
 write measured about the same quota as a 5 min write (2026-12-08). `"5m"` leaves pi's request as it is, so
 `PI_CACHE_RETENTION=long` still yields 1 h. It is a setting, not an experiment lever: with it on, the children of both
