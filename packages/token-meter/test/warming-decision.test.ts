@@ -100,3 +100,9 @@ test("decision lines: an invalid payload writes no line and does not throw (R9)"
   f.pi.events.emit(WARMING_DECISION, payload);
   assert.equal(lines().length, 1, "pi-economics: a valid payload after invalid ones still writes its line");
 });
+
+test("toDecisionLine: a 1 h streaming stop (D135) is a line of reason retention-1h-streaming; the reason list holds both 1 h reasons", () => {
+  const line = toDecisionLine({ ...payload, phase: "streaming", reason: "retention-1h-streaming" }, {}, T);
+  assert.equal(line?.reason, "retention-1h-streaming", "pi-economics: the new reason is valid");
+  assert.ok(REASONS.includes("retention-1h-idle") && REASONS.includes("retention-1h-streaming"), "pi-economics: both 1 h reasons are listed");
+});

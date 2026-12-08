@@ -152,6 +152,7 @@
         "`routerQuality.reviews[].retries`"
         "`routerQuality.e3`"
         "`retention-1h-idle`"
+        "`retention-1h-streaming`"
         "`NON_REQUEST_KINDS`"
         "`b4d458675108` stays"
         firstDecision

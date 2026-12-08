@@ -26,7 +26,12 @@ const table: Array<[string, Partial<WarmInput>, WarmDecision]> = [
   ["native policy beats no actor", { actor: false, policy: "native" }, { action: undefined, reason: "native-policy" }],
   // R3b (CW.T4): an idle session whose requests carry 1h warms as pi's 1 h tier would: not at all
   ["1h idle, children running: stop", { retention: "1h", runningChildren: 2 }, { action: "stop", reason: "retention-1h-idle" }],
-  ["1h streaming, children running: warm", { retention: "1h", phase: "streaming", runningChildren: 2 }, { action: "warm", reason: "running-children" }],
+  // D135: the 1 h write covers any wait of a streaming session too (pi's 60-min age cap ends its pings): stop in every phase
+  ["1h streaming, children running: stop", { retention: "1h", phase: "streaming", runningChildren: 2 }, { action: "stop", reason: "retention-1h-streaming" }],
+  ["1h streaming child awaiting a reply: stop", { retention: "1h", phase: "streaming", role: "child", awaitingReply: true }, { action: "stop", reason: "retention-1h-streaming" }],
+  ["1h streaming, native policy: stop", { retention: "1h", phase: "streaming", policy: "native" }, { action: "stop", reason: "retention-1h-streaming" }],
+  ["1h streaming, quota wait first: defer", { retention: "1h", phase: "streaming", quotaWait: true }, { action: undefined, reason: "quota-wait" }],
+  ["5m streaming, children running: still warm", { phase: "streaming", runningChildren: 2 }, { action: "warm", reason: "running-children" }],
 ];
 
 for (const [label, over, want] of table) test(`decideWarm: ${label}`, () => assert.deepEqual(decideWarm({ ...base, ...over }), want));
@@ -50,7 +55,7 @@ const states: Array<[string, Partial<WarmInput>, WarmState]> = [
 ];
 for (const [label, over, want] of states) test(`stateOf: ${label}`, () => assert.equal(stateOf({ ...base, ...over }), want, `pi-economics: state ${want}`));
 
-// CW.T4 (R3b, R4): the grid G of 2^9 inputs: policy x actor x quotaWait x role x running x awaiting x finished x retention x phase.
+// CW.T4 (R3b, R4; D135 amends P2): the grid G of 2^9 inputs: policy x actor x quotaWait x role x running x awaiting x finished x retention x phase.
 const G: WarmInput[] = [];
 for (const policy of ["native", "orchestrator-aware"] as const)
   for (const actor of [false, true])
@@ -63,15 +68,10 @@ for (const policy of ["native", "orchestrator-aware"] as const)
                 for (const phase of ["idle", "streaming"] as const) G.push({ policy, actor, quotaWait, role, runningChildren, awaitingReply, finished, retention, phase });
 const show = (w: WarmInput) => JSON.stringify(w);
 
-test("1h idle stops (property P1): an idle session whose requests carry 1h stops, for every role, state and policy, unless quota-wait waits", () => {
+test("1h stops (property P2, D135): a session whose requests carry 1h stops in every phase, for every role, state and policy, unless quota-wait waits; the reason follows the phase", () => {
   assert.equal(G.length, 512);
-  for (const w of G.filter((w) => w.retention === "1h" && w.phase === "idle" && !w.quotaWait))
-    assert.deepEqual(decideWarm(w), { action: "stop", reason: "retention-1h-idle" }, `pi-economics: P1 ${show(w)}`);
-});
-
-test("streaming ignores retention (property P2): while a turn runs, 1h decides as 5m", () => {
-  for (const w of G.filter((w) => w.phase === "streaming"))
-    assert.deepEqual(decideWarm({ ...w, retention: "1h" }), decideWarm({ ...w, retention: "5m" }), `pi-economics: P2 ${show(w)}`);
+  for (const w of G.filter((w) => w.retention === "1h" && !w.quotaWait))
+    assert.deepEqual(decideWarm(w), { action: "stop", reason: w.phase === "idle" ? "retention-1h-idle" : "retention-1h-streaming" }, `pi-economics: P2 ${show(w)}`);
 });
 
 test("5m ignores phase (property P3): a 5m session's action is today's, idle or streaming", () => {

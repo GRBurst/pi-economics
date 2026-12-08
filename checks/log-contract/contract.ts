@@ -182,7 +182,7 @@ await mainSession("contract-main-2", "contract-child-2", 0.25);
 // (a) the install above (no actor API): a decision of an assigned main (the line joins its arm, which --check requires) and of
 // a session without assignment (no-actor). (b) a second install with an actor list and the 1 h lifetime for mains: while
 // streaming a main with a running child warms (running-children); after a request carrying the 1 h lifetime, an idle main
-// stops (retention-1h-idle); a listed child decides too. The other lines (meter kinds, guard events) stay as they were.
+// stops (retention-1h-idle), and a streaming main stops too (retention-1h-streaming, D135); a listed child decides too. The other lines (meter kinds, guard events) stay as they were.
 const otherLines = (): string => {
   const read = (dir: string): any[] => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".jsonl"))
     .flatMap((f) => readFileSync(join(dir, f), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l))) : []);
@@ -212,6 +212,7 @@ const beforeDecisions = otherLines();
   cache2.call("before_provider_request", { type: "before_provider_request", payload }, ctx("contract-warm-main", false));
   tick(5);
   decide(cache2, ctx("contract-warm-main", true));
+  decide(cache2, ctx("contract-warm-main", false));
   decide(cache2, ctx("contract-warm-child", false));
 }
 const afterDecisions = otherLines();
@@ -615,8 +616,8 @@ if (!logs.outcomes.some((l) => l.event === "refuse" && l.sessionId === E0BR && l
 // CW: warming-decision lines (cache_warming_decision)
 for (const k of ["turn", "levers", "compaction", "warming-decision"]) if (!logs.meter.some((l) => l.kind === k)) failures.push(`meter: no kind ${k} line`);
 // CW R9: the warming decisions above, one line each, with the reasons of both installs; the lines before them unchanged
-for (const r of ["running-children", "retention-1h-idle", "no-actor"]) if (!logs.meter.some((l) => l.kind === "warming-decision" && l.reason === r)) failures.push(`meter: no warming-decision line with reason ${r}`);
-if (logs.meter.filter((l) => l.kind === "warming-decision").length !== 5) failures.push(`meter: ${logs.meter.filter((l) => l.kind === "warming-decision").length} warming-decision lines, not 5 (one per decision)`);
+for (const r of ["running-children", "retention-1h-idle", "retention-1h-streaming", "no-actor"]) if (!logs.meter.some((l) => l.kind === "warming-decision" && l.reason === r)) failures.push(`meter: no warming-decision line with reason ${r}`);
+if (logs.meter.filter((l) => l.kind === "warming-decision").length !== 6) failures.push(`meter: ${logs.meter.filter((l) => l.kind === "warming-decision").length} warming-decision lines, not 6 (one per decision)`);
 if (afterDecisions !== beforeDecisions) failures.push(`warming decisions changed other lines: ${beforeDecisions} → ${afterDecisions}`);
 if (!logs.meter.some((l) => typeof l.systemHash === "string")) failures.push("meter: no turn line with a systemHash");
 for (const e of ["correction", "rating", "peek-after-mask"]) if (!logs.guards.some((l) => l.event === e)) failures.push(`guards: no ${e} event`);
