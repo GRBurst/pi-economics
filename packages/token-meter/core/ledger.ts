@@ -8,8 +8,8 @@
 
 import { apiUsd, cacheWrite1hOf, isClaude, weightedTokens } from "./analyse/units.ts";
 import { weightsOf } from "./analyse/prices.ts";
+import { ttlMsOf } from "./analyse/cache.ts";
 
-const MIN = 60_000;
 const FOLD_SHRINK = 0.8; // same rule as arms.ts: a turn whose prompt fell below this share of the previous turn's is a fold
 
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -58,7 +58,7 @@ export type FoldEntry = {
 };
 
 export type LedgerOpts = {
-  /** arm id → factor values; `mainCacheTtl: "1h"` gives a main session the 60 min TTL, else 5 min. */
+  /** arm id → factor values; only for `ttlMsOf`: `mainCacheTtl: "1h"` gives a main session's requests the 60 min TTL even when they wrote no 1 h. */
   flags?: Record<string, Record<string, string>>;
 };
 
@@ -72,9 +72,9 @@ export function value(R: number, K: number, n: number, p: Pick<Price, "r" | "w">
 /**
  * Every fold of the Claude sessions in `lines`. Detection as in arms.ts: a non-warming request whose prompt (input + cacheRead +
  * cacheWrite) is below 80 % of the previous non-warming request's. K = its cacheWrite minus the session's typical write (median of
- * the cacheWrite of its non-first, non-fold, non-cold turns; 0 if it has none), floored at 0. A fold after a cold gap (≥ TTL since
- * the previous request, warming included) has K = 0. n = requests (warming included: they read the prompt too) after the fold
- * until the first gap ≥ TTL or the end of the session. Folds of models without a price are left out.
+ * the cacheWrite of its non-first, non-fold, non-cold turns; 0 if it has none), floored at 0. A fold after a cold gap (≥ the TTL in force after
+ * the previous request, warming included: `ttlMsOf`, 60 min after a request that wrote 1 h, else 5; a read-only request counts 5 min) has K = 0. n = requests (warming included: they read the prompt too) after the fold
+ * until the first such cold gap or the end of the session. Folds of models without a price are left out.
  */
 export function foldLedger(all: any[], opt: LedgerOpts = {}): FoldEntry[] {
   // a compaction line (M3b: pi's own summary request) is no part of the session's cached branch: no turn, no reader of its prompt
@@ -85,8 +85,8 @@ export function foldLedger(all: any[], opt: LedgerOpts = {}): FoldEntry[] {
   const out: FoldEntry[] = [];
   for (const [sessionId, reqs] of sessions) {
     const arm = typeof reqs[0].arm === "string" ? reqs[0].arm : "";
-    const ttl = (reqs[0].parentSessionId === undefined && opt.flags?.[arm]?.mainCacheTtl === "1h" ? 60 : 5) * MIN;
-    const cold = (i: number): boolean => i > 0 && t(reqs[i]) - t(reqs[i - 1]) >= ttl;
+    const ttlAfter = ttlMsOf(opt.flags ?? {});
+    const cold = (i: number): boolean => i > 0 && t(reqs[i]) - t(reqs[i - 1]) >= ttlAfter(reqs[i - 1]);
     const turns = reqs.map((l, i) => i).filter((i) => reqs[i].kind === "turn"); // agent turns only: no warm, no extension's request
     const folds = turns.filter((i, j) => j > 0 && prompt(reqs[i]) < FOLD_SHRINK * prompt(reqs[turns[j - 1]]));
     const prevTurn = new Map(turns.slice(1).map((i, j) => [i, turns[j]])); // turn → the turn before it

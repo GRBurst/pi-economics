@@ -52,6 +52,20 @@ test("B13: a fold in a 1h arm rewrites at 2.0·P: rewrite = K·(2.0·P − r); t
   approx(foldLedger(withFold(50_000, 3_000, 10))[0].rewrite, 2_000 * (W_ - R_));
 });
 
+// A child has no arm flag: its TTL is what its own requests wrote (`cacheWrite1h` > 0: 1 h, else 5 minutes), also in the fold ledger.
+test("P3: a child's fold counts requests until the first gap >= the TTL its previous request wrote (1 h: 60 min, 5m: 5 min)", () => {
+  for (const long of [false, true]) {
+    for (const gap of [4, 10, 59, 61]) {
+      const base = withFold(50_000, 3_000, 2, 1, "s", long ? 2.0 : 1.25).map((l) => ({ ...l, parentSessionId: "p", ...(long ? { cacheWrite1h: l.cacheWrite } : {}) }));
+      const last = base[base.length - 1];
+      const tail = { ...last, ts: new Date(Date.parse(last.ts) + gap * MIN).toISOString() };
+      const [f] = foldLedger([...base, tail]);
+      const ttl = long ? 60 : 5;
+      assert.equal(f.n, 2 + (gap >= ttl ? 0 : 1), `${long ? "1 h" : "5m"} child, gap ${gap} min`);
+    }
+  }
+});
+
 test("a shallow fold in a warm cache pays off: net = n·R·r − K·(w − r)", () => {
   const [f, ...rest] = foldLedger(withFold(50_000, 3_000, 10));
   assert.equal(rest.length, 0);

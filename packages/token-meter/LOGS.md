@@ -821,8 +821,9 @@ table is; this is what a reader of the raw files needs to reproduce them).
     = median `cacheWrite` of the session's non-first turns that are neither folds nor after a cold
     gap (0 without such turns); **K = 0** when the fold request itself follows a cold gap (the
     cache had to be rewritten anyway: "cold fold, no extra cost");
-  - **cold gap** = ≥ 5 min since the session's previous request (warming included), ≥ 60 min for a
-    main session whose arm has `mainCacheTtl` = `1h`;
+  - **cold gap** = ≥ the TTL in force after the session's previous request (warming included): 60 min after a
+    request with `cacheWrite1h` > 0 (a child with `childCacheTtl` = `1h` too) or a main session's in a
+    `mainCacheTtl` = `1h` arm, else 5 min (a read-only request counts 5 min);
   - **n** = requests (warming included, they read the prompt too) after the fold until the session
     ends or the next cold gap;
   - **r, w** = the model's cache read and write price per token, derived from the lines: input price
@@ -887,7 +888,7 @@ request is no row of its own (it only refreshes the prefix).
   rows charged the whole cost of the next three requests, with no baseline (about 1.6–2× too much on the author's log).
 - **$** at the line's input price *p* (`costUsd` ÷ its tokens weighted by the model's ratios: read 0.1 (0.05 for Opus 5.5 and Sonnet 5.5), 5-minute write 1.25, 1 h write 2.0, output 5): a miss costs
   its tokens × (write − read) × *p*, new context its tokens × write × *p*. A 1 h write is a line's `cacheWrite1h` tokens (meter v2), or for a
-  v1 line all of `cacheWrite` when the line is a Claude main session's (an Anthropic model or provider) in a `mainCacheTtl` 1h arm (an approximation: children and 5m arms write 5
+  v1 line all of `cacheWrite` when the line is a Claude main session's (an Anthropic model or provider) in a `mainCacheTtl` 1h arm (an approximation: children, unless `childCacheTtl` = `1h` (v2 lines carry `cacheWrite1h`), and 5m arms write 5
   minutes).
 - **1 h writes in `costUsd`.** pi 1.4 already charges 1 h cache writes at 2.0 × input in `costUsd`; the analyser's totals are the logged
   cost. Only the split of a cost by token component and the fold ledger's prices weigh 1 h writes 2.0 (they weighed every write 1.25).
