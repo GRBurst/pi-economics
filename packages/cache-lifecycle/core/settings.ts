@@ -5,8 +5,10 @@ import { readFileSync } from "node:fs";
 export type Settings = {
   /** native: pi's rule, except an idle session whose requests carry the 1 h lifetime (pi's 1 h schedule: no idle pings); orchestrator-aware: that too, and keep a main with running children and a child awaiting a reply warm. */
   warmPolicy: "native" | "orchestrator-aware";
-  /** Cache TTL requested for the main session (children always use the default 5m). */
+  /** Cache TTL requested for the main session (children: childCacheTtl). */
   mainCacheTtl: "5m" | "1h";
+  /** Cache TTL requested for child sessions. "5m" leaves pi's request as is (PI_CACHE_RETENTION=long still yields 1 h). "1h" pays off on subscription billing only. */
+  childCacheTtl: "5m" | "1h";
   /** What the first request after cache expiry elides outside the protected tail. */
   maskOnCold: "off" | "tools" | "tools+thinking";
   /** Newest tokens of the transcript that are never elided. */
@@ -16,12 +18,13 @@ export type Settings = {
 };
 
 export function defaults(): Settings {
-  return { warmPolicy: "orchestrator-aware", mainCacheTtl: "5m", maskOnCold: "off", protectedTailTokens: 20000, identityShim: true };
+  return { warmPolicy: "orchestrator-aware", mainCacheTtl: "5m", childCacheTtl: "5m", maskOnCold: "off", protectedTailTokens: 20000, identityShim: true };
 }
 
 const allowed: Record<string, readonly string[]> = {
   warmPolicy: ["native", "orchestrator-aware"],
   mainCacheTtl: ["5m", "1h"],
+  childCacheTtl: ["5m", "1h"],
   maskOnCold: ["off", "tools", "tools+thinking"],
 };
 

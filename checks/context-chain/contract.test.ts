@@ -65,7 +65,7 @@ const MESSAGES: Array<[string, Msg]> = [
 ];
 /** The fold the session made after u2: its roots then, a1 and r1 (one tool unit) wrapped. */
 const FOLDED = snapshot(wrapRootRanges(MESSAGES.slice(0, 6).map(([id]) => messageItem(id)), [{ first: 1, last: 2, id: "fold-1", summary: "read c1" }]));
-const SETTINGS = { warmPolicy: "native", mainCacheTtl: "5m", maskOnCold: "tools+thinking", protectedTailTokens: 500, identityShim: true } as const;
+const SETTINGS = { warmPolicy: "native", mainCacheTtl: "5m", childCacheTtl: "5m", maskOnCold: "tools+thinking", protectedTailTokens: 500, identityShim: true } as const;
 
 /** One session in a fake pi; `carried`: entries the branch holds before the new prompt (a resumed session's). */
 function host(order: string[], carried: Entry[] = []) {
