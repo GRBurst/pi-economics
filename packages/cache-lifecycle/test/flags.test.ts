@@ -65,6 +65,15 @@ test("mainCacheTtl 1h from the channel → main gets ttl 1h; a child (listed by 
   assert.equal(c.call("before_provider_request", req(), fakeCtx("c2")), undefined);
 });
 
+test("childCacheTtl 1h: a child known only through its Assigned (not in the actor list) gets ttl 1h, the main stays untouched", () => {
+  const c = setup({ childCacheTtl: "1h" });
+  engine(c, {}, { parentSessionId: "main" });
+  assert.equal(ttlOf(c.call("before_provider_request", req(), fakeCtx("c2"))), "1h");
+  const m = setup({ childCacheTtl: "1h" });
+  engine(m, {});
+  assert.equal(m.call("before_provider_request", req(), fakeCtx("main")), undefined);
+});
+
 test("maskOnCold from the channel: on → tools+thinking when the own setting is off, the own level otherwise; off → no masking", () => {
   const run = (own: "off" | "tools", flag: string) => {
     const f = setup({ maskOnCold: own });
