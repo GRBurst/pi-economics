@@ -38,6 +38,8 @@ export function decideWarm(w: WarmInput): WarmDecision {
   // pi stops: an idle 1 h session gets exactly that outcome, for every role, state and policy.
   // D135: a streaming 1 h session stops too: its 1 h write covers any wait shorter than 60 min, and pi's 60-min streaming
   // age cap ends its pings anyway (children run as 1 h sessions under childCacheTtl, and all their decisions stream).
+  // A decision whose phase is unknown counts as streaming (decision.ts phaseOf), so a truly idle stop may carry
+  // retention-1h-streaming: the action is the same.
   if (w.retention === "1h") return d("stop", w.phase === "idle" ? "retention-1h-idle" : "retention-1h-streaming");
   if (w.policy === "native") return d(undefined, "native-policy");
   // spec D5: without the patched actor only the warming of sessions that wait on children is off.

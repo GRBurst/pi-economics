@@ -68,10 +68,10 @@ for (const policy of ["native", "orchestrator-aware"] as const)
                 for (const phase of ["idle", "streaming"] as const) G.push({ policy, actor, quotaWait, role, runningChildren, awaitingReply, finished, retention, phase });
 const show = (w: WarmInput) => JSON.stringify(w);
 
-test("1h stops (property P2, D135): a session whose requests carry 1h stops in every phase, for every role, state and policy, unless quota-wait waits; the reason follows the phase", () => {
+test("1h stops (property P1/P2 merged, D135): a session whose requests carry 1h stops in every phase, for every role, state and policy, unless quota-wait waits; the reason follows the phase", () => {
   assert.equal(G.length, 512);
   for (const w of G.filter((w) => w.retention === "1h" && !w.quotaWait))
-    assert.deepEqual(decideWarm(w), { action: "stop", reason: w.phase === "idle" ? "retention-1h-idle" : "retention-1h-streaming" }, `pi-economics: P2 ${show(w)}`);
+    assert.deepEqual(decideWarm(w), { action: "stop", reason: w.phase === "idle" ? "retention-1h-idle" : "retention-1h-streaming" }, `pi-economics: P1/P2 ${show(w)}`);
 });
 
 test("5m ignores phase (property P3): a 5m session's action is today's, idle or streaming", () => {

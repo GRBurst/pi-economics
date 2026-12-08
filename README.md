@@ -99,7 +99,9 @@ it). The components see the actor when `programs.piEconomics.extensions` has an 
 Nothing to change. cache-lifecycle now also stops warming a session with the 1 h cache lifetime while it streams (a long tool
 call, a wait for a reply), as it already did when idle: the 1 h write covers any wait under 60 minutes, and pi's 60-minute
 streaming age cap ended those pings anyway. With `childCacheTtl = "1h"` the 4.5-minute pings of children stop; 5-minute
-sessions are unchanged. The meter's `warming-decision` lines carry the new reason `retention-1h-streaming`; the idle one
+sessions are unchanged. The price: a streaming wait of 60 to about 118 minutes now misses once (a 1 h rewrite), where the
+pings would have kept the cache. `mainCacheTtl` is an experiment factor: the 1 h arms of a v4 experiment change again with the
+same design id, so analyse the periods before and after the first `retention-1h-streaming` line (or the 0.14.0 deploy) apart. The meter's `warming-decision` lines carry the new reason `retention-1h-streaming`; the idle one
 (`retention-1h-idle`) and the *Resume after 1 h idle stops* table of `pi-analyse` are as before.
 
 ## Upgrading to 0.13.0

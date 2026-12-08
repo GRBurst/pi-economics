@@ -257,12 +257,17 @@ with running children, and a child awaiting a reply, stay warm). Main
 sessions and children load it.
 
 Its warming rule, the first that holds: while the quota waiter waits on the
-session's provider, pi decides; an idle session whose requests carry the 1 h
-lifetime on the provider it uses now stops, as pi's own 1 h schedule would
-(its first ping after 54 min is past pi's 30-minute idle limit), under both
-`warmPolicy` levels; `native` leaves the rest to pi; without the actor pi
-decides; a finished child stops; a main with running children and a child
-awaiting a reply stay warm; else pi decides. There is no warming cap of its
+session's provider, pi decides; a session whose requests carry the 1 h
+lifetime on the provider it uses now stops, idle or streaming (since 0.14.0;
+idle: as pi's own 1 h schedule would, its first ping after 54 min being past
+pi's 30-minute idle limit; streaming: the 1 h write covers any wait under 60
+minutes), under both `warmPolicy` levels, for every role and state, with the
+reason `retention-1h-idle` or `retention-1h-streaming`; `native` leaves the
+rest to pi; without the actor pi decides; a finished child stops; a main with
+running children and a child awaiting a reply, both with the 5 min lifetime,
+stay warm; else pi decides. The price: a streaming wait of 60 to about 118
+minutes now misses once (a 1 h rewrite), where the pings would have kept the
+cache. There is no warming cap of its
 own: pi's limits bind first. Every decision is published on the session's bus
 `pi-economics:warming-decision:v1` (role, state, phase, retention, prompt
 size, ping number, pi's answer and its own, the reason), and token-meter

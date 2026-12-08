@@ -113,7 +113,7 @@ Code defaults (a settings file only overrides; unknown keys are ignored):
 - **task-router** — not this repository's: its code defaults, the legacy-key map
   and the routing limits are in pi-task-router's `docs/task-router.md`.
 - **cache-lifecycle** — `warmPolicy: "orchestrator-aware"` (vs `native`: pi's rule, except
-  that an idle session whose requests carry the 1 h lifetime gets no idle pings under both levels, *Warming decisions*),
+  that a session whose requests carry the 1 h lifetime gets no pings, idle or streaming, under both levels, *Warming decisions*),
   `mainCacheTtl: "5m"` (vs `"1h"`), `maskOnCold: "off"` (vs `"tools"`,
   `"tools+thinking"`), `protectedTailTokens: 20000`, `identityShim: true`.
 - **experiments** — `mode: "explore"`; `minExplore: 0.1`; the strata (below);
@@ -151,8 +151,8 @@ repaired. The first level of a factor is its baseline. A factor's `lever` is an 
 data-only kind (below); the design id is the content hash of the levers, levels and generators, so
 a changed design is a new design and analyses never pool two. A level whose effect changes keeps its
 id: from 0.7.0 the `mainCacheTtl = 1h` arms of v4 (`b4d458675108`, both `warmPolicy` levels) send no
-idle pings (*Warming decisions*); analyse the periods before and after the day it first ran apart
-(`--until`, `--since`).
+idle pings (*Warming decisions*), and from 0.14.0 no streaming pings either; analyse the periods before and after the day each
+first ran apart (`--until`, `--since`; for 0.14.0 split at the first `retention-1h-streaming` line or, exact, at the 0.14.0 deploy).
 
 **Objective** per stratum, per active hour: `apiUsd` (cloud classes, children and warming
 included), `localCost` (request hours × rate; cloud children are a secondary column), `wallMs`,
@@ -289,7 +289,8 @@ pi times its warming pings by its own cache tier (5 min unless `PI_CACHE_RETENTI
 the 1 h lifetime (on the provider it uses now) with `stop`, under both `warmPolicy` levels: what pi's own 1 h
 tier does when idle (its first ping would come after 54 min, past the idle limit). Since 0.14.0 a streaming 1 h session
 (a long tool call, a wait for a reply) gets `stop` too: its 1 h write covers any wait under 60 minutes and pi's
-60-minute streaming age cap ends its pings anyway. A 5-minute session keeps the 4.5-minute cadence, streaming or idle, and
+60-minute streaming age cap ends its pings anyway. The price: a streaming wait of 60 to about 118 minutes now misses once
+(a 1 h rewrite), where the pings would have kept the cache. A 5-minute session keeps the 4.5-minute cadence, streaming or idle, and
 the quota waiter's rule still comes first. cache-lifecycle has no
 warming cap of its own any more: pi's limits (30 min idle, 60 min streaming) always bound first.
 

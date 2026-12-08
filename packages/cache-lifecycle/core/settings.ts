@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 
 export type Settings = {
-  /** native: pi's rule, except an idle session whose requests carry the 1 h lifetime (pi's 1 h schedule: no idle pings); orchestrator-aware: that too, and keep a main with running children and a child awaiting a reply warm. */
+  /** native: pi's rule, except a session whose requests carry the 1 h lifetime, idle or streaming (no pings); orchestrator-aware: that too, and keep a main with running children and a child awaiting a reply warm. */
   warmPolicy: "native" | "orchestrator-aware";
   /** Cache TTL requested for the main session (children: childCacheTtl). */
   mainCacheTtl: "5m" | "1h";

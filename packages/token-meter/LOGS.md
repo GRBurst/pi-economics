@@ -394,7 +394,8 @@ cache-lifecycle's rule, the first that holds: a quota wait of the session's prov
 whose requests carry the 1 h lifetime on the provider it uses now ⇒ `stop` (`retention-1h-idle`: pi's own 1 h schedule would
 ping after 54 min, past its 30-minute idle limit, so it sends no idle ping), a streaming one ⇒ `stop` too
 (`retention-1h-streaming`, since 0.14.0: the 1 h write covers any wait under 60 minutes, and pi's 60-minute streaming age cap
-ends its pings anyway), both under both `warmPolicy` levels and for every role and state; `warmPolicy`
+ends its pings anyway; the price: a streaming wait of 60 to about 118 minutes now misses once, a 1 h rewrite, where the pings
+would have kept the cache), both under both `warmPolicy` levels and for every role and state; `warmPolicy`
 `native` ⇒ `defer` (`native-policy`); no actor ⇒ `defer` (`no-actor`); a finished child ⇒ `stop` (`finished`); a main with
 running children ⇒ `warm` (`running-children`); a child awaiting a reply ⇒ `warm` (`awaiting-reply`); else `defer` (`none`).
 `defer` returns nothing: pi's own answer (`piAction`) stands. A streaming session (a long tool call) with the 5-minute
@@ -693,7 +694,9 @@ A v4 boundary: 0.7.0 changes the idle warming of the `mainCacheTtl = 1h` arms (b
 whose requests carry the 1 h lifetime gets no idle pings any more (`retention-1h-idle`, *Warming decision lines*). The design
 id `b4d458675108` stays (it hashes levers and levels only), so the two periods are one design: analyse them separately.
 (0.14.0 moves the same rule to streaming 1 h sessions, `retention-1h-streaming`: the streaming pings of a `childCacheTtl = 1h`
-child or a 1 h main stop. Its first `retention-1h-streaming` line marks that day the same way.) The
+child or a 1 h main stop. The first `retention-1h-streaming` line can come later than the switch: only a streaming 1 h decision
+writes one, and a session must stream about 4.5 minutes for that; the switch lies between the last streaming 1 h line with another
+reason and that line, and the 0.14.0 deploy date is exact. The `mainCacheTtl = 1h` arms of v4 change again, so split there too.) The
 boundary is the day 0.7.0 first ran here, not its tag date (`2026-12-07`, the earliest possible day): the first
 `warming-decision` line of your meter (only 0.7.0 or later writes them),
 `jq -R -r 'fromjson? | select(.kind=="warming-decision") | .ts[0:10]' ~/.pi/agent/meter/*.jsonl | sort | head -1` = D. Analyse
