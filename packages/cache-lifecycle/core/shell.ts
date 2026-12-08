@@ -85,7 +85,7 @@ export function install(pi: PiLike, deps: Deps) {
   // and it is not a child. Excluded here and in the warming decision below.
   // An in-process child's own runtime knows it from its Assigned before the actor attaches it (redesign M5b.2).
   const isChild = (sid: string) => (api()?.list().some((a) => a.name !== "main" && a.sessionId === sid) ?? false) || assigned(sid)?.parentSessionId !== undefined;
-  const ttlFor = (sid: string) => (!isChild(sid) && flag("mainCacheTtl", sid) === "1h" ? "1h" : "5m");
+  const ttlFor = (sid: string) => ((isChild(sid) ? settings.childCacheTtl : flag("mainCacheTtl", sid)) === "1h" ? "1h" : "5m");
   const lastRequest = new Map<string, number>();
   const masks = new Map<string, MaskSet>();
 

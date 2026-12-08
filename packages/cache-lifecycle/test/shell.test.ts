@@ -111,7 +111,7 @@ test("system messages pass as the same objects: the leading one stays at index 0
   assert.equal(out.length, m.length);
 });
 
-// --- 1 h TTL for the main session ---
+// --- 1 h TTL (main: mainCacheTtl, children: childCacheTtl) ---
 const req = () => ({ payload: { system: [{ type: "text", text: "s", cache_control: { type: "ephemeral" } }], messages: [] } });
 const ttlOf = (res: any) => res?.system[0].cache_control.ttl;
 const withApi = (sessionIds: string[]) => ({ list: () => sessionIds.map((sessionId) => ({ sessionId })) });
@@ -130,6 +130,17 @@ test("mainCacheTtl 1h: the main session's requests get ttl 1h", () => {
 test("a child session (id listed by the subagents API) keeps the default TTL", () => {
   const { f } = setupTtl({ mainCacheTtl: "1h" }, withApi(["child-1"]));
   assert.equal(f.call("before_provider_request", req(), fakeCtx("child-1")), undefined);
+});
+
+test("each role follows its own setting: mainCacheTtl for the main, childCacheTtl for a child", () => {
+  for (const m of ["5m", "1h"] as const) {
+    for (const c of ["5m", "1h"] as const) {
+      const { f } = setupTtl({ mainCacheTtl: m, childCacheTtl: c }, withApi(["child-1"]));
+      const want = (t: string) => (t === "1h" ? "1h" : undefined);
+      assert.equal(ttlOf(f.call("before_provider_request", req(), fakeCtx("main"))), want(m), `main with main=${m} child=${c}`);
+      assert.equal(ttlOf(f.call("before_provider_request", req(), fakeCtx("child-1"))), want(c), `child with main=${m} child=${c}`);
+    }
+  }
 });
 
 test("mainCacheTtl 5m (default): payload untouched", () => {
