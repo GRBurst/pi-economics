@@ -9,7 +9,7 @@ export const TIERS = ["short", "long"] as const;
 export const POLICIES = ["native", "orchestrator-aware"] as const;
 export const PI_ACTIONS = ["warm", "stop"] as const;
 export const ACTIONS = ["warm", "stop", "defer"] as const;
-export const REASONS = ["quota-wait", "retention-1h-idle", "native-policy", "no-actor", "finished", "running-children", "awaiting-reply", "none"] as const;
+export const REASONS = ["quota-wait", "retention-1h-idle", "retention-1h-streaming", "native-policy", "no-actor", "finished", "running-children", "awaiting-reply", "none"] as const;
 
 /** One warming question pi asked and both answers (field meanings: LOGS.md, "Warming decision lines"). */
 export type WarmingDecision = {

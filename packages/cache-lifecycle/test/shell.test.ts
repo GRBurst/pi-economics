@@ -281,8 +281,8 @@ test("idle decision follows the observed retention (R1, R3b)", () => {
   let s = setupRet({ mainCacheTtl: "1h" }, running());
   s.request("main", breakpoint());
   assert.deepEqual(s.decide("main", true), { action: "stop" }, "pi-economics: (i) an idle 1 h main stops");
-  // (ii) the same while streaming with a running child: today's rule
-  assert.deepEqual(s.decide("main", false), { action: "warm" }, "pi-economics: (ii) a streaming 1 h main with a running child warms");
+  // (ii) the same while streaming with a running child: stops too (D135)
+  assert.deepEqual(s.decide("main", false), { action: "stop" }, "pi-economics: (ii) a streaming 1 h main with a running child stops");
   // (iii) a child whose incoming payload already carries 1h (PI_CACHE_RETENTION=long), idle
   s = setupRet({ mainCacheTtl: "1h" }, running());
   s.api.emit({ type: "route", from: "a", to: "main", preview: "?", buffered: false, ts: 1 });

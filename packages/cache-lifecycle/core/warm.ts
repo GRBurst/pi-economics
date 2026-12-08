@@ -5,7 +5,7 @@ export type Role = "main" | "child";
 export type Phase = "idle" | "streaming";
 /** The cache lifetime the session's requests carry (observed, CW R1). */
 export type Retention = "5m" | "1h";
-export type Reason = "quota-wait" | "retention-1h-idle" | "native-policy" | "no-actor" | "finished" | "running-children" | "awaiting-reply" | "none";
+export type Reason = "quota-wait" | "retention-1h-idle" | "retention-1h-streaming" | "native-policy" | "no-actor" | "finished" | "running-children" | "awaiting-reply" | "none";
 
 export type WarmInput = {
   policy: "native" | "orchestrator-aware";
@@ -35,8 +35,10 @@ export function decideWarm(w: WarmInput): WarmDecision {
   // R32: a ping would only meet the exhausted quota.
   if (w.quotaWait) return d(undefined, "quota-wait");
   // R3b: pi times its pings by the 5m tier. With the 1 h tier its first ping (54 min) lies past its 30-min idle limit, so
-  // pi stops: an idle 1 h session gets exactly that outcome, for every role, state and policy. Streaming stays as is.
-  if (w.retention === "1h" && w.phase === "idle") return d("stop", "retention-1h-idle");
+  // pi stops: an idle 1 h session gets exactly that outcome, for every role, state and policy.
+  // D135: a streaming 1 h session stops too: its 1 h write covers any wait shorter than 60 min, and pi's 60-min streaming
+  // age cap ends its pings anyway (children run as 1 h sessions under childCacheTtl, and all their decisions stream).
+  if (w.retention === "1h") return d("stop", w.phase === "idle" ? "retention-1h-idle" : "retention-1h-streaming");
   if (w.policy === "native") return d(undefined, "native-policy");
   // spec D5: without the patched actor only the warming of sessions that wait on children is off.
   if (!w.actor) return d(undefined, "no-actor");
