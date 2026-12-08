@@ -52,6 +52,14 @@ const scenarios: Scenario[] = [
   { name: "awaiting child", opts: () => ({ api: mkApi([MAIN, { name: "a", sessionId: "c1", state: "idle" }]) }), sid: "c1", idle: true, returns: { action: "warm" },
     before: (s, o) => { s.decide("c1"); o.api!.emit({ type: "route", from: "a", to: "main", preview: "?", buffered: false, ts: 1 }); s.messageEnd("c1"); s.events.length = 0; }, // the first decision subscribes
     outcome: { role: "child", state: "awaiting", action: "warm", reason: "awaiting-reply" } },
+  { name: "1h child idle", opts: () => ({ settings: { childCacheTtl: "1h" }, api: mkApi([MAIN, { name: "a", sessionId: "c1", state: "idle" }]) }), sid: "c1", idle: true, returns: { action: "stop" },
+    before: (s, o) => {
+      s.decide("c1"); o.api!.emit({ type: "route", from: "a", to: "main", preview: "?", buffered: false, ts: 1 }); s.messageEnd("c1");
+      const sent = s.request("c1") as { system: Array<{ cache_control: { ttl?: string } }> } | undefined;
+      assert.equal(sent?.system[0].cache_control.ttl, "1h", "pi-economics: the child's request carries the 1 h lifetime");
+      s.events.length = 0;
+    },
+    outcome: { role: "child", state: "awaiting", retention: "1h", action: "stop", reason: "retention-1h-idle" } },
   { name: "1h idle", opts: () => ({ settings: { mainCacheTtl: "1h" }, api: running() }), sid: "main", idle: true, returns: { action: "stop" },
     before: (s) => s.request("main"), outcome: { state: "running-parent", running: 1, retention: "1h", action: "stop", reason: "retention-1h-idle" } },
   { name: "quota wait", opts: () => ({ api: running(), waits: ["anthropic"] }), sid: "main", idle: false, returns: undefined,

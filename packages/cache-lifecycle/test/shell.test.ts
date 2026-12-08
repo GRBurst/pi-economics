@@ -163,6 +163,16 @@ test("cache expiry follows the TTL in force: with 1h, six minutes after a reques
   assert.ok(f.call("context_with_system", { messages: base() }, c));
 });
 
+test("a 1h child is not cold after six minutes (no masks), cold after an hour; a 5m child is cold after six", () => {
+  for (const [c, minutes, masked] of [["1h", 6, false], ["1h", 61, true], ["5m", 6, true]] as const) {
+    const { f, clock } = setupTtl({ childCacheTtl: c, maskOnCold: "tools", protectedTailTokens: 3000 }, withApi(["child-1"]));
+    const cx = fakeCtx("child-1");
+    f.fire("after_provider_response", { status: 200, headers: {} }, cx);
+    clock.now += minutes * MIN;
+    assert.equal(f.call("context_with_system", { messages: base() }, cx) !== undefined, masked, `childCacheTtl=${c}, idle ${minutes} min`);
+  }
+});
+
 // --- warming decision ---
 type Info = { name: string; sessionId: string; state: "running" | "idle" | "paused" };
 const mkApi = (infos: Info[]) => {
