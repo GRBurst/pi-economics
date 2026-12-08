@@ -83,9 +83,9 @@ export function foldLedger(all: any[], opt: LedgerOpts = {}): FoldEntry[] {
   const sessions = new Map<string, any[]>();
   for (const l of lines) if (prompt(l) > 0) { const xs = sessions.get(l.sessionId); if (xs) xs.push(l); else sessions.set(l.sessionId, [l]); }
   const out: FoldEntry[] = [];
+  const ttlAfter = ttlMsOf(opt.flags ?? {});
   for (const [sessionId, reqs] of sessions) {
     const arm = typeof reqs[0].arm === "string" ? reqs[0].arm : "";
-    const ttlAfter = ttlMsOf(opt.flags ?? {});
     const cold = (i: number): boolean => i > 0 && t(reqs[i]) - t(reqs[i - 1]) >= ttlAfter(reqs[i - 1]);
     const turns = reqs.map((l, i) => i).filter((i) => reqs[i].kind === "turn"); // agent turns only: no warm, no extension's request
     const folds = turns.filter((i, j) => j > 0 && prompt(reqs[i]) < FOLD_SHRINK * prompt(reqs[turns[j - 1]]));

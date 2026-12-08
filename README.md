@@ -99,7 +99,7 @@ it). The components see the actor when `programs.piEconomics.extensions` has an 
 Nothing to change. cache-lifecycle's new setting `childCacheTtl` (`"5m"` default, `"1h"`) gives child sessions the 1 h cache
 lifetime; with it an idle child gets no idle warming ping (a streaming child, in a long tool call, still does). Turn it on only
 with subscription billing (on API-key billing a 1 h write costs 2x the input price, 1.6x a 5 min write; on Max a 1 h write measured
-about the same quota as a 5 min write, 2026-12-08), and only with 0.7.0 or later. `"5m"` leaves pi's request as it is, so
+about the same quota as a 5 min write, 2026-12-08). (The idle stop of a 1 h session is the 0.7.0 rule, included.) `"5m"` leaves pi's request as it is, so
 `PI_CACHE_RETENTION=long` still yields 1 h. The meter's fold ledger now takes a 1 h TTL from a request that wrote 1 h (also for
 a main whose 1 h comes from the setting), so a 1 h child's folds are no longer counted cold after 5 minutes.
 

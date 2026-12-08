@@ -137,7 +137,7 @@ test("T5b2.6 mainCacheTtl reads back from the response's cacheWrite1h: confirmed
   assert.equal(ttl.observe!({ sessionId: "s1" }), undefined);
 });
 
-test("T5b2.6 mainCacheTtl is a main session's lever: infeasible in a child (cache-lifecycle writes 5 m there), and its state is omitted there (review F4)", () => {
+test("T5b2.6 mainCacheTtl is a main session's lever: infeasible in a child (its own `childCacheTtl` setting decides there), and its state is omitted there (review F4)", () => {
   const ttl = CACHE_LIFECYCLE.find((l) => l.id === "cache-lifecycle.mainCacheTtl")!;
   const reg = createRegistry(CACHE_LIFECYCLE);
   reg.load("cache-lifecycle");

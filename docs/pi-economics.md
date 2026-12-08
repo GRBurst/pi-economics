@@ -252,7 +252,7 @@ The agent skill `pi-token-economics-analysis`
 The prompt-cache lifecycle (`packages/cache-lifecycle`): on the first request
 after the prompt cache expired it elides stale tool results and thinking
 outside a protected tail; it can request a 1 h cache TTL for the main
-session; and it decides pi's idle cache warming (orchestrator-aware: a main
+session and, separately, for its children; and it decides pi's idle cache warming (orchestrator-aware: a main
 with running children, and a child awaiting a reply, stay warm). Main
 sessions and children load it.
 
@@ -282,6 +282,11 @@ Subscription billing only: on API-key billing a 1 h write costs 2x the input pri
 write measured about the same quota as a 5 min write (2026-12-08). `"5m"` leaves pi's request as it is, so
 `PI_CACHE_RETENTION=long` still yields 1 h. It is a setting, not an experiment lever: with it on, the children of both
 arms of a `mainCacheTtl` experiment run 1 h, and the contrast covers the main only.
+
+`maskOnCold` judges a session cold by the TTL its setting asks for (`mainCacheTtl` for a main, `childCacheTtl` for a child),
+not by what was sent. So a child on a provider that takes no 1 h request (a non-Anthropic model) is judged cold only after
+60 min under `childCacheTtl = "1h"`, though its cache may be shorter; and with `"5m"` plus `PI_CACHE_RETENTION=long` a session
+is judged cold after 5 min against a live 1 h cache, so masking rewrites it. Masking is off by default.
 
 pi asks for a warming decision only while its `settings.json` says
 `cacheWarming` is `"idle"`, and pi's default is `streaming`. The op edits
