@@ -1186,6 +1186,8 @@ inferred for older logs.
   request's cost counts those lines, the author writing no `contact`; E17 is analysed as assigned (intention to treat): a qwen review's
   arm is its stratum's draw, whatever reviewer ran (a `local-unavailable` line keeps `E17=qwen`), and a shadow carries its shadowed
   review's arms. E14c, E14m, E14f, E14b and E15 are session-unit factors and E18 a child-unit one: tabled like the others.
+  E16 limit: a never-ready `opus` plan author writes no line (router lf18: an unavailable author's own review lines show failure, a
+  never-ready author none), so a per-protocol E16 analysis cannot see it; intention to treat by arm is unaffected.
 - **E1** (re-prefill of local requests). A local request *follows another session* when the previous local request of its provider
   in end order (`ts`, one llama slot) has another session id. Cells: period (setting `e1SplitAt`) × `routerVersion` × follows,
   with the uncached input median and p90 (nearest rank), the share above 20k with a Wilson interval, the prompt time median and
