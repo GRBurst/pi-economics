@@ -213,8 +213,10 @@ or `retries` (not observed).
 A hooked child (`spec.requestHooks` of pi-actor-subagents) fires the provider hooks for its summary request too: its response
 is taken at `session_compact`, and the line carries that response's `status` (200 unless it failed) and the quota fields of its
 headers, as a turn line does. No `warming` line is left for it. Without hooks the status is 200 and there are no quota fields.
-Known gap: a branch summary has no `session_compact`, so a hooked child's branch summary can leave its response for a later
-flush (a `warming` line with provider `unknown`). An entry without usage gets no line. With infinite-context loaded pi never
+A branch summary (`/tree` with a summary) has no `session_compact`: pi fires `session_before_tree` before it and `session_tree` after
+it. A hooked child's branch-summary response is discarded at `session_tree` (no line: there is no branch-summary line kind, and its usage
+sits on the branch-summary entry, which the meter does not read), so it never flushes as a phantom `warming` line. A warm parked
+before `session_before_tree` is flushed there as it would be at the next send. An entry without usage gets no line. With infinite-context loaded pi never
 compacts (it cancels every `session_before_compact`), so these lines come from sessions without it. The analysis counts them
 as requests (cost, *By model*, active hours, quota) but not as a step of the session's cached branch: the *Cache* branches take
 turn and warming lines only, the fold ledger agent turns (and warms as readers of the prompt). Their `durationMs` is unknown, so

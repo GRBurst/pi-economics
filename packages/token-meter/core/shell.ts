@@ -323,6 +323,16 @@ export function install(pi: PiLike, deps: Deps): void {
     write(input);
   });
 
+  // A branch summary (/tree, pi 1.8: session_before_tree, then session_tree) makes a request like compaction's, with no
+  // session_compact and no line of its own: a hooked child's response is parked by after_provider_response. Before the
+  // summary, a parked response of an earlier warm is flushed as it would be at the next send (its own line); after it,
+  // the summary's response is discarded (no branch-summary line kind). A streaming turn's response is its message_end's.
+  pi.on("session_before_tree", (_e, ctx) => flushWarming(ctx));
+  pi.on("session_tree", (_e, ctx) => {
+    const sid = sidOf(ctx);
+    if (sid !== undefined && !streaming.has(sid)) joiner.take(sid);
+  });
+
   pi.on("context", (_e, ctx) => {
     const sid = sidOf(ctx);
     if (sid !== undefined) turnSend.add(sid); // returns nothing: the messages stay as they are
