@@ -94,6 +94,10 @@ pi-setup that does not forward a moved `agentDir` leaves the components out of
 it). The components see the actor when `programs.piEconomics.extensions` has an entry
 `actor-subagents`; without one, `cacheLifecycle` and `experiments` warn.
 
+## Upgrading to 0.14.1
+
+Nothing to change. token-meter no longer writes a phantom warming line after a hooked session's branch summary; no setting changes.
+
 ## Upgrading to 0.14.0
 
 Nothing to change. cache-lifecycle now also stops warming a session with the 1 h cache lifetime while it streams (a long tool
@@ -315,7 +319,7 @@ The task router is a package of its own,
 [pi-task-router](https://github.com/GRBurst/pi-task-router).
 
 ```sh
-pi install git:github.com/GRBurst/pi-economics@v0.14.0
+pi install git:github.com/GRBurst/pi-economics@v0.14.1
 ```
 
 Nix only: `bench`, the `piSettings` migration, the Home Manager options and
@@ -352,7 +356,7 @@ Use pi's object form of a `packages` entry in `~/.pi/agent/settings.json`, or
 <!-- checked: checks/pi-package/subset.json -->
 ```json
 {
-  "source": "git:github.com/GRBurst/pi-economics@v0.14.0",
+  "source": "git:github.com/GRBurst/pi-economics@v0.14.1",
   "extensions": [
     "packages/token-meter/index.ts",
     "packages/cache-lifecycle/index.ts"
