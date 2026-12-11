@@ -161,3 +161,18 @@ test("renderReport: markdown tables for factors, contrasts, OLS and kappa", () =
 	const md = renderReport(buildReport(rows, { factors: ["arm", "kind"], seed: 1, iters: 200 }));
 	for (const s of ["# Bench report", "## arm", "## kind", "| level |", "95% CI", "arm=sonnet:kind=small", "Cohen's κ", "## Interactions"]) assert.ok(md.includes(s), s);
 });
+
+test("buildReport: agreement compares the first two judges that have verdicts, so a run without Anthropic judges still reports kappa", () => {
+	const row = (i: number, v: Record<string, "pass" | "partial" | "fail">): Row => ({
+		run: `T.a.${i}`, id: "T", kind: "small", arm: i % 2 ? "a" : "b", rep: i, piexit: 0, checkExit: 0, wallMin: 1, files: 1, req: 1, r429: 0, peakCtxK: 1, folds: 0, costUsd: 0,
+		verdicts: v, pass: 1, score: 1,
+	});
+	const rows = [
+		row(1, { gpt: "pass", "gemini-4-argon": "pass" }), row(2, { gpt: "fail", "gemini-4-argon": "pass" }),
+		row(3, { gpt: "pass", "gemini-4-argon": "pass" }), row(4, { gpt: "fail", "gemini-4-argon": "fail" }),
+	];
+	const a = buildReport(rows, { factors: ["arm"], seed: 1, iters: 50 }).agreement;
+	assert.deepEqual(a.judges, ["gpt", "gemini-4-argon"], "pi-economics: agreement judges are the first two with verdicts");
+	assert.equal(a.n, 4);
+	assert.equal(a.agree, 3);
+});

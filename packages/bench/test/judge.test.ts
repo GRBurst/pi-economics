@@ -270,3 +270,53 @@ test("runJudge: an answer without a rubric block is an error, not a verdict", as
 	await assert.rejects(runJudge({ id: "J2", judge: "gpt", x: "qwenl", y: "sonnet", paths, piBin: bad, env, timeoutSec: 30 }), /no valid rubric/);
 	assert.equal(existsSync(join(paths.data, "judge/J2/gpt.json")), false);
 });
+
+// --- judge names -------------------------------------------------------------------------------
+
+test("JUDGES: opus and gpt keep their models; the model-named judges resolve to the newest OpenRouter flagships, thinking high", () => {
+	assert.deepEqual(JUDGES.opus, { model: "anthropic/claude-opus-5-5", thinking: "high" });
+	assert.deepEqual(JUDGES.gpt, { model: "openrouter/openai/gpt-5.6-sol", thinking: "high" });
+	assert.deepEqual(JUDGES["gpt-6.2-astra"], { model: "openrouter/openai/gpt-6.2-astra", thinking: "high" });
+	assert.deepEqual(JUDGES["gemini-4-argon"], { model: "openrouter/google/gemini-4-argon", thinking: "high" });
+});
+
+test("runSingleJudge: a model-named judge runs its model and records under its own name", async () => {
+	const repo = sourceRepo();
+	const paths = resolvePaths({ HOME: tmp(), PI_BENCH_DATA: tmp(), PI_BENCH_WORK: tmp(), PI_BENCH_EXT_DIR: "/ext" }, "/pkg");
+	const env = { PATH: process.env.PATH! };
+	const task = { kind: "small", gitdir: repo.gitdir, sub: "proj", base: repo.base, refs: [repo.next], prompt: "p", check: null };
+	writeFileSync(join(paths.data, "tasks.json"), JSON.stringify({ J5: task }));
+	makeRefs({ J5: task }, paths.data);
+	await runOne({ id: "J5", task, arm: "qwenl", rep: 1, paths, piBin: fakePrintPi(join(tmp(), "log")), env, timeoutSec: 30 });
+	const log = join(tmp(), "namedlog");
+	const judgePi = script(`#!/bin/sh
+printf '%s\\n' "$@" > ${log}.args
+cat >/dev/null
+cat <<'EOF'
+${block(cand("pass"))}
+EOF
+`);
+	for (const judge of ["gpt-6.2-astra", "gemini-4-argon"]) {
+		const v = await runSingleJudge({ id: "J5", run: "J5.qwenl.1", judge, paths, piBin: judgePi, env, timeoutSec: 30 });
+		const args = readFileSync(log + ".args", "utf8").split("\n");
+		assert.equal(args[args.indexOf("--model") + 1], JUDGES[judge].model, `pi-economics: ${judge} runs ${JUDGES[judge].model}`);
+		assert.equal(args[args.indexOf("--thinking") + 1], "high");
+		assert.equal(v.judge, judge);
+		assert.ok(existsSync(join(paths.data, "judge/J5/J5.qwenl.1", `${judge}.json`)), judge);
+	}
+});
+
+test("runSingleJudge: a failed judge call names its exit code and the stderr tail", async () => {
+	const repo = sourceRepo();
+	const paths = resolvePaths({ HOME: tmp(), PI_BENCH_DATA: tmp(), PI_BENCH_WORK: tmp(), PI_BENCH_EXT_DIR: "/ext" }, "/pkg");
+	const env = { PATH: process.env.PATH! };
+	const task = { kind: "small", gitdir: repo.gitdir, sub: "proj", base: repo.base, refs: [repo.next], prompt: "p", check: null };
+	writeFileSync(join(paths.data, "tasks.json"), JSON.stringify({ J6: task }));
+	makeRefs({ J6: task }, paths.data);
+	await runOne({ id: "J6", task, arm: "qwenl", rep: 1, paths, piBin: fakePrintPi(join(tmp(), "log")), env, timeoutSec: 30 });
+	const bad = script("#!/bin/sh\ncat >/dev/null\necho '402: This request requires more credits' >&2\nexit 1\n");
+	await assert.rejects(
+		runSingleJudge({ id: "J6", run: "J6.qwenl.1", judge: "gemini-4-argon", paths, piBin: bad, env, timeoutSec: 30 }),
+		/no valid rubric block in the answer \(exit 1\): .*402: This request requires more credits/s,
+	);
+});

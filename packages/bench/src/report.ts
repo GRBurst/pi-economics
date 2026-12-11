@@ -119,7 +119,8 @@ export function buildReport(rows: Row[], o: { factors?: string[]; seed?: number;
 	});
 	const judgedRows = rows.filter((r) => r.score !== undefined);
 	const fit = olsInteractions(judgedRows, "score", factors);
-	const [ja, jb] = Object.keys(JUDGES);
+	const names = Object.keys(JUDGES);
+	const [ja, jb] = [...new Set([...names.filter((j) => rows.some((r) => r.verdicts[j])), ...names])].slice(0, 2);
 	const metered = rows.filter((r) => r.compactions !== undefined);
 	const process: ProcessStats[] = [...new Set(metered.map((r) => r.arm))].sort().map((arm) => {
 		const g = metered.filter((r) => r.arm === arm);

@@ -26,10 +26,10 @@ test("judge-all --once without X judges qwenl against sonnet, and leaves a task 
 	assert.deepEqual([old.judged("opus"), old.judged("gpt")], [null, null]);
 });
 
-test("the bench's only OpenRouter use is the paid judge gpt: no default arm is on OpenRouter, the default pair is two default arms", () => {
+test("the bench's OpenRouter use is the paid GPT and Gemini judges: no default arm is on OpenRouter, the default pair is two default arms", () => {
 	const onOpenRouter = (xs: Record<string, { model: string }>) => Object.entries(xs).filter(([, v]) => v.model.startsWith("openrouter/")).map(([n]) => n);
 	assert.deepEqual(onOpenRouter(defaultArms()), []);
-	assert.deepEqual(onOpenRouter(JUDGES), ["gpt"]);
+	assert.deepEqual(onOpenRouter(JUDGES), ["gpt", "gpt-6.2-astra", "gemini-4-argon"]);
 	for (const a of Object.values(DEFAULT_PAIR)) assert.ok(a in defaultArms(), a);
 });
 

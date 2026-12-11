@@ -6,10 +6,19 @@ import { extArgs, extensionsOf } from "./extensions.ts";
 import { runLimited } from "./proc.ts";
 import type { Paths, RunResult, Task } from "./types.ts";
 
-/** The judges load the base extensions (PI_BENCH_BASE_EXTENSIONS) and no other, not the orchestrator's: your provider login extension, if your pi needs one. */
+/**
+ * The judges load the base extensions (PI_BENCH_BASE_EXTENSIONS) and no other, not the orchestrator's: your provider login extension, if your pi needs one.
+ * `opus` and `gpt` are the default pair, their name is what existing verdict files say; the model-named judges
+ * (the newest OpenRouter GPT and Gemini flagships, for a run whose reference arm is an Anthropic model) are opt-in
+ * through `--judges`. Order matters: the report's agreement compares the first two judges that have verdicts.
+ * OpenRouter reserves a request's `max_tokens` against the key's limit: a model whose max output is very large
+ * (gemini-4-argon, 943.7K) needs a `maxTokens` `modelOverrides` entry in models.json under a small key limit.
+ */
 export const JUDGES: Record<string, { model: string; thinking: string }> = {
 	opus: { model: "anthropic/claude-opus-5-5", thinking: "high" },
 	gpt: { model: "openrouter/openai/gpt-5.6-sol", thinking: "high" },
+	"gpt-6.2-astra": { model: "openrouter/openai/gpt-6.2-astra", thinking: "high" },
+	"gemini-4-argon": { model: "openrouter/google/gemini-4-argon", thinking: "high" },
 };
 
 // --- blinding ----------------------------------------------------------------------------------
@@ -196,6 +205,13 @@ export type JudgeOptions = {
 const read = (f: string) => readFileSync(f, "utf8");
 const tail = (s: string, n: number) => s.split("\n").slice(-n - 1).join("\n");
 
+/** ": <last stderr lines>" of a judge call, to tell a failed call (rate limit, key limit) from a malformed answer. */
+function stderrTail(dir: string, judge: string): string {
+	const f = join(dir, `stderr.${judge}`);
+	const t = existsSync(f) ? tail(read(f), 5).trim() : "";
+	return t ? `: ${t.slice(-600)}` : "";
+}
+
 /** Candidate files for the judge: baseline checkout, patches, reports, check results, reference. */
 function buildPacket(o: JudgeOptions, task: Task, map: BlindMap, pkt: string): Record<"A" | "B", Side> & { checks: Record<string, number | null> } {
 	mkdirSync(pkt, { recursive: true });
@@ -262,7 +278,7 @@ export async function runJudge(o: JudgeOptions): Promise<Judged & { map: BlindMa
 			"--session-dir", join(J, `sess.${o.judge}`), "--tools", "read,grep,find,ls"],
 	});
 	const rubric = parseVerdicts(read(verdictFile));
-	if (!rubric) throw new Error(`${o.id}/${o.judge}: no valid rubric block in the answer (exit ${r.code})`);
+	if (!rubric) throw new Error(`${o.id}/${o.judge}: no valid rubric block in the answer (exit ${r.code})${stderrTail(J, o.judge)}`);
 	const judged = deblind(map, rubric, packet.checks);
 	writeFileSync(join(J, `${o.judge}.json`), JSON.stringify({ id: o.id, judge: o.judge, map, ...judged }, null, 1) + "\n");
 	return { ...judged, map };
@@ -333,7 +349,7 @@ export async function runSingleJudge(o: SingleJudgeOptions): Promise<SingleJudge
 			"--session-dir", join(J, `sess.${o.judge}`), "--tools", "read,grep,find,ls"],
 	});
 	const cand = parseSingle(read(verdictFile));
-	if (!cand) throw new Error(`${o.run}/${o.judge}: no valid rubric block in the answer (exit ${r.code})`);
+	if (!cand) throw new Error(`${o.run}/${o.judge}: no valid rubric block in the answer (exit ${r.code})${stderrTail(J, o.judge)}`);
 	const out: SingleJudged = { id: o.id, run: o.run, arm: res.arm, rep: res.rep, judge: o.judge, ...cand, ...capVerdict(cand.verdict, res.checkExit) };
 	writeFileSync(join(J, `${o.judge}.json`), JSON.stringify(out, null, 1) + "\n");
 	return out;
