@@ -2,16 +2,17 @@
 
 split at 2026-10-05 (setting e1SplitAt)
 
-| period | routerVersion | after another session | requests | uncached median | uncached p90 | > 20k uncached (95% CI) | prompt ms median | prefix reuse |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| before | 0.8.0 | yes | 6 | 19000 | 23500 | 50% (19% – 81%) | 1000 | 82% |
-| before | 0.8.0 | no | 12 | 9500 | 17000 | 0% (0% – 24%) | 1300 | 84% |
-| after | 0.9.0 | yes | 8 | 7500 | 13500 | 0% (0% – 32%) | – | – |
-| after | 0.9.0 | no | 10 | 7500 | 13500 | 0% (0% – 28%) | 1200 | 83% |
+| period | routerVersion | after another session | after another model | requests | uncached median | uncached p90 | > 20k uncached (95% CI) | prompt ms median | prefix reuse |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| before | 0.8.0 | yes | no | 6 | 19000 | 23500 | 50% (19% – 81%) | 1000 | 82% |
+| before | 0.8.0 | no | no | 12 | 9500 | 17000 | 0% (0% – 24%) | 1300 | 84% |
+| after | 0.9.0 | yes | no | 8 | 7500 | 13500 | 0% (0% – 32%) | – | – |
+| after | 0.9.0 | no | no | 10 | 7500 | 13500 | 0% (0% – 28%) | 1200 | 83% |
+| after | 0.9.0 | no | yes | 5 | 7000 | 10000 | 0% (0% – 43%) | 1000 | 81% |
 
-timings (promptMs, genMs, cacheN, promptN) on 18 of 18 requests (before), 10 of 18 requests (after)
+timings (promptMs, genMs, cacheN, promptN) on 18 of 18 requests (before), 15 of 23 requests (after)
 
-_After another session = the previous local request of the provider (end order, one slot) has another session id. Before/after, not randomized: the periods differ in workload too. Intervals count requests as independent; requests cluster in sessions._
+_After another session = the previous local request of the provider (end order, one slot) has another session id; after another model = it ran another model (fast and deep share one server: a swap). A model change (the qwen3.8 → qwen4-deep switch) is a split point: set `e1SplitAt`. Before/after, not randomized: the periods differ in workload too. Intervals count requests as independent; requests cluster in sessions._
 
 ### Overlap with pi-economics designs (R24)
 

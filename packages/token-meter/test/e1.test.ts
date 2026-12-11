@@ -62,7 +62,7 @@ test("classify: only requests with a numeric input are counted", () => {
 });
 
 // ---- cells and coverage (PA1-10 d, e)
-const R = (input: number, o: Partial<E1Req> = {}): E1Req => ({ ts: "2026-10-05T10:00:00Z", period: "all", version: "0.8.0", followsOther: false, input, timed: false, ...o });
+const R = (input: number, o: Partial<E1Req> = {}): E1Req => ({ ts: "2026-10-05T10:00:00Z", period: "all", version: "0.8.0", followsOther: false, followsOtherModel: false, input, timed: false, ...o });
 
 test("cells: requests, nearest-rank median and p90 of input, the share above 20k with its Wilson interval", () => {
   const [c] = e1([R(1000), R(2000), R(30000), R(40000), R(5000)]).cells;
@@ -100,4 +100,20 @@ test("version: a request of a session whose lines disagree on arms (X_arms) stil
   const sess = (m: number, arms: string[]) => ({ v: 2, ts: iso(T0 + m * MIN), event: "session", taskId: "x", profile: "local-first", routerVersion: "0.3.1", arms });
   const rs = reqs([L("x", 5)], {}, undefined, [sess(0, ["E2=small"]), sess(1, ["E2=large"])]);
   assert.deepEqual(rs.map((r) => r.version), ["0.3.1"]);
+});
+
+// qf (router 0.9.0, PE3): fast and deep share one server, so a request whose predecessor ran another model also pays a model swap.
+test("classify: followsOtherModel = the previous local request of the provider ran another model (the first request: no; same session counts)", () => {
+  const rs = reqs([L("a", 0, { model: "fast" }), L("a", 5, { model: "deep" }), L("b", 10, { model: "deep" }), L("b", 15, { model: "fast" })]);
+  assert.deepEqual(rs.map((r) => r.followsOtherModel), [false, true, false, true]);
+  assert.deepEqual(rs.map((r) => r.followsOther), [false, false, true, false], "independent of followsOther (session)");
+  assert.deepEqual(reqs([L("b", 0, { model: "deep", input: undefined }), L("a", 5, { model: "fast" })]).map((r) => r.followsOtherModel), [true], "a predecessor without input counts");
+  assert.deepEqual(reqs([L("b", 0, { model: "deep", provider: "loc2" }), L("a", 5, { model: "fast" })]).map((r) => r.followsOtherModel), [false, false], "another provider is no predecessor");
+});
+
+test("cells: one per period × version × follows-other × follows-other-model, the model swap after the plain one", () => {
+  const rs = [R(1, { followsOtherModel: true }), R(1), R(1, { followsOther: true, followsOtherModel: true }), R(1, { followsOther: true }), R(1)];
+  const s = e1(rs);
+  assert.deepEqual(s.cells.map((c) => [c.followsOther, c.followsOtherModel, c.requests]), [[true, false, 1], [true, true, 1], [false, false, 2], [false, true, 1]]);
+  assert.equal(s.cells.reduce((n, c) => n + c.requests, 0), rs.length);
 });

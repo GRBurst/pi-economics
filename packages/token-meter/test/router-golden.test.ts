@@ -148,13 +148,14 @@ test("factors: nothing but E0 is an empty-state line that does not start with `_
 });
 
 // ---- E1 and overlap
-/** Local requests: `n` per (period, version, followsOther) cell, uncached input growing from `input` in steps of 1500, timings on those with `timed`. */
-const e1Reqs = (period: E1Req["period"], version: string, followsOther: boolean, n: number, input: number, timed: boolean): E1Req[] =>
-  Array.from({ length: n }, (_, i) => ({ ts: `2026-10-0${1 + (i % 9)}T10:00:00.000Z`, period, version, followsOther, input: input + 1500 * i, timed,
+/** Local requests: `n` per (period, version, followsOther, followsOtherModel) cell, uncached input growing from `input` in steps of 1500, timings on those with `timed`. */
+const e1Reqs = (period: E1Req["period"], version: string, followsOther: boolean, n: number, input: number, timed: boolean, swap = false): E1Req[] =>
+  Array.from({ length: n }, (_, i) => ({ ts: `2026-10-0${1 + (i % 9)}T10:00:00.000Z`, period, version, followsOther, followsOtherModel: swap, input: input + 1500 * i, timed,
     ...(timed ? { promptMs: 800 + 100 * i, genMs: 300, cacheN: 4000 + 200 * i, promptN: 1000 } : {}) }));
 const split = (): E1Req[] => [
   ...e1Reqs("before", "0.8.0", false, 12, 2000, true), ...e1Reqs("before", "0.8.0", true, 6, 16000, true),
   ...e1Reqs("after", "0.9.0", false, 10, 1500, true), ...e1Reqs("after", "0.9.0", true, 8, 3000, false),
+  ...e1Reqs("after", "0.9.0", false, 5, 4000, true, true),
 ];
 const noSplit = (): E1Req[] => [...e1Reqs("all", "0.8.0", false, 7, 2000, true), ...e1Reqs("all", "0.8.0", true, 5, 12000, false)];
 const designs = [{ sessionId: "s1", design: "v4", arm: "+--" }, { sessionId: "s2", design: "v4", arm: "-+-" }, { sessionId: "s2", design: "v3", arm: "---" }];
@@ -168,14 +169,14 @@ test("e1: cells of period × routerVersion × after-another-session, the timing 
 test("e1: without a split date there is one period and the text says which setting sets it", () => {
   const t = renderE1(e1(noSplit())).split("\n");
   assert.ok(t.includes("no split date (setting e1SplitAt): one period"));
-  assert.ok(t.some((l) => l.startsWith("| all | 0.8.0 | no | 7 |")));
+  assert.ok(t.some((l) => l.startsWith("| all | 0.8.0 | no | no | 7 |")));
   assert.ok(renderE1(e1(split(), "2026-10-05")).split("\n").includes("split at 2026-10-05 (setting e1SplitAt)"));
 });
 
 test("e1: timing coverage per period and the not-randomized caveat; no local request is an empty-state line", () => {
   const t = renderE1(e1(split(), "2026-10-05")).split("\n");
-  assert.ok(t.includes("timings (promptMs, genMs, cacheN, promptN) on 18 of 18 requests (before), 10 of 18 requests (after)"));
-  assert.ok(t.some((l) => l.startsWith("_After another session = the previous local request of the provider (end order, one slot) has another session id.")));
+  assert.ok(t.includes("timings (promptMs, genMs, cacheN, promptN) on 18 of 18 requests (before), 15 of 23 requests (after)"));
+  assert.ok(t.some((l) => l.startsWith("_After another session = the previous local request of the provider (end order, one slot) has another session id; after another model = it ran another model")));
   assert.equal(renderE1(e1([])), "### E1 re-prefill (local requests)\n\nno split date (setting e1SplitAt): one period\n\nno local request with a numeric input in the period");
 });
 
