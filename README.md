@@ -94,6 +94,16 @@ pi-setup that does not forward a moved `agentDir` leaves the components out of
 it). The components see the actor when `programs.piEconomics.extensions` has an entry
 `actor-subagents`; without one, `cacheLifecycle` and `experiments` warn.
 
+## Upgrading to 0.15.0
+
+Nothing to change; pair it with pi-task-router 0.9.0 or later (this repository's checks lock v0.9.0; older routers still work, their
+logs just carry no `preferred`). token-meter reads the router's new optional spawn field `preferred` (a kind's preferred member) and the
+reports use it: the E1 table gains the request's model and *after another model* (a swap on a server the members share), the planned →
+executed matrix names the member a `qwen` task started on, and E0b prints the as-used arm by started member and a 2×2 of draft ×
+started on the preferred member (descriptive: `preferred` is post-treatment under E0, never a covariate). E0b leaves `planned` out of
+the Lin model while it is a function of `kind` in an arm, which a preference makes it. Router 0.9.0 changes the system prompt: the
+next request of each resumed session is one `prefix` cache miss, so analyse the periods before and after the deploy apart (`--since`).
+
 ## Upgrading to 0.14.1
 
 Nothing to change. token-meter no longer writes a phantom warming line after a hooked session's branch summary; no setting changes.
@@ -139,7 +149,7 @@ sends no request and changes no setting.
 
 ## Upgrading to 0.11.0
 
-Nothing to configure; pair it with pi-task-router 0.8.1 or later (this repository's checks lock v0.8.1).
+Nothing to configure; pair it with pi-task-router 0.8.1 or later (this repository's checks lock v0.8.1 before 0.15.0).
 The meter reads the router's `lqueue`, `mqueue` and `quota` lines, and the meter's `quota-wait` lines,
 into a new `## Router waits` section (JSON `routerWaits`); with router 0.8.0 and `repos` set, the `## E17 harm rule` section
 (JSON `e17Harm`) judges the local qwen reviewer against the pre-registered rule of the router's spec §2.7. The E17 section
@@ -319,7 +329,7 @@ The task router is a package of its own,
 [pi-task-router](https://github.com/GRBurst/pi-task-router).
 
 ```sh
-pi install git:github.com/GRBurst/pi-economics@v0.14.1
+pi install git:github.com/GRBurst/pi-economics@v0.15.0
 ```
 
 Nix only: `bench`, the `piSettings` migration, the Home Manager options and
@@ -356,7 +366,7 @@ Use pi's object form of a `packages` entry in `~/.pi/agent/settings.json`, or
 <!-- checked: checks/pi-package/subset.json -->
 ```json
 {
-  "source": "git:github.com/GRBurst/pi-economics@v0.14.1",
+  "source": "git:github.com/GRBurst/pi-economics@v0.15.0",
   "extensions": [
     "packages/token-meter/index.ts",
     "packages/cache-lifecycle/index.ts"
