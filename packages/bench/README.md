@@ -44,7 +44,7 @@ verdicts. OpenRouter reserves a request's `max_tokens` against the key's limit, 
 small key limit add `{"providers":{"openrouter":{"modelOverrides":{"google/gemini-4-argon":{"maxTokens":65536}}}}}` to
 the `models.json` the judge's pi reads (an HTTP 402 in the error's stderr tail is this).
 
-The `qwen` arm (the free OpenRouter Qwen, gone) was retired in step Q. Its old runs (`runs/*.qwen.*`) stay in reports unchanged, and `pi-bench judge TASK opus|gpt qwen sonnet` or `pi-bench judge-all qwen` still judges them; without `qwen` named, the pairwise commands leave them alone. `run` and `sched` reject it as an unknown arm unless `<data>/arms.json` defines it again. The bench's OpenRouter use is the judges `gpt`, `gpt-6.2-astra` and `gemini-4-argon`.
+The `qwen` arm (the free OpenRouter Qwen, gone) was retired in step Q. Its old runs (`runs/*.qwen.*`) stay in reports unchanged, and `pi-bench judge TASK opus|gpt qwen sonnet` or `pi-bench judge-all qwen` still judges them; without `qwen` named, the pairwise commands leave them alone. `run` and `sched` reject it as an unknown arm unless `<data>/arms.json` defines it again. The bench's OpenRouter use is the judges `gpt`, `gpt-6.2-astra`, `gemini-4-argon` and `gpt-6.2-sol`.
 
 ## Orchestrator factor arms
 

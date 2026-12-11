@@ -278,6 +278,7 @@ test("JUDGES: opus and gpt keep their models; the model-named judges resolve to 
 	assert.deepEqual(JUDGES.gpt, { model: "openrouter/openai/gpt-5.6-sol", thinking: "high" });
 	assert.deepEqual(JUDGES["gpt-6.2-astra"], { model: "openrouter/openai/gpt-6.2-astra", thinking: "high" });
 	assert.deepEqual(JUDGES["gemini-4-argon"], { model: "openrouter/google/gemini-4-argon", thinking: "high" });
+	assert.deepEqual(JUDGES["gpt-6.2-sol"], { model: "openrouter/openai/gpt-6.2-sol", thinking: "high" });
 });
 
 test("runSingleJudge: a model-named judge runs its model and records under its own name", async () => {

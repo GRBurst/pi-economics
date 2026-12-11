@@ -14,7 +14,7 @@ import type { Task } from "./types.ts";
 const USAGE = `usage: pi-bench <command>
   run TASK ARM [REP]              one run (ARM: qwenl | sonnet | orch | orch-<signs> | arms.json); prints result.json
   sched ARM PARALLEL TASK...      each task once, PARALLEL at a time; log in <work>/sched.ARM.log
-  judge TASK JUDGE [X Y]          blind pairwise judge (opus | gpt | gpt-6.2-astra | gemini-4-argon) of runs TASK.X.1 vs TASK.Y.1 (default ${DEFAULT_PAIR.x} ${DEFAULT_PAIR.y})
+  judge TASK JUDGE [X Y]          blind pairwise judge (opus | gpt | gpt-6.2-astra | gemini-4-argon | gpt-6.2-sol) of runs TASK.X.1 vs TASK.Y.1 (default ${DEFAULT_PAIR.x} ${DEFAULT_PAIR.y})
   judge --all [--judges opus,gpt] [--arms a,b] [--parallel N] [--min-runs M]
                                   absolute rubric verdict for every run of every task with ≥M runs (default 2),
                                   only of the named arms when --arms is given;

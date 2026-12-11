@@ -19,6 +19,7 @@ export const JUDGES: Record<string, { model: string; thinking: string }> = {
 	gpt: { model: "openrouter/openai/gpt-5.6-sol", thinking: "high" },
 	"gpt-6.2-astra": { model: "openrouter/openai/gpt-6.2-astra", thinking: "high" },
 	"gemini-4-argon": { model: "openrouter/google/gemini-4-argon", thinking: "high" },
+	"gpt-6.2-sol": { model: "openrouter/openai/gpt-6.2-sol", thinking: "high" },
 };
 
 // --- blinding ----------------------------------------------------------------------------------
