@@ -189,32 +189,43 @@ const MIN_LEVEL = 5, FULL_MODEL = 100;
 const avg = (xs: number[]): number => xs.reduce((s, x) => s + x, 0) / xs.length;
 const armIdx = (u: E0v2Unit): number => (u.arm === "as-used" ? 1 : 0);
 
-/** Dummies of a categorical covariate: levels below MIN_LEVEL units in either arm pooled into `other`; the first level (sorted) the reference. */
-function dummies(units: readonly E0v2Unit[], name: string, of: (u: E0v2Unit) => string): { label?: string; cols: number[][] } {
+/** The levels of a categorical covariate as the design uses them: levels below MIN_LEVEL units in either arm pooled into `other`. */
+function pooled(units: readonly E0v2Unit[], of: (u: E0v2Unit) => string): string[] {
   const own = units.map(of), n = new Map<string, [number, number]>(); // units per (level, arm), counted once: the bootstrap runs this B times
   units.forEach((u, i) => { const c = n.get(own[i]) ?? [0, 0]; c[armIdx(u)]++; n.set(own[i], c); });
-  const pooled = own.map((l) => (n.get(l)!.some((k) => k < MIN_LEVEL) ? "other" : l));
-  const levels = [...new Set(pooled)].sort().slice(1);
-  if (!levels.length) return { cols: units.map(() => []) };
-  return { label: `${name} (${levels.join(", ")})`, cols: pooled.map((p) => levels.map((l) => (p === l ? 1 : 0))) };
+  return own.map((l) => (n.get(l)!.some((k) => k < MIN_LEVEL) ? "other" : l));
 }
 
-/** Every kind has one level of `of`: the covariate is a function of kind, so its dummies are sums of kind's and add nothing to the fit (rank-deficient). */
-const determinedByKind = (units: readonly E0v2Unit[], of: (u: E0v2Unit) => string): boolean => {
-  const by = new Map<string, string>();
-  return units.every((u) => (by.get(u.kind) ?? by.set(u.kind, of(u)).get(u.kind)) === of(u));
+/** Dummies of a categorical covariate: pooled levels, the first level (sorted) the reference. */
+function dummies(units: readonly E0v2Unit[], name: string, of: (u: E0v2Unit) => string): { label?: string; cols: number[][] } {
+  const p = pooled(units, of), levels = [...new Set(p)].sort().slice(1);
+  if (!levels.length) return { cols: units.map(() => []) };
+  return { label: `${name} (${levels.join(", ")})`, cols: p.map((l) => levels.map((x) => (l === x ? 1 : 0))) };
+}
+
+/**
+ * Within one of the arms, every pooled kind has one pooled level of `planned`: Lin fits each arm on its own rows, there the planned dummies are
+ * sums of the kind dummies and the design is rank-deficient (the whole adjustment would fall back to the plain means, D110). Tested on the
+ * pooled labels the design builds, in each arm.
+ */
+const plannedDeterminedByKind = (units: readonly E0v2Unit[]): boolean => {
+  const kind = pooled(units, (u) => u.kind), planned = pooled(units, (u) => u.planned);
+  return [0, 1].some((a) => {
+    const by = new Map<string, string>();
+    return units.every((u, i) => armIdx(u) !== a || (by.get(kind[i]) ?? by.set(kind[i], planned[i]).get(kind[i])) === planned[i]);
+  });
 };
 
 /**
  * The covariate model (PA1-15, D110): kind and ln(1+estTokens); importance and planned from FULL_MODEL units per arm. `planned` is left out
- * while it is a function of `kind` (router 0.9.0: a kind that prefers a member plans on it, so from the deploy `planned` may be qwen-fast
- * for exactly those kinds; it is pre-treatment, computed alike in both arms, but collinear with kind, and a rank-deficient design would
- * drop the whole adjustment).
+ * while it is a function of `kind` in an arm (router 0.9.0: a kind that prefers a member plans on it, so from the deploy `planned` may be
+ * qwen-fast for exactly those kinds; it is pre-treatment, computed alike in both arms, but collinear with kind there). Periods that straddle the
+ * deploy are best read per period (`--since`): within one, the rule decides the same way in every bootstrap draw.
  */
 function design(units: readonly E0v2Unit[]): { model: string[]; x: number[][] } {
   const full = [0, 1].every((a) => units.filter((u) => armIdx(u) === a).length >= FULL_MODEL);
   const parts = [dummies(units, "kind", (u) => u.kind), { label: "ln(1+estTokens)", cols: units.map((u) => [Math.log1p(Math.max(0, u.estTokens))]) },
-    ...(full ? [dummies(units, "importance", (u) => u.importance), ...(determinedByKind(units, (u) => u.planned) ? [] : [dummies(units, "planned", (u) => u.planned)])] : [])];
+    ...(full ? [dummies(units, "importance", (u) => u.importance), ...(plannedDeterminedByKind(units) ? [] : [dummies(units, "planned", (u) => u.planned)])] : [])];
   return { model: parts.flatMap((p) => (p.label ? [p.label] : [])), x: units.map((_, i) => parts.flatMap((p) => p.cols[i])) };
 }
 

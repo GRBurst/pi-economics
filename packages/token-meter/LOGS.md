@@ -1173,7 +1173,7 @@ inferred for older logs.
   `session` line): as-used ÷ cloud-only of mean $/unit, Lin-adjusted on `kind` (kinds below 5 units in an arm pooled into `other`)
   and ln(1 + `estTokens`), plus `importance` and `planned` from 100 units per arm, the unadjusted ratio beside it (a covariate absent
   from an arm, e.g. an `other` kind in one arm only, cannot be adjusted for: the Lin ratios are then the unadjusted ones, with a
-  `rank-deficient design` warning; `planned` is left out while it is a function of `kind`, which a kind's preferred member (router 0.9.0) makes it: the deploy date is a split point); $/accepted unit
+  `rank-deficient design` warning; `planned` is left out while it is a function of `kind` in an arm, which a kind's preferred member (router 0.9.0) makes it; the test uses the pooled kind and planned labels of each arm. The deploy date is a split point: read the periods before and after it apart with `--since`/`--until`, not required); $/accepted unit
   as a ratio of sums; the ratio of geometric means (the same model on ln cost, over the units that cost > 0: ln 0 is undefined and any
   floor would decide the ratio, so the units at $0, a refused chain without a retry for one, are counted beside it,
   `geometric mean leaves out units that cost 0`); 95% CIs by a bootstrap over main sessions (2000 draws; a draw with no unit in an arm or a denominator 0 is dropped and

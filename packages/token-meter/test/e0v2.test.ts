@@ -221,7 +221,7 @@ test("estimate: the geometric ratio leaves out units that cost 0 (ln 0) and says
 
 test("estimate: importance and planned join the model only at ≥ 100 units per arm", () => {
   const us = (n: number) => [...many(0, n, "as-used", "a", 3, { importance: "high", planned: "b-local" }), ...many(1000, n, "cloud-only", "a", 1, { importance: "high", planned: "b-local" }),
-    ...many(2000, 5, "as-used", "b", 3, { planned: "b-local" }), ...many(3000, 5, "cloud-only", "b", 1)]; // planned varies within kind b (a function of kind would be left out of the model)
+    ...many(2000, 3, "as-used", "b", 3, { planned: "b-local" }), ...many(2100, 2, "as-used", "b", 3), ...many(3000, 3, "cloud-only", "b", 1, { planned: "b-local" }), ...many(3100, 2, "cloud-only", "b", 1)]; // planned varies within kind b in both arms (a function of kind in an arm is left out of the model)
   assert.deepEqual(e0v2(us(94), O).perUnit.model, ["kind (b)", "ln(1+estTokens)"]);
   assert.deepEqual(e0v2(us(95), O).perUnit.model, ["kind (b)", "ln(1+estTokens)", "importance (normal)", "planned (other)"]);
 });
@@ -415,6 +415,23 @@ test("estimate: planned determined by kind (a preference by kind) is left out of
   const byKind = e0v2(fixture((k) => (k === "mechanical" ? "qwen-fast" : "qwen-local")), O);
   assert.ok(!byKind.perUnit.model.some((m) => m.startsWith("planned")), `pi-economics: planned is a function of kind but in the model: ${byKind.perUnit.model}`);
   assert.deepEqual(byKind.warnings.filter((w) => w.startsWith("rank-deficient")), [], "pi-economics: the adjustment fell back");
-  const varied = e0v2(fixture((k, i) => (k === "mechanical" && i % 4 ? "qwen-fast" : "qwen-local")), O);
+  const varied = e0v2(fixture((k, i) => (k === "mechanical" && i % 5 ? "qwen-fast" : "qwen-local")), O);
   assert.ok(varied.perUnit.model.some((m) => m.startsWith("planned")), `pi-economics: planned varies within kind but is not in the model: ${varied.perUnit.model}`);
+});
+
+// qf review M1: Lin fits each arm on its own rows, so planned must be tested per arm: a few pre-deploy units (planned qwen-local on a preferring kind) in one arm only.
+test("estimate: planned determined by kind in one arm only (exceptions in the other) is left out as well: no fallback to the plain means", () => {
+  const rows = [...many(0, 120, "as-used", "implement", 2, { planned: "qwen-local" }), ...many(200, 60, "as-used", "mechanical", 1.5, { planned: "qwen-fast" }), ...many(300, 3, "as-used", "mechanical", 1.5, { planned: "qwen-local" }),
+    ...many(1000, 120, "cloud-only", "implement", 1, { planned: "qwen-local" }), ...many(1200, 60, "cloud-only", "mechanical", 0.8, { planned: "qwen-fast" })]
+    .map((u, i) => ({ ...u, cost: u.cost + 0.01 * (i % 7) }));
+  const r = e0v2(rows, O);
+  assert.ok(!r.perUnit.model.some((m) => m.startsWith("planned")), `pi-economics: planned is a function of kind in the cloud-only arm but in the model: ${r.perUnit.model}`);
+  assert.deepEqual(r.warnings.filter((w) => w.startsWith("rank-deficient")), [], "pi-economics: the adjustment fell back");
+});
+
+test("estimate: planned is tested on the pooled kind labels the design uses: a rare kind pooled into other with two planned levels keeps planned in the model", () => {
+  const rows = [...many(0, 120, "as-used", "implement", 2, { planned: "qwen-local" }), ...many(200, 60, "as-used", "mechanical", 1.5, { planned: "qwen-fast" }), ...many(300, 3, "as-used", "rare-a", 1, { planned: "qwen-fast" }), ...many(310, 3, "as-used", "rare-b", 1, { planned: "qwen-local" }),
+    ...many(1000, 120, "cloud-only", "implement", 1, { planned: "qwen-local" }), ...many(1200, 60, "cloud-only", "mechanical", 0.8, { planned: "qwen-fast" }), ...many(1300, 3, "cloud-only", "rare-a", 1, { planned: "qwen-fast" }), ...many(1310, 3, "cloud-only", "rare-b", 1, { planned: "qwen-local" })]
+    .map((u, i) => ({ ...u, cost: u.cost + 0.01 * (i % 7) }));
+  assert.ok(e0v2(rows, O).perUnit.model.some((m) => m.startsWith("planned")), "pi-economics: planned varies within the pooled kind other but was left out");
 });
