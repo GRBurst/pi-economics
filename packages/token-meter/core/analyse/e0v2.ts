@@ -27,6 +27,7 @@ export type E0v2Unit = {
   /** From the chain's first spawn line (router 0.9.0; "" / false without): the member the child started on (`workerMember`), the member its kind
    *  prefers (`preferred`: post-treatment, as-used arm only, never a covariate) and whether it was a draft. The tier `qwen` lumps fast and deep; this does not. */
   member: string; preferred: string; draft: boolean;
+  /** A `review` line (any outcome) names an attempt of the chain: the denominator of `revised` rates. */ reviewed: boolean;
 };
 export type E0v2Units = { units: E0v2Unit[]; /** Units with a `refuse` line. */ refused: number; /** Units with conflicting draws (0 expected, D109). */ conflicting: number;
   /** Forced lines that carry `E0b=…`: never a unit's start (MEAS-10 makes it structural). */ forced: number;
@@ -154,7 +155,7 @@ export function e0v2Units(i: { meter: readonly any[]; outcomes: readonly any[]; 
       tasks: tasks.filter(([a, b]) => a <= t(ts) && t(ts) <= b).length }))) mainCost.set(u, c);
   }
   const checks = index(outcomes, "check", "taskId"), spots = index(outcomes.filter((e) => e?.role === "spot"), "review", "of");
-  const revises = outcomes.filter((e) => e?.event === "review" && e.outcome === "revise"), escalates = outcomes.filter((e) => e?.event === "escalate");
+  const reviewLines = outcomes.filter((e) => e?.event === "review"), revises = reviewLines.filter((e) => e.outcome === "revise"), escalates = outcomes.filter((e) => e?.event === "escalate");
   const units = raw.map(({ u, c, start, from, ids }): E0v2Unit => {
     const s = from[0], last = from[from.length - 1], first = from.find((l) => l.event === "spawn"), attempt = [...from].reverse().find((l) => l.event === "spawn");
     const vs = attempt ? life(verdicts.get(attempt.taskId), attempt) : [];
@@ -169,7 +170,8 @@ export function e0v2Units(i: { meter: readonly any[]; outcomes: readonly any[]; 
       escalated: from.length > 1 || escalates.some((e) => from.some((l) => owns(l, e))),
       revised: revises.some((e) => from.some((l) => owns(l, e) || owns(l, e, "of"))), mainCost: mainCost.get(u) ?? 0,
       reverted7d: rv.includes("reverted") ? "yes" : rv.includes("clean") ? "no" : "n/a",
-      member: str(first?.workerMember), preferred: str(first?.preferred), draft: first?.draft === true };
+      member: str(first?.workerMember), preferred: str(first?.preferred), draft: first?.draft === true,
+      reviewed: reviewLines.some((e) => from.some((l) => owns(l, e) || owns(l, e, "of"))) };
   });
   return { units, refused: units.filter((x) => x.refused).length, conflicting: units.filter((x) => x.conflicting).length, forced, unplaced, preTreatment: units.reduce((n, x) => n + x.preTreatment, 0) };
 }
@@ -350,9 +352,10 @@ export type E0bBlock = SrmBlock & { dollars: Dollars; rows: E0bArmRow[]; estimat
 /** The as-used arm by the member the chain started on (PE4). Not the cloud-only arm: its members are the cloud table's, so a split would compare arms by construction. */
 export type E0bMemberRow = { member: string; units: number; accepted: number; escalated: number; revised: number };
 export type E0bMembers = { rows: E0bMemberRow[]; /** As-used units that started on another member than `planned` (a busy server after `queueMaxSec`, a down member, a cap: contention among them). */ contention: number };
-/** As-used units whose kind prefers a member (`preferred`): the drafts that started on it against the others (Q3: review-revise and escalation rates). */
-export type E0bDrafts = { onPreferred: E0bDraftRow; other: E0bDraftRow };
-export type E0bDraftRow = { units: number; revised: number; escalated: number };
+/** As-used units whose kind prefers a member (`preferred`), by draft × started on the preferred member (Q3: review-revise and escalation rates). `reviewed`
+ *  is the denominator of `revised`: an unreviewed unit cannot be revised. Started on the preferred member is post-treatment (a busy server sends it elsewhere): descriptive. */
+export type E0bDraftCell = { draft: boolean; onPreferred: boolean; units: number; reviewed: number; revised: number; escalated: number };
+export type E0bDrafts = E0bDraftCell[];
 export type E0bSection = { members: E0bMembers; drafts: E0bDrafts; gate: { met: boolean; cloudOnly: number; asUsed: number }; units: number; clusters: number; refused: number; conflicting: number;
   forced: number; unplaced: number; preTreatment: number; /** Units whose main session line has no share: in no block. */ noShare: number; blocks: E0bBlock[]; availability: Availability[] };
 
@@ -371,9 +374,11 @@ function membersOf(us: readonly E0v2Unit[]): E0bMembers {
   return { rows, contention: a.filter((u) => u.planned !== "" && u.planned !== u.member).length };
 }
 function draftsOf(us: readonly E0v2Unit[]): E0bDrafts {
-  const p = us.filter((u) => u.arm === "as-used" && u.preferred !== ""), row = (g: E0v2Unit[]): E0bDraftRow => ({ units: g.length, revised: g.filter((u) => u.revised).length, escalated: g.filter((u) => u.escalated).length });
-  const on = (u: E0v2Unit) => u.draft && u.preferred === u.member;
-  return { onPreferred: row(p.filter(on)), other: row(p.filter((u) => !on(u))) };
+  const p = us.filter((u) => u.arm === "as-used" && u.preferred !== "");
+  return [[true, true], [true, false], [false, true], [false, false]].map(([draft, onPreferred]): E0bDraftCell => {
+    const g = p.filter((u) => u.draft === draft && (u.preferred === u.member) === onPreferred);
+    return { draft, onPreferred, units: g.length, reviewed: g.filter((u) => u.reviewed).length, revised: g.filter((u) => u.revised).length, escalated: g.filter((u) => u.escalated).length };
+  });
 }
 
 const BLANK: Ratio = { est: NaN, ci: [NaN, NaN], dropped: 0 };
