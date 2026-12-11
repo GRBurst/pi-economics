@@ -62,7 +62,7 @@ test("classify: only requests with a numeric input are counted", () => {
 });
 
 // ---- cells and coverage (PA1-10 d, e)
-const R = (input: number, o: Partial<E1Req> = {}): E1Req => ({ ts: "2026-10-05T10:00:00Z", period: "all", version: "0.8.0", followsOther: false, followsOtherModel: false, input, timed: false, ...o });
+const R = (input: number, o: Partial<E1Req> = {}): E1Req => ({ ts: "2026-10-05T10:00:00Z", period: "all", version: "0.8.0", followsOther: false, followsOtherModel: false, model: "p/m", input, timed: false, ...o });
 
 test("cells: requests, nearest-rank median and p90 of input, the share above 20k with its Wilson interval", () => {
   const [c] = e1([R(1000), R(2000), R(30000), R(40000), R(5000)]).cells;
@@ -116,4 +116,15 @@ test("cells: one per period × version × follows-other × follows-other-model, 
   const s = e1(rs);
   assert.deepEqual(s.cells.map((c) => [c.followsOther, c.followsOtherModel, c.requests]), [[true, false, 1], [true, true, 1], [false, false, 2], [false, true, 1]]);
   assert.equal(s.cells.reduce((n, c) => n + c.requests, 0), rs.length);
+});
+
+// qf review M3: the cells carry the model of the request (provider/model), so a model switch and a deploy separate without a date.
+test("classify: model = provider/model of the request", () => {
+  assert.deepEqual(reqs([L("a", 0, { model: "fast" }), L("a", 5, { model: "deep", provider: "loc" })]).map((r) => r.model), ["loc/fast", "loc/deep"]);
+});
+
+test("cells: one per period × version × model × follows-other × follows-other-model, models in name order within a version", () => {
+  const rs = [R(1, { model: "p/deep" }), R(1, { model: "p/deep" }), R(1, { model: "p/fast" }), R(1, { model: "p/fast", followsOther: true })];
+  const s = e1(rs);
+  assert.deepEqual(s.cells.map((c) => [c.model, c.followsOther, c.requests]), [["p/deep", false, 2], ["p/fast", true, 1], ["p/fast", false, 1]]);
 });

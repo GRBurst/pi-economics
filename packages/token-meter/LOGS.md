@@ -1420,7 +1420,7 @@ every report section has data.
   without usage carrying the TURN's headers and `ts`, and the turn line took the warm's
   headers or none (no `q5h`); the warm's own `cache_warm` usage got no line.
 - **Router arms and quality** (`pi-analyse`): E1 assumes one llama slot (`parallel = 1`: end order is processing order); with parallel
-  slots "after another session" is approximate until the router logs its queue; "after another model" is the previous local request of the provider running another model (fast and deep share one server: a swap), and a model change such as the qwen3.8 → qwen4-deep switch is a split point (`e1SplitAt`). E0 is cloud-first only; the local-first vs cloud-only
+  slots "after another session" is approximate until the router logs its queue; "after another model" is the previous local request of the provider running another model (fast and deep share one server: a swap), the cells also carry the request's `provider/model`, so a model switch (qwen3.8 → qwen4-deep) and a router deploy separate without a date (`e1SplitAt` still splits periods). The predecessor is the provider's: two providers on one server are not seen as a swap. E0 is cloud-first only; the local-first vs cloud-only
   comparison is cross-profile, not randomized, and not defined. Intervals count requests, review runs and merges as independent;
   they cluster in sessions. On review and merge lines of routers before 0.4.0 (no `sessionId`), their session is a labelled
   heuristic (or none); until it writes `cloudOnlyShare`, E0 is blocked by `routerVersion` only and the report says so (the share

@@ -82,10 +82,10 @@ export function renderE1(s: E1Section): string {
   const head = "### E1 re-prefill (local requests)";
   const split = s.splitAt !== undefined ? `split at ${s.splitAt} (setting e1SplitAt)` : "no split date (setting e1SplitAt): one period";
   if (!s.cells.length) return [head, split, "no local request with a numeric input in the period"].join("\n\n");
-  const rows = s.cells.map((c) => [c.period, c.version, c.followsOther ? "yes" : "no", c.followsOtherModel ? "yes" : "no", String(c.requests), int(c.median), int(c.p90), share(c.large), int(c.promptMedian), pc(c.prefixReuse)]);
-  const cols = ["period", "routerVersion", "after another session", "after another model", "requests", "uncached median", "uncached p90", "> 20k uncached (95% CI)", "prompt ms median", "prefix reuse"];
+  const rows = s.cells.map((c) => [c.period, c.version, c.model, c.followsOther ? "yes" : "no", c.followsOtherModel ? "yes" : "no", String(c.requests), int(c.median), int(c.p90), share(c.large), int(c.promptMedian), pc(c.prefixReuse)]);
+  const cols = ["period", "routerVersion", "model", "after another session", "after another model", "requests", "uncached median", "uncached p90", "> 20k uncached (95% CI)", "prompt ms median", "prefix reuse"];
   const cover = `timings (promptMs, genMs, cacheN, promptN) on ${s.coverage.map((c) => `${c.timed} of ${c.requests} requests (${c.period})`).join(", ")}`;
-  const caveat = "_After another session = the previous local request of the provider (end order, one slot) has another session id; after another model = it ran another model (fast and deep share one server: a swap). A model change (the qwen3.8 → qwen4-deep switch) is a split point: set `e1SplitAt`. Before/after, not randomized: the periods differ in workload too. Intervals count requests as independent; requests cluster in sessions._";
+  const caveat = "_After another session = the previous local request of the provider (end order, one slot) has another session id; after another model = it ran another model (fast and deep share one server: a swap). The cells carry the model, so a model switch and a router deploy separate in the table without a date; `e1SplitAt` splits the periods. Before/after, not randomized: the periods differ in workload too. Intervals count requests as independent; requests cluster in sessions._";
   return [head, split, table(cols, rows), cover, caveat].join("\n\n");
 }
 

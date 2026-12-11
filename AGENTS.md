@@ -29,7 +29,7 @@ revisions. To test against an unpublished checkout, add
 `pi-setup` or `pi-quota-wait`) and `--no-write-lock-file` to `o` below, and keep any local node out
 of `flake.lock`. A change there (a router's test harness, a registry key) surfaces
 here when the input moves: `log-contract` imports the router's `test/harness.ts`,
-`test/fake-git.ts` and `test/git-repo.ts` (real git: the check's build has `git`);
+`test/fake-git.ts`, `test/fast.ts` (the preferred-member settings) and `test/git-repo.ts` (real git: the check's build has `git`);
 `quota-wait-contract` imports the quota waiter's `extensions/quota-wait/` (its event builders).
 
 Checks, one capped `nix build` each; never `nix flake check` without a memory cap:

@@ -266,6 +266,11 @@ const afterDecisions = otherLines();
   const name = "contract-preferred-t1", r = (await h.a.spawn({ name, task: card({ kind: "mechanical" }) }, { sessionId: "contract-preferred" })) as Record<string, unknown>;
   assert.ok(!("reject" in r), `${name}: ${JSON.stringify(r)}`);
   h.a.emit({ type: "spawn", name, by: "main", parent: "main", childSessionId: `s-${name}`, ts: h.clock.t });
+  // the same kind with an explicit model: the caller chose, so the line carries no preferred (the negative); the first child holds the shared slot until its reservation ends
+  h.clock.t += 61_000;
+  const xname = "contract-preferred-x1", xr = (await h.a.spawn({ name: xname, task: card({ kind: "mechanical" }), model: "local/deep" }, { sessionId: "contract-preferred" })) as Record<string, unknown>;
+  assert.ok(!("reject" in xr), `${xname}: ${JSON.stringify(xr)}`);
+  h.a.emit({ type: "spawn", name: xname, by: "main", parent: "main", childSessionId: `s-${xname}`, ts: h.clock.t });
   clock.t = Math.max(clock.t, h.clock.t);
 }
 
@@ -628,6 +633,8 @@ if (!logs.outcomes.some((l) => l.event === "refuse" && l.sessionId === E0BR && l
   failures.push("outcomes: no refuse line of an E0b unit (or a spawn line for the refused spawn)");
 if (!logs.outcomes.some((l) => l.event === "spawn" && l.parentSessionId === "contract-preferred" && typeof l.preferred === "string" && l.preferred === l.workerMember))
   failures.push("outcomes: no spawn line with preferred (the kind's preferred member, router 0.9.0)");
+if (logs.outcomes.some((l) => l.event === "spawn" && l.taskId === "contract-preferred-x1" && "preferred" in l)) failures.push("outcomes: an explicit-model spawn line carries preferred");
+if (!logs.outcomes.some((l) => l.event === "spawn" && l.taskId === "contract-preferred-x1")) failures.push("outcomes: no spawn line of the explicit-model spawn (contract-preferred-x1)");
 // M3b: levers lines (before_agent_start), a compaction line (session_compact), systemHash on turn lines (context_with_system);
 // CW: warming-decision lines (cache_warming_decision)
 for (const k of ["turn", "levers", "compaction", "warming-decision"]) if (!logs.meter.some((l) => l.kind === k)) failures.push(`meter: no kind ${k} line`);

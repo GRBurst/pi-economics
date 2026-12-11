@@ -150,7 +150,7 @@ test("factors: nothing but E0 is an empty-state line that does not start with `_
 // ---- E1 and overlap
 /** Local requests: `n` per (period, version, followsOther, followsOtherModel) cell, uncached input growing from `input` in steps of 1500, timings on those with `timed`. */
 const e1Reqs = (period: E1Req["period"], version: string, followsOther: boolean, n: number, input: number, timed: boolean, swap = false): E1Req[] =>
-  Array.from({ length: n }, (_, i) => ({ ts: `2026-10-0${1 + (i % 9)}T10:00:00.000Z`, period, version, followsOther, followsOtherModel: swap, input: input + 1500 * i, timed,
+  Array.from({ length: n }, (_, i) => ({ ts: `2026-10-0${1 + (i % 9)}T10:00:00.000Z`, period, version, followsOther, followsOtherModel: swap, model: "local/q", input: input + 1500 * i, timed,
     ...(timed ? { promptMs: 800 + 100 * i, genMs: 300, cacheN: 4000 + 200 * i, promptN: 1000 } : {}) }));
 const split = (): E1Req[] => [
   ...e1Reqs("before", "0.8.0", false, 12, 2000, true), ...e1Reqs("before", "0.8.0", true, 6, 16000, true),
@@ -169,7 +169,7 @@ test("e1: cells of period × routerVersion × after-another-session, the timing 
 test("e1: without a split date there is one period and the text says which setting sets it", () => {
   const t = renderE1(e1(noSplit())).split("\n");
   assert.ok(t.includes("no split date (setting e1SplitAt): one period"));
-  assert.ok(t.some((l) => l.startsWith("| all | 0.8.0 | no | no | 7 |")));
+  assert.ok(t.some((l) => l.startsWith("| all | 0.8.0 | local/q | no | no | 7 |")));
   assert.ok(renderE1(e1(split(), "2026-10-05")).split("\n").includes("split at 2026-10-05 (setting e1SplitAt)"));
 });
 
