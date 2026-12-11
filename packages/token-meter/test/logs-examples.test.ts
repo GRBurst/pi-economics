@@ -283,3 +283,15 @@ test("LOGS.md: outcome log v2 examples of task-router 0.5.0, one line per event 
   const ps = check({ meter: [], outcomes: lines, assignments: [], guards: [] } as Parameters<typeof check>[0]);
   assert.deepEqual(ps, [], renderProblems(ps));
 });
+
+// qf (router 0.9.0): a spawn names the member its kind prefers (`preferred`, a string, post-treatment under E0); the example is one
+// spawn that kept the preference and one whose preference lost (its server busy: `preferred` ≠ `workerMember`).
+test("LOGS.md: outcome log v2 examples of task-router 0.9.0, spawns with preferred, passing the contract", () => {
+  const lines = parsed("### Examples: outcome log v2, task-router 0.9.0");
+  assert.ok(lines.length > 0 && lines.every((l) => l.v === 2 && l.event === "spawn" && typeof l.preferred === "string"), "pi-economics: not every 0.9.0 example is a v2 spawn with preferred");
+  assert.ok(lines.some((l) => l.preferred === l.workerMember) && lines.some((l) => l.preferred !== l.workerMember), "pi-economics: the 0.9.0 examples show neither a kept nor a lost preference");
+  const ps = check({ meter: [], outcomes: lines, assignments: [], guards: [] } as Parameters<typeof check>[0]);
+  assert.deepEqual(ps, [], renderProblems(ps));
+  const bad = check({ meter: [], outcomes: lines.map((l) => ({ ...l, preferred: true })), assignments: [], guards: [] } as Parameters<typeof check>[0]);
+  assert.ok(bad.length > 0, "pi-economics: preferred: true passes the contract");
+});

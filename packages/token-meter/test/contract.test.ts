@@ -105,7 +105,7 @@ test("optional outcome fields, when present, have their type: assigned router|ra
 });
 
 // T4.4 (MP4): the router's 2026-10-17 fields (spec §6.4) are optional, typed when present.
-const ROUTER_SPAWN = { ability: "write", level: 0, draft: true, workerLevel: 0, reviewLevel: 1, workerMember: "sonnet", workerModel: "anthropic/claude-sonnet-5-5", startEffort: "high", waitMs: 0 };
+const ROUTER_SPAWN = { ability: "write", level: 0, draft: true, workerLevel: 0, reviewLevel: 1, workerMember: "sonnet", workerModel: "anthropic/claude-sonnet-5-5", startEffort: "high", waitMs: 0, preferred: "qwen-fast" };
 const routerWorld = () => {
   const w = world();
   Object.assign(w.outcomes[0], ROUTER_SPAWN);
@@ -125,7 +125,7 @@ for (const [i, bad, field] of [
   [0, { workerLevel: "1" }, "workerLevel"], [0, { waitMs: -1 }, "waitMs"], [0, { draft: false }, "draft"], [3, { fromLevel: 0.5 }, "fromLevel"],
   [0, { level: -1 }, "level"], [0, { reviewLevel: 1.5 }, "reviewLevel"], [0, { workerMember: "" }, "workerMember"], [0, { workerModel: 3 }, "workerModel"],
   [0, { startEffort: "" }, "startEffort"], [0, { ability: 1 }, "ability"], [3, { toLevel: "2" }, "toLevel"], [3, { ability: "" }, "ability"],
-  [3, { fromModel: "" }, "fromModel"], [8, { toModel: 5 }, "toModel"], [0, { waitMs: Number.NaN }, "waitMs"],
+  [3, { fromModel: "" }, "fromModel"], [0, { preferred: true }, "preferred"], [0, { preferred: "" }, "preferred"], [8, { toModel: 5 }, "toModel"], [0, { waitMs: Number.NaN }, "waitMs"],
 ] as const) {
   test(`T4.4 an invalid ${field} on line ${i} (${JSON.stringify(bad)}) is one problem naming it`, () => {
     const w = routerWorld();

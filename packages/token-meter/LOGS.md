@@ -564,6 +564,12 @@ with `local-mode` stays valid and is in no table), it carries `arms` (and `cloud
 - **`sessionId`** (optional) on `lqueue`, `mqueue`, `contact`, `ladder`, `quota`: the main session's id, as on the
   0.4.0 lines.
 
+Task-router 0.9.0 (qf) adds, still at `v: 2`, one optional field: `preferred` on a routed `spawn` (a member name, a settings
+key, such as `qwen-fast`): the member the kind prefers (`profiles.<kind>.member`) among its worker leg's candidates. Absent on
+ticket, forced and explicit spawns and when the kind prefers none; `preferred` ≠ `workerMember` is a preference that lost.
+It is **post-treatment under E0** (a plan on E0's cloud table names no local member, so the cloud-only arm carries none): never
+split or filter an E0 analysis by it; use `kind` or `planned`.
+
 ### Examples: outcome log v2
 
 A cloud-first session drawn into E0's cloud-only arm and its repeat on a resume, one outside E0, a spawn without `arm`,
@@ -613,6 +619,17 @@ shutdown and released at the next start, its node gone (`branch: ""`).
 {"v":2,"ts":"2026-12-03T10:50:00.000Z","event":"contact","taskId":"auth.login","node":"auth.login","kind":"handoff","shape":"open","member":"agent","model":"","class":"standard","tier":"small","round":1,"durationMs":1200000,"outcome":"done","sessionId":"s-lf"}
 {"v":2,"ts":"2026-12-03T12:00:19.000Z","event":"quota","taskId":"main","provider":"anthropic","window":"5h","source":"quota-wait","kind":"end","waitedMs":1800000,"resetAt":"2026-12-03T12:00:00.000Z","sessionId":"s-lf"}
 {"v":2,"ts":"2026-12-03T13:00:00.000Z","event":"mqueue","taskId":"auth.session","target":"lm/auth","branch":"","waitMs":0,"outcome":"aborted","sessionId":"s-lf"}
+```
+
+### Examples: outcome log v2, task-router 0.9.0
+
+A kind that prefers a member (`profiles.<kind>.member`, cloud-first) writes its name as `preferred` on the routed spawn.
+`t1` started on the preferred member; `t2`'s preference lost (its server was busy until `queueMaxSec`), so it started elsewhere.
+`preferred` is post-treatment under E0: a plan on E0's cloud table never names a local member, so a cloud-only unit carries none.
+
+```jsonl
+{"v":2,"ts":"2026-12-12T09:01:00.000Z","event":"spawn","taskId":"t1","cardHash":"988975daea7ef376","kind":"mechanical","workerTier":"qwen","workerEffort":"high","workerMember":"qwen-fast","workerModel":"local/qwen-fast","preferred":"qwen-fast","planned":"qwen-fast","localUp":true,"triggered":false,"estTokens":900,"sessionId":"s-t1","parentSessionId":"s-main"}
+{"v":2,"ts":"2026-12-12T09:05:00.000Z","event":"spawn","taskId":"t2","cardHash":"74e46dd9f1e7dcc2","kind":"mechanical","workerTier":"haiku","workerEffort":"medium","workerMember":"haiku","workerModel":"anthropic/claude-haiku-5-5","preferred":"qwen-fast","waitMs":300000,"sessionId":"s-t2","parentSessionId":"s-main"}
 ```
 
 ### Examples: task-router local mode

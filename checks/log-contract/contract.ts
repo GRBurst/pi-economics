@@ -25,6 +25,7 @@ import { TRIPS } from "../../packages/task-router/core/local/tripwires.ts";
 import { fakeCtx as meterCtx, fakePi as meterPi } from "../../packages/token-meter/test/fake-pi.ts";
 import { harness, card, provideSkills } from "../../packages/task-router/test/harness.ts";
 import { fakeGit } from "../../packages/task-router/test/fake-git.ts";
+import { OWNER_FAST } from "../../packages/task-router/test/fast.ts";
 import { tempRepo } from "../../packages/task-router/test/git-repo.ts";
 import { createGit, gitRunner } from "../../packages/task-router/core/local/git.ts";
 import { parseSettings } from "../../packages/task-router/core/settings.ts";
@@ -253,6 +254,19 @@ const afterDecisions = otherLines();
     } else assert.ok("reject" in r, `${name}: not refused: ${JSON.stringify(r)}`);
     clock.t = Math.max(clock.t, h.clock.t);
   }
+}
+
+// --- task-router 0.9.0 (qf, PE2): a kind that prefers a member (`profiles.<kind>.member`) writes `preferred` on its routed spawn line;
+// an explicit-model spawn of the same kind does not. The line is the writer's own and passes `pi-analyse --check` (token-meter's contract).
+{
+  const h = harness({ agentDir, routerVersion: "0.9.0", settings: OWNER_FAST as never });
+  h.clock.t = tick(1);
+  h.f.fire("session_start", { reason: "startup" }, { hasUI: true, ui: { notify: () => {}, setStatus: () => {} },
+    model: { provider: "anthropic", id: "claude-opus-5-5" }, sessionManager: { getSessionId: () => "contract-preferred", getBranch: () => [] } });
+  const name = "contract-preferred-t1", r = (await h.a.spawn({ name, task: card({ kind: "mechanical" }) }, { sessionId: "contract-preferred" })) as Record<string, unknown>;
+  assert.ok(!("reject" in r), `${name}: ${JSON.stringify(r)}`);
+  h.a.emit({ type: "spawn", name, by: "main", parent: "main", childSessionId: `s-${name}`, ts: h.clock.t });
+  clock.t = Math.max(clock.t, h.clock.t);
 }
 
 // --- task-router 0.6.0 (PE-4, RET-1 a): `mode: "local"` is read as `profile: "local-first"` and reported deprecated at session start
@@ -612,6 +626,8 @@ if (!logs.outcomes.some((l) => l.event === "spawn" && l.parentSessionId === E0B 
   failures.push("outcomes: no triggered spawn line");
 if (!logs.outcomes.some((l) => l.event === "refuse" && l.sessionId === E0BR && l.triggered === true && isCO(l)) || logs.outcomes.some((l) => l.event === "spawn" && l.taskId === `${E0BR}-t1`))
   failures.push("outcomes: no refuse line of an E0b unit (or a spawn line for the refused spawn)");
+if (!logs.outcomes.some((l) => l.event === "spawn" && l.parentSessionId === "contract-preferred" && typeof l.preferred === "string" && l.preferred === l.workerMember))
+  failures.push("outcomes: no spawn line with preferred (the kind's preferred member, router 0.9.0)");
 // M3b: levers lines (before_agent_start), a compaction line (session_compact), systemHash on turn lines (context_with_system);
 // CW: warming-decision lines (cache_warming_decision)
 for (const k of ["turn", "levers", "compaction", "warming-decision"]) if (!logs.meter.some((l) => l.kind === k)) failures.push(`meter: no kind ${k} line`);

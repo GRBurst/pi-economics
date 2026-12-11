@@ -138,6 +138,7 @@ const OUTCOMES: Rule[] = [
   ...every({ role: oneOf(...ROLES), member: str, model: str, outcome: oneOf("approve", "revise", "invalid", "timeout", "error") }, "review", (l) => l.event === "review"),
   ...optional({ blocking: int0, findings: int0, fallback: oneOf(...LISTS.FALLBACKS), inconsistent: bool, attempt: int1, durationMs: int0, commit: sha, branch: str },
     "review", (l) => l.event === "review"),
+  ...optional({ preferred: str }, "spawn: the member the kind prefers (router 0.9.0, profiles.<kind>.member)", (l) => l.event === "spawn"),
   ...optional({ ticket: oneOf(...ROLES, "fixer") }, "spawn: the router's own child (overseer, fixer)", (l) => l.event === "spawn"),
   // task-router local mode L6 (design §3.0.3): one request_merge call (taskId = the branch); main moved outside the gate
   ...every({ outcome: oneOf("merged", "refused", "revise", "fixer", "failed") }, "merge", (l) => l.event === "merge"),
