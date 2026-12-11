@@ -1173,13 +1173,13 @@ inferred for older logs.
   `session` line): as-used ÷ cloud-only of mean $/unit, Lin-adjusted on `kind` (kinds below 5 units in an arm pooled into `other`)
   and ln(1 + `estTokens`), plus `importance` and `planned` from 100 units per arm, the unadjusted ratio beside it (a covariate absent
   from an arm, e.g. an `other` kind in one arm only, cannot be adjusted for: the Lin ratios are then the unadjusted ones, with a
-  `rank-deficient design` warning); $/accepted unit
+  `rank-deficient design` warning; `planned` is left out while it is a function of `kind`, which a kind's preferred member (router 0.9.0) makes it: the deploy date is a split point); $/accepted unit
   as a ratio of sums; the ratio of geometric means (the same model on ln cost, over the units that cost > 0: ln 0 is undefined and any
   floor would decide the ratio, so the units at $0, a refused chain without a retry for one, are counted beside it,
   `geometric mean leaves out units that cost 0`); 95% CIs by a bootstrap over main sessions (2000 draws; a draw with no unit in an arm or a denominator 0 is dropped and
   `bootstrap draws dropped` counts them, as in *E0*), G and m̄ printed, below 20
   sessions also the unit-level CI and a warning. Acceptance, escalation, revision and refusal as risk differences with Newcombe and
-  cluster CIs, descriptive below 200 units per arm. **$ measurable**: as in *E0*, a block's $ columns and its four $ ratios are `–`
+  cluster CIs, descriptive below 200 units per arm. **By member** (router 0.9.0; descriptive, as-used arm only): the units' started `workerMember` with their counts, the units that started on another member than `planned` (contention among them), and the drafts that started on the kind's `preferred` member against the other units whose kind prefers one (revised, escalated). **$ measurable**: as in *E0*, a block's $ columns and its four $ ratios are `–`
   unless every unit in it has an exact cost (as-used holds the local requests, so dropping an unconverted local cost would make it
   cheaper by construction); the line `$ not measurable: local cost not in $ (currency.rates)` names the untimed local requests, the
   risk differences stay. **Allocation (SRM)**: per block, the exact binomial test of its cloud-only units
@@ -1420,7 +1420,7 @@ every report section has data.
   without usage carrying the TURN's headers and `ts`, and the turn line took the warm's
   headers or none (no `q5h`); the warm's own `cache_warm` usage got no line.
 - **Router arms and quality** (`pi-analyse`): E1 assumes one llama slot (`parallel = 1`: end order is processing order); with parallel
-  slots "after another session" is approximate until the router logs its queue. E0 is cloud-first only; the local-first vs cloud-only
+  slots "after another session" is approximate until the router logs its queue; "after another model" is the previous local request of the provider running another model (fast and deep share one server: a swap), and a model change such as the qwen3.8 → qwen4-deep switch is a split point (`e1SplitAt`). E0 is cloud-first only; the local-first vs cloud-only
   comparison is cross-profile, not randomized, and not defined. Intervals count requests, review runs and merges as independent;
   they cluster in sessions. On review and merge lines of routers before 0.4.0 (no `sessionId`), their session is a labelled
   heuristic (or none); until it writes `cloudOnlyShare`, E0 is blocked by `routerVersion` only and the report says so (the share
