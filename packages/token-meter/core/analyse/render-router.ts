@@ -10,7 +10,7 @@ import { type RouterQuality } from "./router-quality.ts";
 import { REVIEW_UNIT_FACTORS } from "./review-unit.ts";
 import { type WorkTree } from "./work-tree.ts";
 import { type LfEvents } from "./lf-events.ts";
-import { type Binary, E0B_GATE, type E0bBlock, type E0bSection, type Ratio } from "./e0v2.ts";
+import { type Binary, E0B_GATE, type E0bBlock, type E0bDraftRow, type E0bSection, type Ratio } from "./e0v2.ts";
 import { ci, dur, f2, pc, pc1, pvalue, table } from "./fmt.ts";
 import { type Lqueue, type Mqueue, type QuotaMatch, type RouterWaits } from "./router-waits.ts";
 import { E17_RULE, type E17Harm, type HarmStratum, type Reverts } from "./e17-harm.ts";
@@ -127,6 +127,21 @@ function e0bBlock(b: E0bBlock): string {
   return [`#### share ${b.block}`, table(head, rows), lines.join("\n")].join("\n\n");
 }
 
+/** PE4: the as-used arm by the member its chains started on, and the drafts on the preferred member; empty without members (logs before 0.9.0). */
+function e0bMembers(s: E0bSection): string[] {
+  const m = s.members, d = s.drafts, rate = (k: number, n: number) => `${k} (${pc(k / n)})`;
+  const asUsed = m.rows.reduce((n, r) => n + r.units, 0);
+  const members = m.rows.length ? [["#### As-used arm by started member",
+    table(["member", "units", "accepted", "escalated", "revised"], m.rows.map((r) => [r.member, String(r.units), rate(r.accepted, r.units), rate(r.escalated, r.units), rate(r.revised, r.units)])),
+    `started on another member than planned: ${m.contention} of ${asUsed} as-used units (a busy server after \`queueMaxSec\`: a deep-planned card that waited behind a fast child falls to a cloud member; a member down or capped)`,
+    "_Members differ in the kinds and cards they get (the router prefers fast for mechanical kinds), so the rows are descriptive, not a comparison of the members; the cloud-only arm is not split: its members are the cloud table's. The tier `qwen` of the other tables lumps fast and deep._"].join("\n\n")] : [];
+  const n = d.onPreferred.units + d.other.units;
+  const drafts = n ? [["#### Drafts on the preferred member (as-used units whose kind prefers a member)",
+    table(["group", "units", "revised", "escalated"], ([["draft on the preferred member", d.onPreferred], ["other", d.other]] as Array<[string, E0bDraftRow]>).map(([g, r]) => [g, String(r.units), rate(r.revised, r.units), rate(r.escalated, r.units)])),
+    "_Review-revise and escalation rates of the drafts a fast member started (Q3). `preferred` is post-treatment under E0: it exists in the as-used arm only, so this table is not an arm comparison._"].join("\n\n")] : [];
+  return [...members, ...drafts];
+}
+
 /** E0 v2 per task chain: the gate line, the units, the allocation check per share block, a flagged block's flag instead of its ratios, availability. */
 export function renderE0b(s: E0bSection): string {
   const head = "### E0b (triggered task chains)";
@@ -144,7 +159,7 @@ export function renderE0b(s: E0bSection): string {
     (b.n * b.block).toFixed(1), pvalue(b.p), b.flagged ? "trigger may differ between arms" : "as drawn"]));
   const blocks = s.blocks.map((b) => (b.flagged ? `share ${b.block}: trigger may differ between arms (${pvalue(b.p)}): its ratios are not printed` : e0bBlock(b)));
   const notes = "Read an estimate with the share it was measured at: at share s only 1 − s of the triggered chains use the local slot, a lighter load than in production (E10r). main $/unit splits each request of the main session equally over the session's tasks open at it (a task that is no unit takes a share too): a model, secondary (E6r).";
-  return [head, gate, units, srm, ...blocks, notes, ...avail].join("\n\n");
+  return [head, gate, units, srm, ...blocks, ...e0bMembers(s), notes, ...avail].join("\n\n");
 }
 
 const UNITS = "_Units: main sessions with a `session` line (task-router ≥ 0.3.0). A factor counts only in the sessions or tasks whose `arms` list it; strata (profile) are never pooled. Accepted = the parent accepted it, the router's check (if any) passed and no spot review asked for a revision. Cost = API-equivalent $ plus local hours × rate in USD (a table with local cost that cannot be converted prints no $)._";

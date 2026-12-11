@@ -40,7 +40,8 @@ export type SpotChecks = { requested: number; reviewed: number; drawn: number; p
 
 export type Runaway = { sessionId: string; taskId?: string; requests: number; usd: number; reason: string };
 /** How many of the routed tasks, by the tier the router planned and the model they ran on (B6). */
-export type MatrixCell = { planned: string; executed: string; n: number };
+export type MatrixCell = { planned: string; /** For the tier `qwen` only: the member the task started on (`workerMember`; the tier lumps fast and deep), absent on older lines. */ member?: string; executed: string; n: number };
+const memberOf = (r: TaskRow): string => (r.planned === "qwen" && typeof r.spawn?.workerMember === "string" ? r.spawn.workerMember : "");
 export type DelegationSection = { spawns: number; unresolved: number; reviewSpawns: number; qwenShare: number; childUsdShare: number; childRequestShare: number;
   profileTiers: ProfileTier[]; matrix: MatrixCell[]; randomized: Randomized; routerFactors: RouterFactor[]; spotChecks: SpotChecks;
   byTier: Array<{ tier: string; spawns: number; share: number; accepted: number; judged: number; acceptance: number; cost: CostPerAccepted }>;
@@ -313,9 +314,9 @@ export function delegation(meter: any[], outcomes: any[], routerSettings: any): 
       escalations: c.escalations, checks: { n: c.checks, passed: c.passed }, passRate: c.checks ? c.passed / c.checks : NaN };
   });
   const cmp = (x: string, y: string): number => (x < y ? -1 : x > y ? 1 : 0);
-  const matrix: MatrixCell[] = Object.entries(countBy(routed, (r) => `${r.planned}\u0000${r.executed}`))
-    .map(([k, n]) => ({ planned: k.split("\u0000")[0], executed: k.split("\u0000")[1], n }))
-    .sort((x, y) => (TIER_RANK[x.planned] ?? 9) - (TIER_RANK[y.planned] ?? 9) || cmp(x.planned, y.planned) || cmp(x.executed, y.executed));
+  const matrix: MatrixCell[] = Object.entries(countBy(routed, (r) => `${r.planned}\u0000${memberOf(r)}\u0000${r.executed}`))
+    .map(([k, n]): MatrixCell => { const [planned, member, executed] = k.split("\u0000"); return { planned, ...(member ? { member } : {}), executed, n }; })
+    .sort((x, y) => (TIER_RANK[x.planned] ?? 9) - (TIER_RANK[y.planned] ?? 9) || cmp(x.planned, y.planned) || cmp(x.member ?? "", y.member ?? "") || cmp(x.executed, y.executed));
   const randomized = randomization(routed, order);
   const spotChecks = spotCheckAgreement(outcomes, allSpawns);
   const acc = acceptance(asTier);

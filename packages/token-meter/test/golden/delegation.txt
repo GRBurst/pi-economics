@@ -27,7 +27,7 @@ $ = what the tier's tasks cost (every request of their child sessions), judged o
 
 ### Planned → executed tier
 
-The tier the router planned (`workerTier`) against the model the task ran on: a task counts under the model in every table here, so a planned qwen that ran another model is visible only in this matrix.
+The tier the router planned (`workerTier`) against the model the task ran on: a task counts under the model in every table here, so a planned qwen that ran another model is visible only in this matrix. The tier `qwen` lumps the local members: its rows name the member the task started on (`workerMember`, router 0.9.0).
 
 | planned | ran on | tasks |
 | --- | --- | --- |

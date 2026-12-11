@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { apportionMain, availability, e0bSection, e0v2, e0v2Units, srm, type E0v2Unit } from "../core/analyse/e0v2.ts";
+import { apportionMain, availability, e0bSection, e0v2, e0v2Units, srm, type E0v2Unit, type E0v2Units } from "../core/analyse/e0v2.ts";
 import { type RevertRow } from "../core/analyse/reverts.ts";
 import { snapshots, treeOf } from "../core/analyse/router-sessions.ts";
 import { newcombe } from "../core/stats.ts";
@@ -161,7 +161,7 @@ test("mainCost: the divisor is the session's tasks open at the request, units or
 const unit = (i: number, arm: E0v2Unit["arm"], cost: number, o: Partial<E0v2Unit> = {}): E0v2Unit => ({
   u: `s${i}:t${i}`, session: `s${i}`, arm, share: 0.5, kind: "implement", estTokens: 1000 + 37 * (i % 7), importance: "normal", ability: "write", planned: "qwen-local",
   preTreatment: 0, refused: false, conflicting: false, cost, exact: true, untimedLocal: 0, verdict: "accepted", judged: true, accepted: true, escalated: false, revised: false,
-  mainCost: 0, reverted7d: "n/a", ...o });
+  mainCost: 0, reverted7d: "n/a", member: "", preferred: "", draft: false, ...o });
 /** `n` units of `arm` of kind `kind` at cost `cost`, numbered from `from`. */
 const many = (from: number, n: number, arm: E0v2Unit["arm"], kind: string, cost: number, o: Partial<E0v2Unit> = {}) =>
   Array.from({ length: n }, (_, k) => unit(from + k, arm, cost, { kind, ...o }));
@@ -363,4 +363,42 @@ test("estimate: the covariate design is linear in the units (a bootstrap of a fe
   };
   const [small, large] = [reads(100), reads(400)];
   assert.ok(large < 6 * small, `pi-economics: reading kind ${small} times for 100 units, ${large} for 400: quadratic (4× the units, ${(large / small).toFixed(1)}× the reads)`);
+});
+
+// ---- qf (router 0.9.0, PE4): the tier "qwen" lumps fast and deep; the unit keeps the member the chain's first spawn started on
+test("unit: member, preferred and draft are those of the chain's first spawn line (workerMember, preferred, draft); none without them", () => {
+  const r = unitsOf([
+    session("m1"),
+    spawn(1, "a", "as-used", { workerMember: "qwen-fast", preferred: "qwen-fast", draft: true }),
+    spawn(2, "a2", "as-used", { attemptOf: "a", workerMember: "haiku", draft: undefined }), // the escalation: the first attempt names the unit
+    spawn(3, "b", "as-used", { workerMember: "haiku", preferred: "qwen-fast" }), // the preference lost
+    spawn(4, "c", "cloud-only"),
+  ]);
+  const by = Object.fromEntries(r.units.map((u) => [u.u.slice(3), u]));
+  assert.deepEqual([by.a.member, by.a.preferred, by.a.draft], ["qwen-fast", "qwen-fast", true]);
+  assert.deepEqual([by.b.member, by.b.preferred, by.b.draft], ["haiku", "qwen-fast", false]);
+  assert.deepEqual([by.c.member, by.c.preferred, by.c.draft], ["", "", false]);
+});
+
+const withMembers = (): E0v2Units => {
+  const us = [
+    ...many(0, 6, "as-used", "implement", 1, { planned: "qwen-fast", member: "qwen-fast", preferred: "qwen-fast", draft: true, revised: true }), // drafts on the preferred member, all revised
+    ...many(10, 4, "as-used", "implement", 2, { planned: "qwen-fast", member: "qwen-fast", preferred: "qwen-fast", draft: false, escalated: true }),
+    ...many(20, 5, "as-used", "implement", 3, { planned: "qwen-local", member: "qwen-local" }), // deep, no preference
+    ...many(30, 3, "as-used", "implement", 4, { planned: "qwen-local", member: "haiku", preferred: "qwen-local", draft: true }), // deep-planned, fell to haiku (contention)
+    ...many(40, 7, "cloud-only", "implement", 5, { planned: "qwen-fast", member: "haiku" }),
+  ];
+  return { units: us, refused: 0, conflicting: 0, forced: 0, preTreatment: 0, unplaced: 0 };
+};
+
+test("e0bSection: the as-used arm by started member (cloud-only is not split: its member is the cloud table's), contention and drafts on the preferred member", () => {
+  const s = e0bSection(withMembers(), [], O);
+  assert.deepEqual(s.members.rows.map((r) => [r.member, r.units, r.revised, r.escalated]), [["haiku", 3, 0, 0], ["qwen-fast", 10, 6, 4], ["qwen-local", 5, 0, 0]], "sorted by member");
+  assert.equal(s.members.contention, 3, "planned qwen-local, started on haiku");
+  assert.deepEqual([s.drafts.onPreferred, s.drafts.other].map((r) => [r.units, r.revised, r.escalated]), [[6, 6, 0], [4 + 3, 0, 4]], "units whose kind prefers a member: draft on it vs the others; the lost preference's draft is not on it");
+});
+
+test("e0bSection: no member on any as-used unit (logs before 0.9.0): no member rows and no draft rows", () => {
+  const s = e0bSection({ units: many(0, 6, "as-used", "implement", 1), refused: 0, conflicting: 0, forced: 0, preTreatment: 0, unplaced: 0 }, [], O);
+  assert.deepEqual([s.members.rows, s.members.contention, s.drafts.onPreferred.units, s.drafts.other.units], [[], 0, 0, 0]);
 });

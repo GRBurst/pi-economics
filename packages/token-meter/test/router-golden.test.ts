@@ -289,7 +289,7 @@ test("the package's analyse module exports every router renderer, renderRouterAr
 const e0bUnit = (i: number, session: number, arm: E0v2Unit["arm"], cost: number, o: Partial<E0v2Unit> = {}): E0v2Unit => ({
   u: `s${session}:t${i}`, session: `s${session}`, arm, share: 0.5, kind: i % 3 ? "implement" : "test", estTokens: 800 + 50 * (i % 5), importance: "normal",
   ability: "write", planned: "qwen-local", preTreatment: 0, refused: false, conflicting: false, cost, exact: true, untimedLocal: 0, verdict: "accepted", judged: true, accepted: true,
-  escalated: false, revised: false, mainCost: 0.2, reverted7d: "n/a", ...o });
+  escalated: false, revised: false, mainCost: 0.2, reverted7d: "n/a", member: "", preferred: "", draft: false, ...o });
 const e0bUnits = (units: E0v2Unit[], o: Partial<E0v2Units> = {}): E0v2Units => ({ units, refused: units.filter((u) => u.refused).length,
   conflicting: units.filter((u) => u.conflicting).length, forced: 0, preTreatment: units.reduce((n, u) => n + u.preTreatment, 0), unplaced: 0, ...o });
 /** n units of one arm, all of block `share`, numbered from `from`; refused ones are not accepted. */
@@ -465,4 +465,18 @@ test("e17: a continue status names the look and the next one; an unbalanced shad
   const skew = [...Array.from({ length: 50 }, (_, j) => unitLines({ i: j, arm: "cloud", stratum: "small", at: 0, shadow: j < 40 ? "approve" : "none" })).flat(), ...Array.from({ length: 50 }, (_, j) => unitLines({ i: 500 + j, arm: "qwen", stratum: "small", at: 0, shadow: j < 10 ? "approve" : "none" })).flat()];
   const flagged = renderE17Harm(e17Harm({ outcomes: skew, asOf: E17_ASOF, repos: repos() })).split("\n");
   assert.ok(flagged.some((l) => /^shadow share differs between arms \(Fisher exact p < 0\.001\): the shadowed subsets may not be comparable$/.test(l)), flagged.join("\n"));
+});
+
+// qf (router 0.9.0, PE4): the as-used arm by started member, with the confound note and the contention count, and the drafts on the preferred member.
+test("e0v2: the as-used arm by started member and the drafts on the preferred member render under the blocks; nothing without a member", () => {
+  const us = [...armUnits(0, 30, "cloud-only", 0.5), ...armUnits(100, 4, "as-used", 0.5).map((u, k) => ({ ...u, planned: "qwen-fast", member: k < 3 ? "qwen-fast" : "haiku", preferred: "qwen-fast", draft: k < 2, revised: k === 0 }))];
+  const text = renderE0b(e0bSection(e0bUnits(us), [], EO));
+  const lines = text.split("\n");
+  assert.ok(lines.includes("#### As-used arm by started member"), `pi-economics: no member heading:\n${text}`);
+  assert.ok(lines.some((l) => l.startsWith("| qwen-fast | 3 | ")), "pi-economics: the qwen-fast row");
+  assert.ok(lines.some((l) => l.startsWith("started on another member than planned: 1 of 4 as-used units")), "pi-economics: the contention line");
+  assert.ok(lines.some((l) => l.startsWith("_Members differ in the kinds and cards they get")), "pi-economics: the confound note");
+  assert.ok(lines.includes("#### Drafts on the preferred member (as-used units whose kind prefers a member)"), "pi-economics: no drafts heading");
+  assert.ok(lines.some((l) => l.startsWith("| draft on the preferred member | 2 | 1 (50%) | 0 (0%) |")), "pi-economics: the drafts row");
+  assert.ok(!renderE0b(e0bSection(e0bUnits(armUnits(0, 3, "as-used", 0.5)), [], EO)).includes("started member"), "pi-economics: a member section without members");
 });

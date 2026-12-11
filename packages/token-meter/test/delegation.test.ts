@@ -549,3 +549,18 @@ test("T4.5: models sort by the planned tier most of their tasks had: haiku betwe
   const d = analyse(logsOf([{ id: "a", tier: "T2" }, { id: "b", tier: "T1" }, { id: "c", tier: "haiku" }, { id: "d", tier: "qwen" }])).delegation;
   assert.deepEqual(d.profileTiers.map((c) => c.tier), [EXEC.qwen, EXEC.haiku, EXEC.T1, EXEC.T2]);
 });
+
+// qf (router 0.9.0, PE4): the tier `qwen` lumps fast and deep; the matrix names the member a qwen task started on (its spawn line's workerMember)
+test("PE4: the planned → executed matrix splits the tier qwen by workerMember; another tier and a line without it stay as they were", () => {
+  const d = analyse(logsOf([
+    { id: "a", verdict: "accepted", cost: 1, spawn: { ts: AFTER_ROUTER_MODELS, workerMember: "qwen-fast", workerModel: "local/fast" } },
+    { id: "b", verdict: "accepted", cost: 1, spawn: { ts: AFTER_ROUTER_MODELS, workerMember: "qwen-fast", workerModel: "local/fast" } },
+    { id: "c", verdict: "accepted", cost: 1, spawn: { ts: AFTER_ROUTER_MODELS, workerMember: "qwen-deep", workerModel: "local/deep" } },
+    { id: "d", verdict: "accepted", cost: 1, tier: "T1", spawn: { ts: AFTER_ROUTER_MODELS, workerMember: "sonnet", workerModel: "anthropic/claude-sonnet-5-5" } },
+    { id: "e", verdict: "accepted", cost: 1 },
+  ], [])).delegation;
+  assert.deepEqual(d.matrix.map((c) => [c.planned, c.member, c.executed, c.n]), [
+    ["qwen", undefined, EXEC.qwen, 1], ["qwen", "qwen-deep", "local/deep", 1], ["qwen", "qwen-fast", "local/fast", 2], ["T1", undefined, "anthropic/claude-sonnet-5-5", 1],
+  ]);
+  assert.equal(d.qwenShare, 4 / 5, "the planned qwen share is unchanged: the tier, not the member");
+});

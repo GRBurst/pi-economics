@@ -24,6 +24,9 @@ export type E0v2Unit = {
   /** An `escalate` line or a re-spawn in the chain. */ escalated: boolean; /** A `review` with `outcome: revise` naming an attempt. */ revised: boolean;
   /** The main session's requests in [start, last verdict], each split equally over the session's tasks (chains: units or not) open at it (E6r: a model). */ mainCost: number;
   /** PA-2's revert status of a merge of an attempt: `reverted` yes, `clean` no, else (none, pending, unknown) n/a. */ reverted7d: "yes" | "no" | "n/a";
+  /** From the chain's first spawn line (router 0.9.0; "" / false without): the member the child started on (`workerMember`), the member its kind
+   *  prefers (`preferred`: post-treatment, as-used arm only, never a covariate) and whether it was a draft. The tier `qwen` lumps fast and deep; this does not. */
+  member: string; preferred: string; draft: boolean;
 };
 export type E0v2Units = { units: E0v2Unit[]; /** Units with a `refuse` line. */ refused: number; /** Units with conflicting draws (0 expected, D109). */ conflicting: number;
   /** Forced lines that carry `E0b=…`: never a unit's start (MEAS-10 makes it structural). */ forced: number;
@@ -153,7 +156,7 @@ export function e0v2Units(i: { meter: readonly any[]; outcomes: readonly any[]; 
   const checks = index(outcomes, "check", "taskId"), spots = index(outcomes.filter((e) => e?.role === "spot"), "review", "of");
   const revises = outcomes.filter((e) => e?.event === "review" && e.outcome === "revise"), escalates = outcomes.filter((e) => e?.event === "escalate");
   const units = raw.map(({ u, c, start, from, ids }): E0v2Unit => {
-    const s = from[0], last = from[from.length - 1], attempt = [...from].reverse().find((l) => l.event === "spawn");
+    const s = from[0], last = from[from.length - 1], first = from.find((l) => l.event === "spawn"), attempt = [...from].reverse().find((l) => l.event === "spawn");
     const vs = attempt ? life(verdicts.get(attempt.taskId), attempt) : [];
     const v = last.event === "refuse" ? "refused" : vs.length ? str(vs[vs.length - 1].verdict) : "";
     const ck = attempt ? life(checks.get(attempt.taskId), attempt) : [];
@@ -165,7 +168,8 @@ export function e0v2Units(i: { meter: readonly any[]; outcomes: readonly any[]; 
       cost: cost.cost, exact: cost.exact, untimedLocal: cost.untimedLocal, verdict: v, judged: JUDGED.includes(v), accepted: v === "accepted" && !failed,
       escalated: from.length > 1 || escalates.some((e) => from.some((l) => owns(l, e))),
       revised: revises.some((e) => from.some((l) => owns(l, e) || owns(l, e, "of"))), mainCost: mainCost.get(u) ?? 0,
-      reverted7d: rv.includes("reverted") ? "yes" : rv.includes("clean") ? "no" : "n/a" };
+      reverted7d: rv.includes("reverted") ? "yes" : rv.includes("clean") ? "no" : "n/a",
+      member: str(first?.workerMember), preferred: str(first?.preferred), draft: first?.draft === true };
   });
   return { units, refused: units.filter((x) => x.refused).length, conflicting: units.filter((x) => x.conflicting).length, forced, unplaced, preTreatment: units.reduce((n, x) => n + x.preTreatment, 0) };
 }
@@ -321,7 +325,13 @@ export type E0bArmRow = { arm: E0bArm; units: number; cost: number; accepted: nu
 /** A share block (PA1-17); `estimates` only for a block not flagged. `dollars` as E0's (spec §2 "$ measurable"): unless every unit's $ is exact, both $ columns
  *  and the four $ ratios are NaN (as-used holds the local requests: dropping their cost would make it cheaper by construction); the binary rows stay. */
 export type E0bBlock = SrmBlock & { dollars: Dollars; rows: E0bArmRow[]; estimates?: E0v2Estimates };
-export type E0bSection = { gate: { met: boolean; cloudOnly: number; asUsed: number }; units: number; clusters: number; refused: number; conflicting: number;
+/** The as-used arm by the member the chain started on (PE4). Not the cloud-only arm: its members are the cloud table's, so a split would compare arms by construction. */
+export type E0bMemberRow = { member: string; units: number; accepted: number; escalated: number; revised: number };
+export type E0bMembers = { rows: E0bMemberRow[]; /** As-used units that started on another member than `planned` (a busy server after `queueMaxSec`, a down member, a cap: contention among them). */ contention: number };
+/** As-used units whose kind prefers a member (`preferred`): the drafts that started on it against the others (Q3: review-revise and escalation rates). */
+export type E0bDrafts = { onPreferred: E0bDraftRow; other: E0bDraftRow };
+export type E0bDraftRow = { units: number; revised: number; escalated: number };
+export type E0bSection = { members: E0bMembers; drafts: E0bDrafts; gate: { met: boolean; cloudOnly: number; asUsed: number }; units: number; clusters: number; refused: number; conflicting: number;
   forced: number; unplaced: number; preTreatment: number; /** Units whose main session line has no share: in no block. */ noShare: number; blocks: E0bBlock[]; availability: Availability[] };
 
 const armRow = (us: readonly E0v2Unit[], arm: E0bArm): E0bArmRow => {
@@ -330,6 +340,19 @@ const armRow = (us: readonly E0v2Unit[], arm: E0bArm): E0bArmRow => {
     revised: n((u) => u.revised), refused: n((u) => u.refused), mainCost: avg(a.map((u) => u.mainCost)),
     reverted: { yes: n((u) => u.reverted7d === "yes"), no: n((u) => u.reverted7d === "no"), na: n((u) => u.reverted7d === "n/a") } };
 };
+
+function membersOf(us: readonly E0v2Unit[]): E0bMembers {
+  const a = us.filter((u) => u.arm === "as-used" && u.member !== ""), by = new Map<string, E0v2Unit[]>();
+  for (const u of a) by.set(u.member, [...(by.get(u.member) ?? []), u]);
+  const rows = [...by].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)).map(([member, g]): E0bMemberRow => ({ member, units: g.length, accepted: g.filter((u) => u.accepted).length,
+    escalated: g.filter((u) => u.escalated).length, revised: g.filter((u) => u.revised).length }));
+  return { rows, contention: a.filter((u) => u.planned !== "" && u.planned !== u.member).length };
+}
+function draftsOf(us: readonly E0v2Unit[]): E0bDrafts {
+  const p = us.filter((u) => u.arm === "as-used" && u.preferred !== ""), row = (g: E0v2Unit[]): E0bDraftRow => ({ units: g.length, revised: g.filter((u) => u.revised).length, escalated: g.filter((u) => u.escalated).length });
+  const on = (u: E0v2Unit) => u.draft && u.preferred === u.member;
+  return { onPreferred: row(p.filter(on)), other: row(p.filter((u) => !on(u))) };
+}
 
 const BLANK: Ratio = { est: NaN, ci: [NaN, NaN], dropped: 0 };
 const blankDollars = (e: E0v2Estimates): E0v2Estimates => ({ ...e, perUnit: { ...e.perUnit, adjusted: BLANK, unadjusted: BLANK }, perAccepted: BLANK, geometric: BLANK });
@@ -344,7 +367,7 @@ export function e0bSection(us: E0v2Units, avail: readonly Availability[], o: { B
     const est = b.flagged ? undefined : e0v2(bu, { B: o.B, seed: `${o.seed}:${b.block}` });
     return { ...b, dollars, rows, ...(est ? { estimates: dollars.measurable ? est : blankDollars(est) } : {}) };
   });
-  return { gate: { met: n("cloud-only") >= E0B_GATE && n("as-used") >= E0B_GATE, cloudOnly: n("cloud-only"), asUsed: n("as-used") }, units: us.units.length,
+  return { members: membersOf(us.units), drafts: draftsOf(us.units), gate: { met: n("cloud-only") >= E0B_GATE && n("as-used") >= E0B_GATE, cloudOnly: n("cloud-only"), asUsed: n("as-used") }, units: us.units.length,
     clusters: new Set(us.units.map((u) => u.session)).size, refused: us.refused, conflicting: us.conflicting, forced: us.forced, unplaced: us.unplaced, preTreatment: us.preTreatment,
     noShare: us.units.filter((u) => !Number.isFinite(u.share)).length, blocks, availability: [...avail] };
 }
