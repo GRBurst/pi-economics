@@ -36,7 +36,7 @@
     # guards share (`runtime-guard-copies`). Pinned to the release PE-6 was
     # verified with.
     pi-task-router = {
-      url = "github:GRBurst/pi-task-router/v0.8.1";
+      url = "github:GRBurst/pi-task-router/v0.9.0";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
       inputs.pi-setup.follows = "pi-setup";
