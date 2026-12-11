@@ -221,9 +221,9 @@ test("estimate: the geometric ratio leaves out units that cost 0 (ln 0) and says
 
 test("estimate: importance and planned join the model only at ≥ 100 units per arm", () => {
   const us = (n: number) => [...many(0, n, "as-used", "a", 3, { importance: "high", planned: "b-local" }), ...many(1000, n, "cloud-only", "a", 1, { importance: "high", planned: "b-local" }),
-    ...many(2000, 5, "as-used", "b", 3), ...many(3000, 5, "cloud-only", "b", 1)];
+    ...many(2000, 5, "as-used", "b", 3, { planned: "b-local" }), ...many(3000, 5, "cloud-only", "b", 1)]; // planned varies within kind b (a function of kind would be left out of the model)
   assert.deepEqual(e0v2(us(94), O).perUnit.model, ["kind (b)", "ln(1+estTokens)"]);
-  assert.deepEqual(e0v2(us(95), O).perUnit.model, ["kind (b)", "ln(1+estTokens)", "importance (normal)", "planned (qwen-local)"]);
+  assert.deepEqual(e0v2(us(95), O).perUnit.model, ["kind (b)", "ln(1+estTokens)", "importance (normal)", "planned (other)"]);
 });
 
 test("estimate: per accepted unit is a ratio of sums (Σ cost ÷ #accepted per arm), not the mean over accepted units; geometric beside it", () => {
@@ -361,8 +361,8 @@ test("estimate: the covariate design is linear in the units (a bootstrap of a fe
     e0v2(us, { B: 3, seed: "t" });
     return r;
   };
-  const [small, large] = [reads(100), reads(400)];
-  assert.ok(large < 6 * small, `pi-economics: reading kind ${small} times for 100 units, ${large} for 400: quadratic (4× the units, ${(large / small).toFixed(1)}× the reads)`);
+  const [small, large] = [reads(220), reads(880)]; // ≥ 100 units per arm: the full model (importance, planned) is built
+  assert.ok(large < 6 * small, `pi-economics: reading kind ${small} times for 220 units, ${large} for 880: quadratic (4× the units, ${(large / small).toFixed(1)}× the reads)`);
 });
 
 // ---- qf (router 0.9.0, PE4): the tier "qwen" lumps fast and deep; the unit keeps the member the chain's first spawn started on
@@ -401,4 +401,20 @@ test("e0bSection: the as-used arm by started member (cloud-only is not split: it
 test("e0bSection: no member on any as-used unit (logs before 0.9.0): no member rows and no draft rows", () => {
   const s = e0bSection({ units: many(0, 6, "as-used", "implement", 1), refused: 0, conflicting: 0, forced: 0, preTreatment: 0, unplaced: 0 }, [], O);
   assert.deepEqual([s.members.rows, s.members.contention, s.drafts.onPreferred.units, s.drafts.other.units], [[], 0, 0, 0]);
+});
+
+// qf (router 0.9.0, PE5): from the deploy `planned` may name the preferred member (qwen-fast) for the kinds that prefer one. `planned` is
+// pre-treatment (computed alike in both arms), so it stays a covariate; but when it is a function of `kind` its dummies lie in the span of
+// kind's and the Lin fit would be rank-deficient: the whole adjustment would fall back to the plain means.
+test("estimate: planned determined by kind (a preference by kind) is left out of the model; the adjustment does not fall back", () => {
+  const kinds = ["mechanical", "implement", "debug"];
+  const fixture = (plannedOf: (kind: string, i: number) => string) => Array.from({ length: 360 }, (_, i) => {
+    const kind = kinds[i % 3], arm = i % 2 ? "as-used" : "cloud-only";
+    return unit(i, arm, (arm === "as-used" ? 2 : 1) + (i % 5) * 0.1 - (kind === "mechanical" ? 0.4 : 0), { kind, planned: plannedOf(kind, i) });
+  });
+  const byKind = e0v2(fixture((k) => (k === "mechanical" ? "qwen-fast" : "qwen-local")), O);
+  assert.ok(!byKind.perUnit.model.some((m) => m.startsWith("planned")), `pi-economics: planned is a function of kind but in the model: ${byKind.perUnit.model}`);
+  assert.deepEqual(byKind.warnings.filter((w) => w.startsWith("rank-deficient")), [], "pi-economics: the adjustment fell back");
+  const varied = e0v2(fixture((k, i) => (k === "mechanical" && i % 4 ? "qwen-fast" : "qwen-local")), O);
+  assert.ok(varied.perUnit.model.some((m) => m.startsWith("planned")), `pi-economics: planned varies within kind but is not in the model: ${varied.perUnit.model}`);
 });

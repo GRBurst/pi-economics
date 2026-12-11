@@ -28,6 +28,8 @@ warning: fewer than 200 units per arm: the binary differences are descriptive
 
 Read an estimate with the share it was measured at: at share s only 1 − s of the triggered chains use the local slot, a lighter load than in production (E10r). main $/unit splits each request of the main session equally over the session's tasks open at it (a task that is no unit takes a share too): a model, secondary (E6r).
 
+_planned (router 0.9.0: a kind that prefers a member plans on it, so qwen-fast replaces qwen-local from the deploy) is pre-treatment (computed alike in both arms) and stays a covariate, but is left out of the model while it is a function of kind (collinear: the adjustment would fall back to the plain means). The deploy date is a split point for a reader comparing periods._
+
 | week (from Monday) | routed | planned local (share) | uptime | trigger rate |
 | --- | --- | --- | --- | --- |
 | 2026-10-05 | 50 | 40 (80%) | 90% | 75% |

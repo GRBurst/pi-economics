@@ -480,3 +480,9 @@ test("e0v2: the as-used arm by started member and the drafts on the preferred me
   assert.ok(lines.some((l) => l.startsWith("| draft on the preferred member | 2 | 1 (50%) | 0 (0%) |")), "pi-economics: the drafts row");
   assert.ok(!renderE0b(e0bSection(e0bUnits(armUnits(0, 3, "as-used", 0.5)), [], EO)).includes("started member"), "pi-economics: a member section without members");
 });
+
+// qf (router 0.9.0, PE5): E0b's `planned` may name the preferred member from the deploy; the report says how it is handled.
+test("e0v2: the notes say planned stays a covariate unless a function of kind, and that the deploy is a split point", () => {
+  const text = renderE0b(e0bSection(e0bUnits(armUnits(0, 30, "cloud-only", 0.5).concat(armUnits(100, 30, "as-used", 0.5))), [], EO));
+  assert.ok(text.split("\n").some((l) => l.startsWith("_planned (router 0.9.0: a kind that prefers a member plans on it, so qwen-fast replaces qwen-local from the deploy)")), `pi-economics: the planned note:\n${text}`);
+});

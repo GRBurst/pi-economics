@@ -199,11 +199,22 @@ function dummies(units: readonly E0v2Unit[], name: string, of: (u: E0v2Unit) => 
   return { label: `${name} (${levels.join(", ")})`, cols: pooled.map((p) => levels.map((l) => (p === l ? 1 : 0))) };
 }
 
-/** The covariate model (PA1-15, D110): kind and ln(1+estTokens); importance and planned from FULL_MODEL units per arm. */
+/** Every kind has one level of `of`: the covariate is a function of kind, so its dummies are sums of kind's and add nothing to the fit (rank-deficient). */
+const determinedByKind = (units: readonly E0v2Unit[], of: (u: E0v2Unit) => string): boolean => {
+  const by = new Map<string, string>();
+  return units.every((u) => (by.get(u.kind) ?? by.set(u.kind, of(u)).get(u.kind)) === of(u));
+};
+
+/**
+ * The covariate model (PA1-15, D110): kind and ln(1+estTokens); importance and planned from FULL_MODEL units per arm. `planned` is left out
+ * while it is a function of `kind` (router 0.9.0: a kind that prefers a member plans on it, so from the deploy `planned` may be qwen-fast
+ * for exactly those kinds; it is pre-treatment, computed alike in both arms, but collinear with kind, and a rank-deficient design would
+ * drop the whole adjustment).
+ */
 function design(units: readonly E0v2Unit[]): { model: string[]; x: number[][] } {
   const full = [0, 1].every((a) => units.filter((u) => armIdx(u) === a).length >= FULL_MODEL);
   const parts = [dummies(units, "kind", (u) => u.kind), { label: "ln(1+estTokens)", cols: units.map((u) => [Math.log1p(Math.max(0, u.estTokens))]) },
-    ...(full ? [dummies(units, "importance", (u) => u.importance), dummies(units, "planned", (u) => u.planned)] : [])];
+    ...(full ? [dummies(units, "importance", (u) => u.importance), ...(determinedByKind(units, (u) => u.planned) ? [] : [dummies(units, "planned", (u) => u.planned)])] : [])];
   return { model: parts.flatMap((p) => (p.label ? [p.label] : [])), x: units.map((_, i) => parts.flatMap((p) => p.cols[i])) };
 }
 

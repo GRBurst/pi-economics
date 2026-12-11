@@ -159,7 +159,8 @@ export function renderE0b(s: E0bSection): string {
     (b.n * b.block).toFixed(1), pvalue(b.p), b.flagged ? "trigger may differ between arms" : "as drawn"]));
   const blocks = s.blocks.map((b) => (b.flagged ? `share ${b.block}: trigger may differ between arms (${pvalue(b.p)}): its ratios are not printed` : e0bBlock(b)));
   const notes = "Read an estimate with the share it was measured at: at share s only 1 − s of the triggered chains use the local slot, a lighter load than in production (E10r). main $/unit splits each request of the main session equally over the session's tasks open at it (a task that is no unit takes a share too): a model, secondary (E6r).";
-  return [head, gate, units, srm, ...blocks, ...e0bMembers(s), notes, ...avail].join("\n\n");
+  const planned = "_planned (router 0.9.0: a kind that prefers a member plans on it, so qwen-fast replaces qwen-local from the deploy) is pre-treatment (computed alike in both arms) and stays a covariate, but is left out of the model while it is a function of kind (collinear: the adjustment would fall back to the plain means). The deploy date is a split point for a reader comparing periods._";
+  return [head, gate, units, srm, ...blocks, ...e0bMembers(s), notes, planned, ...avail].join("\n\n");
 }
 
 const UNITS = "_Units: main sessions with a `session` line (task-router ≥ 0.3.0). A factor counts only in the sessions or tasks whose `arms` list it; strata (profile) are never pooled. Accepted = the parent accepted it, the router's check (if any) passed and no spot review asked for a revision. Cost = API-equivalent $ plus local hours × rate in USD (a table with local cost that cannot be converted prints no $)._";

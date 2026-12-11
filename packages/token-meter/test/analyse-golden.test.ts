@@ -456,3 +456,10 @@ test("pa34 PA4-7: `## E17 harm rule` follows `## Router waits` and precedes Guar
   assert.ok(at > text.indexOf("\n## Router waits\n") && at < text.indexOf("\n## Guards\n"));
   assert.deepEqual(text.slice(at, text.indexOf("\n## Guards\n")).split("\n").filter((l) => l !== ""), ["## E17 harm rule", "E17: no review line carries an E17 arm (E17 is off or not yet drawn)"]);
 });
+
+// qf (router 0.9.0, PE5): the system prompt text changes at the deploy (the card schema, the coordinator section): one prefix miss per resumed session, a split point.
+test("cache: the prefix cause names a router release's prompt change as a one-off miss at its deploy (a split point)", () => {
+  const text = sections.cache();
+  assert.ok(text.includes("a router release that changes the system prompt (task-router 0.9.0) books one prefix miss per resumed session at its deploy: a one-off, so split the period at the deploy date"),
+    "pi-economics: the cache section does not mention the deploy's one-off prefix miss");
+});
